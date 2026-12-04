@@ -1,0 +1,602 @@
+/*
+ * Paper, ink and the four yarns. The page is the colour of undyed Shetland;
+ * the jumper is the only strong colour on it.
+ */
+:root {
+  --paper: #f3efe7;
+  --paper-2: #ebe5d9;
+  --card: #fbf9f4;
+  --ink: #1c1b18;
+  --ink-2: #4c4a44;
+  --muted: #7a766c;
+  --rule: #dcd5c6;
+  --accent: #526b9b;
+  --signal: #ff5a36;
+  --serif: "Instrument Serif", Georgia, serif;
+  --sans: "Instrument Sans Variable", "Instrument Sans", system-ui, sans-serif;
+  --panel: 384px;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px/1.45 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+[hidden] {
+  display: none !important;
+}
+
+.app {
+  display: grid;
+  grid-template-rows: 6px auto 1fr;
+  height: 100dvh;
+}
+.stripe {
+  display: grid;
+  grid-template-columns: 3fr 2fr 1fr 1fr;
+}
+
+/* The top bar. */
+.top {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 10px 20px 10px 24px;
+  border-bottom: 1px solid var(--rule);
+}
+.mark {
+  font: 30px/1 var(--serif);
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.mark em {
+  font-style: italic;
+  color: var(--ink-2);
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--paper-2);
+}
+.tabs button,
+.seg button {
+  border: 0;
+  background: none;
+  padding: 6px 14px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.tabs button[aria-pressed="true"],
+.seg button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.link {
+  border: 1px solid var(--ink);
+  background: none;
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-weight: 500;
+  min-width: 112px;
+}
+.link:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* The work and the panel beside it. */
+.main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--panel);
+  min-height: 0;
+}
+.work {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The jumper. */
+.stage {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 42%, #fbf8f2 0%, var(--paper) 55%, #e6dfd1 100%);
+}
+.stage-canvas {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: grab;
+}
+.stage-canvas:active {
+  cursor: grabbing;
+}
+.hint {
+  position: absolute;
+  top: 14px;
+  left: 20px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+.hint span {
+  color: var(--muted);
+}
+.status {
+  position: absolute;
+  top: 14px;
+  right: 20px;
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.status.error {
+  color: #9b2b17;
+  border-color: #e3b3a6;
+}
+.globe-card {
+  position: absolute;
+  left: 20px;
+  bottom: 20px;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  max-width: 330px;
+}
+.globe {
+  display: block;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 50%;
+  box-shadow: 0 10px 30px -12px rgba(28, 27, 24, 0.45);
+}
+.globe-card p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.globe-card .dash,
+.globe-card .ring {
+  color: var(--ink);
+  font-weight: 700;
+}
+.globe-card .dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--signal);
+  border: 1px solid var(--ink);
+  vertical-align: -0.05em;
+}
+.controls {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--rule);
+}
+.seg button {
+  padding: 5px 12px;
+  font-size: 13px;
+}
+.seg button:hover:not([aria-pressed="true"]) {
+  background: var(--paper-2);
+}
+
+/* The panel. */
+.panel {
+  overflow-y: auto;
+  border-left: 1px solid var(--rule);
+  background: var(--card);
+}
+.panel section {
+  padding: 18px 22px 20px;
+  border-bottom: 1px solid var(--rule);
+}
+.panel h2 {
+  margin: 0 0 12px;
+  font: 24px/1.1 var(--serif);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.aside {
+  font: 12px/1.3 var(--sans);
+  color: var(--muted);
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 10px 12px;
+  text-align: left;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.card strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.card small {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+.card[aria-checked="true"] {
+  border-color: var(--ink);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.diagram {
+  width: 100%;
+  height: 40px;
+  margin-bottom: 4px;
+  stroke: var(--ink-2);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.diagram .detail {
+  stroke: var(--accent);
+  stroke-width: 1.8;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chips button {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.chips button:hover {
+  border-color: var(--ink-2);
+}
+.chips button[aria-checked="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.tension {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 14px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.tension label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tension input {
+  width: 62px;
+  padding: 5px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+.sizes {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+}
+.sizes button {
+  padding: 5px 0;
+  font-size: 13px;
+}
+.places {
+  margin-bottom: 14px;
+}
+.sliders {
+  display: grid;
+  gap: 8px;
+}
+.sliders label {
+  display: grid;
+  grid-template-columns: 1fr 52px;
+  grid-template-areas: "name value" "range range";
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.sliders span {
+  grid-area: name;
+}
+.sliders output {
+  grid-area: value;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.sliders input {
+  grid-area: range;
+  width: 100%;
+  accent-color: var(--ink);
+}
+.note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.yarns {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.yarns li {
+  display: grid;
+  grid-template-columns: 40px 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+.swatch {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px rgba(28, 27, 24, 0.18);
+  cursor: pointer;
+}
+.swatch input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.yarns .name {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px dashed transparent;
+  background: none;
+  padding: 0;
+  font-weight: 600;
+}
+.yarns .name:hover,
+.yarns .name:focus {
+  border-bottom-color: var(--rule);
+  outline: none;
+}
+.yarns small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.share {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.toggle {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--paper);
+  cursor: pointer;
+}
+.toggle input {
+  margin: 3px 0 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--ink);
+}
+.toggle strong {
+  display: block;
+  font-weight: 600;
+}
+.toggle small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.counts dl {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 6px 10px;
+  margin: 0;
+  font-size: 13.5px;
+}
+.counts dt {
+  color: var(--muted);
+}
+.counts dd {
+  margin: 0;
+}
+
+/* The charts. */
+.charts {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding: 18px 24px 48px;
+}
+.chart-bar {
+  position: sticky;
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  max-width: min(100%, 920px);
+  margin-bottom: 18px;
+}
+.chart-bar p {
+  flex: 1 1 320px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.piece {
+  margin: 0 0 28px;
+}
+.piece figcaption {
+  position: sticky;
+  left: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  max-width: calc(100vw - var(--panel) - 48px);
+  margin-bottom: 8px;
+}
+.piece h3 {
+  margin: 0;
+  font: 26px/1 var(--serif);
+}
+.piece figcaption span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.quiet {
+  margin-left: auto;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 12.5px;
+}
+.quiet:hover {
+  border-color: var(--ink-2);
+}
+.canvas-wrap {
+  position: relative;
+}
+.canvas-wrap canvas {
+  display: block;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(28, 27, 24, 0.1);
+  image-rendering: pixelated;
+  cursor: crosshair;
+}
+.tip {
+  position: absolute;
+  transform: translate(12px, -130%);
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* A phone, or a narrow window: the jumper above, the panel below. */
+@media (max-width: 860px) {
+  :root {
+    --panel: 0px;
+  }
+  .app {
+    height: auto;
+    min-height: 100dvh;
+  }
+  .top {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 14px;
+  }
+  .mark {
+    font-size: 24px;
+    flex-basis: 100%;
+  }
+  .tabs {
+    margin-left: 0;
+  }
+  .link {
+    margin-left: auto;
+  }
+  .main {
+    grid-template-columns: 1fr;
+  }
+  .work {
+    height: 68vh;
+    min-height: 420px;
+  }
+  .panel {
+    border-left: 0;
+    overflow: visible;
+  }
+  .hint span {
+    display: none;
+  }
+  .globe-card {
+    left: 12px;
+    bottom: 12px;
+  }
+  .globe-card p {
+    display: none;
+  }
+  .controls {
+    right: 12px;
+    bottom: 12px;
+  }
+  .charts {
+    padding: 14px;
+  }
+  .piece figcaption {
+    max-width: calc(100vw - 28px);
+  }
+}

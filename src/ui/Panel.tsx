@@ -1,0 +1,209 @@
+import { useMemo } from "react";
+import { constructions, sizes, type Construction } from "../design/grade";
+import { describe, facing } from "../earth/rotation";
+import type { Knitted } from "./knitted";
+import { type Design, defaultYarnNames, defaultYarns, places } from "./state";
+
+interface Props {
+  design: Design;
+  change: (next: Partial<Design>) => void;
+  knitted?: Knitted;
+  /** Stitches of each yarn, in the design's order. */
+  yarnCounts: number[];
+  stats?: { rounds: number; manyYarnRounds: number; changed: number };
+}
+
+/** What each yarn knits, in the design's order. */
+const ROLES = ["Ocean", "Land", "Ice", "Desert"];
+
+/** A little drawing of each construction's yoke, seen flat from above the neck. */
+const Diagram = ({ construction }: { construction: Construction }) => (
+  <svg viewBox="0 0 64 44" aria-hidden="true" className="diagram">
+    <path d="M10 40 L14 14 Q32 4 50 14 L54 40" fill="none" />
+    <ellipse cx="32" cy="12" rx="9" ry="3.2" fill="none" />
+    {construction === "round" && [20, 26, 32].map((y, i) => <path key={y} d={`M${16 - i * 1.3} ${y} Q32 ${y - 7 + i} ${48 + i * 1.3} ${y}`} fill="none" className="detail" />)}
+    {construction === "fitted" && (
+      <>
+        <path d="M15 22 Q24 15 32 15 Q40 15 49 22" fill="none" className="detail" />
+        <path d="M14.5 28 Q20 26 26 22 M38 22 Q44 26 49.5 28" fill="none" className="detail" />
+      </>
+    )}
+    {construction === "raglan" && <path d="M24 13 L13 34 M40 13 L51 34" fill="none" className="detail" />}
+  </svg>
+);
+
+const fmt = (n: number, unit: string) => `${Math.round(Math.abs(n))}°${unit}`;
+const placeName = (lat: number, lon: number) => `${fmt(lat, lat >= 0 ? "N" : "S")} ${fmt(lon, lon >= 0 ? "E" : "W")}`;
+
+export function Panel({ design, change, knitted, yarnCounts, stats }: Props) {
+  const front = useMemo(() => describe(design.earth), [design.earth]);
+  const total = yarnCounts.reduce((a, b) => a + b, 0) || 1;
+  const spec = sizes.find((s) => s.id === design.size)!;
+  const turnTo = (lat: number, lon: number, tilt: number) => change({ earth: facing(lat, lon, tilt) });
+
+  return (
+    <aside className="panel" aria-label="Design">
+      <section>
+        <h2>Construction</h2>
+        <div className="cards" role="radiogroup" aria-label="Construction">
+          {constructions.map((c) => (
+            <button key={c.id} type="button" role="radio" aria-checked={design.construction === c.id} className="card" onClick={() => change({ construction: c.id })}>
+              <Diagram construction={c.id} />
+              <strong>{c.label}</strong>
+              <small>{c.about}</small>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2>
+          Size <span className="aside">to fit a {spec.toFitChestCm}cm chest, {spec.finished.chestCm}cm round</span>
+        </h2>
+        <div className="chips sizes" role="radiogroup" aria-label="Size">
+          {sizes.map((s) => (
+            <button key={s.id} type="button" role="radio" aria-checked={design.size === s.id} onClick={() => change({ size: s.id })}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+        <div className="tension">
+          <label>
+            <input
+              type="number"
+              min={14}
+              max={40}
+              step={0.5}
+              value={design.stitchesPer10cm}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (v >= 14 && v <= 40) change({ stitchesPer10cm: v });
+              }}
+            />
+            stitches
+          </label>
+          <span>and</span>
+          <label>
+            <input
+              type="number"
+              min={14}
+              max={50}
+              step={0.5}
+              value={design.roundsPer10cm}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (v >= 14 && v <= 50) change({ roundsPer10cm: v });
+              }}
+            />
+            rounds
+          </label>
+          <span>to 10cm</span>
+        </div>
+      </section>
+
+      <section>
+        <h2>
+          The Earth <span className="aside">{placeName(front.lat, front.lon)} at the front</span>
+        </h2>
+        <div className="chips places">
+          {places.map((p) => (
+            <button key={p.label} type="button" onClick={() => turnTo(p.lat, p.lon, 0)}>
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <div className="sliders">
+          <label>
+            <span>Latitude at the front</span>
+            <input type="range" min={-90} max={90} step={1} value={Math.round(front.lat)} onChange={(e) => turnTo(Number(e.target.value), front.lon, front.tilt)} />
+            <output>{fmt(front.lat, front.lat >= 0 ? "N" : "S")}</output>
+          </label>
+          <label>
+            <span>Longitude at the front</span>
+            <input type="range" min={-180} max={180} step={1} value={Math.round(front.lon)} onChange={(e) => turnTo(front.lat, Number(e.target.value), front.tilt)} />
+            <output>{fmt(front.lon, front.lon >= 0 ? "E" : "W")}</output>
+          </label>
+          <label>
+            <span>Tilt</span>
+            <input type="range" min={-180} max={180} step={1} value={Math.round(front.tilt)} onChange={(e) => turnTo(front.lat, front.lon, Number(e.target.value))} />
+            <output>{Math.round(front.tilt)}°</output>
+          </label>
+        </div>
+        <p className="note">Off the equator or tilted, the poles leave the neck and the hem: Antarctica goes round onto one side.</p>
+      </section>
+
+      <section>
+        <h2>Yarns</h2>
+        <ul className="yarns">
+          {ROLES.map((role, i) => (
+            <li key={role}>
+              <label className="swatch" style={{ background: design.yarns[i] }}>
+                <input
+                  type="color"
+                  value={design.yarns[i]}
+                  aria-label={`${role} colour`}
+                  onChange={(e) => {
+                    const yarns = [...design.yarns] as Design["yarns"];
+                    const yarnNames = [...design.yarnNames] as Design["yarnNames"];
+                    yarns[i] = e.target.value;
+                    yarnNames[i] = e.target.value === defaultYarns[i] ? defaultYarnNames[i] : e.target.value;
+                    change({ yarns, yarnNames });
+                  }}
+                />
+              </label>
+              <div>
+                <input
+                  className="name"
+                  value={design.yarnNames[i]}
+                  aria-label={`${role} yarn's name`}
+                  onChange={(e) => {
+                    const yarnNames = [...design.yarnNames] as Design["yarnNames"];
+                    yarnNames[i] = e.target.value;
+                    change({ yarnNames });
+                  }}
+                />
+                <small>{role}</small>
+              </div>
+              <span className="share">{knitted ? `${Math.round((100 * yarnCounts[i]) / total)}%` : ""}</span>
+            </li>
+          ))}
+        </ul>
+        <label className="toggle">
+          <input type="checkbox" checked={design.twoARound} onChange={(e) => change({ twoARound: e.target.checked })} />
+          <span>
+            <strong>Two yarns a round</strong>
+            <small>
+              {stats
+                ? design.twoARound
+                  ? `As Fair Isle is knitted: ${stats.changed.toLocaleString()} stitches change to keep ${stats.manyYarnRounds} rounds to two yarns.`
+                  : `${stats.manyYarnRounds} of ${stats.rounds} rounds use three or four yarns. Keep them to two, as Fair Isle is knitted.`
+                : "As Fair Isle is knitted."}
+            </small>
+          </span>
+        </label>
+      </section>
+
+      {knitted && (
+        <section className="counts">
+          <h2>The knitting</h2>
+          <dl>
+            <dt>Neck</dt>
+            <dd>Cast on {knitted.counts.neck}, rib {knitted.counts.neckRib} rounds</dd>
+            <dt>Yoke</dt>
+            <dd>Short rows at the back, then up to {knitted.counts.yoke} stitches</dd>
+            <dt>Body</dt>
+            <dd>
+              {knitted.counts.body} stitches, {knitted.counts.bodyRounds} rounds and {knitted.counts.hemRib} of rib
+            </dd>
+            <dt>Sleeves</dt>
+            <dd>
+              {knitted.counts.top} down to {knitted.counts.cuff}, {knitted.counts.sleeveRounds} rounds and {knitted.counts.cuffRib} of rib
+            </dd>
+            <dt>All</dt>
+            <dd>{knitted.stitchCount.toLocaleString()} stitches</dd>
+          </dl>
+        </section>
+      )}
+    </aside>
+  );
+}

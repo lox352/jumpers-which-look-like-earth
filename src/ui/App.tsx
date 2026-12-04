@@ -1,0 +1,173 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Choice } from "../design/grade";
+import { dye, twoARound, yarnStats } from "../earth/dye";
+import { globe } from "../earth/globe";
+import { type Mat3, turned } from "../earth/rotation";
+import { Chart } from "./Chart";
+import { Globe } from "./Globe";
+import { Panel } from "./Panel";
+import { type DragMode, Stage, type View } from "./Stage";
+import { isLatest, knitInWorker, type Knitted } from "./knitted";
+import { type Design, defaultDesign, fromHash, save, saved, toHash } from "./state";
+
+type Tab = "jumper" | "charts";
+
+const FRONT_VIEW: View = { right: [0, 1, 0], up: [0, 0, 1], toward: [1, 0, 0] };
+const DEG = Math.PI / 180;
+const sides = [
+  { label: "Front", yaw: 0 },
+  { label: "Side", yaw: 90 * DEG },
+  { label: "Back", yaw: 180 * DEG },
+];
+
+const firstDesign = (): Design => {
+  const kept = saved() ?? defaultDesign();
+  return location.hash.length > 1 ? fromHash(location.hash, kept) : kept;
+};
+
+export function App() {
+  const [design, setDesign] = useState<Design>(firstDesign);
+  const [tab, setTab] = useState<Tab>("jumper");
+  const [mode, setMode] = useState<DragMode>("earth");
+  const [view, setView] = useState<View>(FRONT_VIEW);
+  const [facing, setFacing] = useState({ yaw: 0, pitch: 6 * DEG, at: 0 });
+  const [knitted, setKnitted] = useState<Knitted>();
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState<string>();
+  const [copied, setCopied] = useState(false);
+  const cells = useMemo(() => globe(), []);
+
+  const change = useCallback((next: Partial<Design>) => setDesign((d) => ({ ...d, ...next })), []);
+  const onTurn = useCallback((turn: Mat3) => setDesign((d) => ({ ...d, earth: turned(d.earth, turn) })), []);
+
+  // Knit again only when what is knitted changes: the Earth and the yarns only recolour it.
+  const { construction, size, stitchesPer10cm, roundsPer10cm } = design;
+  const choice: Choice = useMemo(
+    () => ({ construction, size, tension: { stitchesPer10cm, roundsPer10cm } }),
+    [construction, size, stitchesPer10cm, roundsPer10cm],
+  );
+  useEffect(() => {
+    setBusy(true);
+    knitInWorker(choice)
+      .then((k) => {
+        if (!isLatest(k)) return;
+        setKnitted(k);
+        setError(undefined);
+        setBusy(false);
+      })
+      .catch((e: unknown) => {
+        setError(String(e));
+        setBusy(false);
+      });
+  }, [choice]);
+
+  // Each stitch's yarn: the Earth under it, and kept to two a round if asked.
+  const raw = useMemo(() => (knitted ? dye(knitted.fabric, design.earth, cells) : undefined), [knitted, design.earth, cells]);
+  const yarnOf = useMemo(() => (knitted && raw && design.twoARound ? twoARound(knitted.fabric, raw) : raw), [knitted, raw, design.twoARound]);
+  const stats = useMemo(() => (knitted && raw ? yarnStats(knitted.fabric, raw, yarnOf) : undefined), [knitted, raw, yarnOf]);
+  const yarnCounts = useMemo(() => {
+    const counts = [0, 0, 0, 0];
+    if (yarnOf) for (let i = 0; i < yarnOf.length; i++) counts[yarnOf[i]]++;
+    return counts;
+  }, [yarnOf]);
+  const neckLat = useMemo(() => {
+    if (!knitted) return 70;
+    const { round, lat } = knitted.fabric;
+    let sum = 0;
+    let n = 0;
+    for (let i = 0; i < round.length && round[i] === 0; i++, n++) sum += lat[i];
+    return n ? sum / n : 70;
+  }, [knitted]);
+
+  // The design in the link and on the device, a moment after it settles.
+  const timer = useRef<number>();
+  useEffect(() => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      const hash = toHash(design);
+      if (location.hash !== hash) history.replaceState(null, "", hash);
+      save(design);
+    }, 350);
+  }, [design]);
+  useEffect(() => {
+    const follow = () => setDesign((d) => fromHash(location.hash, d));
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
+
+  const copyLink = async () => {
+    const url = `${location.origin}${location.pathname}${toHash(design)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      window.prompt("Copy this link", url);
+    }
+  };
+
+  return (
+    <div className="app">
+      <div className="stripe" aria-hidden="true">
+        {[0, 1, 3, 2].map((i) => (
+          <i key={i} style={{ background: design.yarns[i] }} />
+        ))}
+      </div>
+      <header className="top">
+        <a className="mark" href="/" aria-label="Jumpers which look like Earth, start again">
+          Jumpers <em>which look like</em> Earth
+        </a>
+        <nav className="tabs" aria-label="View">
+          <button type="button" aria-pressed={tab === "jumper"} onClick={() => setTab("jumper")}>
+            Jumper
+          </button>
+          <button type="button" aria-pressed={tab === "charts"} onClick={() => setTab("charts")}>
+            Charts
+          </button>
+        </nav>
+        <button type="button" className="link" onClick={copyLink}>
+          {copied ? "Link copied" : "Copy link"}
+        </button>
+      </header>
+
+      <main className="main">
+        <section className="work" aria-label={tab === "jumper" ? "The jumper" : "The charts"}>
+          <div className="stage" hidden={tab !== "jumper"}>
+            <Stage knitted={knitted} yarnOf={yarnOf} palette={design.yarns} mode={mode} onTurn={onTurn} onView={setView} facing={facing} />
+            <p className="hint">
+              {mode === "earth" ? "Drag the jumper to turn the Earth inside it" : "Drag to walk round the jumper"}
+              <span> · shift-drag to {mode === "earth" ? "walk round" : "turn the Earth"} · scroll to zoom</span>
+            </p>
+            <div className="globe-card">
+              <Globe cells={cells} earth={design.earth} view={view} palette={design.yarns} neckLat={neckLat} onTurn={onTurn} size={132} />
+              <p>
+                The Earth inside it, from where you are looking. <span className="dash">- -</span> underarms, <span className="ring">—</span> neck,{" "}
+                <span className="dot" /> middle of the front.
+              </p>
+            </div>
+            <div className="controls">
+              <div className="seg" role="group" aria-label="Look from">
+                {sides.map((s) => (
+                  <button key={s.label} type="button" onClick={() => setFacing({ yaw: s.yaw, pitch: 6 * DEG, at: Date.now() })}>
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+              <div className="seg" role="group" aria-label="Dragging">
+                <button type="button" aria-pressed={mode === "earth"} onClick={() => setMode("earth")}>
+                  Turn Earth
+                </button>
+                <button type="button" aria-pressed={mode === "jumper"} onClick={() => setMode("jumper")}>
+                  Walk round
+                </button>
+              </div>
+            </div>
+            {(busy || error) && <p className={error ? "status error" : "status"}>{error ? `Something went wrong knitting this: ${error}` : "Knitting…"}</p>}
+          </div>
+          {tab === "charts" && <Chart knitted={knitted} yarnOf={yarnOf} palette={design.yarns} names={design.yarnNames} tension={choice.tension} />}
+        </section>
+        <Panel design={design} change={change} knitted={knitted} yarnCounts={yarnCounts} stats={stats} />
+      </main>
+    </div>
+  );
+}

@@ -39,7 +39,8 @@ export default tseslint.config(
     rules: {
       'no-restricted-imports': ['error', {
         patterns: layers.map((layer) => ({
-          group: [`**/${layer}/**`, `**/${layer}`],
+          // A folder of that name on the way: not a file of it, as pattern/design is.
+          regex: `(^|/)${layer}/`,
           message: `This layer does not reach into ${layer}/: see README, "How the code is laid out".`,
         })),
       }],

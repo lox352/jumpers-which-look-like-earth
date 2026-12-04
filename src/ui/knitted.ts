@@ -12,11 +12,14 @@ export interface Knitted {
   at: Float32Array;
   across: Float32Array;
   up: Float32Array;
-  /** Per fabric stitch: its row in its piece's chart, and its place in its round from the seam. */
+  /** Per fabric stitch: its row in its piece's chart, and its place in its round from the start - a short row's stitch, the place of what it is worked into. */
   row: Int32Array;
   column: Int32Array;
-  /** Per round of the knitting: how many stitches, and its row in its piece's chart. */
+  /** The same as a fraction of the round, at the middle of the stitch. */
+  place: Float32Array;
+  /** Per round of the knitting: how many stitches it has, how many the whole round it is part of has, and its row in its piece's chart. */
   roundLength: number[];
+  roundWidth: number[];
   roundRow: number[];
   roundPieces: string[];
   /** How many chart rows each piece has. */

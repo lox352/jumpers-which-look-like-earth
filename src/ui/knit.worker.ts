@@ -4,7 +4,7 @@ import { fabricOf } from "../earth/fabric";
 import { hangFor } from "../earth/meridians";
 import { adjacentStitchDistance } from "../knitting/constants";
 import { pose } from "../knitting/physics/pose";
-import { isFabric } from "../knitting/pattern/Stitch";
+import { isFabric, worksInto } from "../knitting/pattern/Stitch";
 import type { Knitted } from "./knitted";
 
 /**
@@ -23,7 +23,7 @@ self.onmessage = (event: MessageEvent<{ id: number; choice: Choice }>) => {
     const fabric = fabricOf(knitting, cmPerUnit, hangFor(choice.construction, choice.size));
     const { positions } = pose(knitting, { armAngle: 8 });
     const n = fabric.ids.length;
-    const { stitches, rounds, roundPieces } = knitting;
+    const { stitches, rounds, roundPieces, roundKinds } = knitting;
 
     // Each stitch's place and its way round and up the fabric, for drawing it as a stitch.
     const at = new Float32Array(n * 3);
@@ -32,6 +32,10 @@ self.onmessage = (event: MessageEvent<{ id: number; choice: Choice }>) => {
     // Each stitch's row and column in its piece's chart: rounds from the seam, stitches from the seam.
     const row = new Int32Array(n);
     const column = new Int32Array(n);
+    // Each stitch's place round its round, from 0 at the start to 1 at the end: a short row's, over the stitches it is worked into.
+    const place = new Float32Array(n);
+    const roundWidth: number[] = [];
+    let whole = 0;
     const roundLength: number[] = [];
     const roundRow: number[] = [];
     const rowsOf: Record<string, number> = {};
@@ -40,15 +44,26 @@ self.onmessage = (event: MessageEvent<{ id: number; choice: Choice }>) => {
       roundLength.push(fab.length);
       const piece = roundPieces[r];
       roundRow.push(fab.length ? (rowsOf[piece] = (rowsOf[piece] ?? 0) + 1) - 1 : -1);
+      const isWhole = (roundKinds[r] ?? "round") === "round";
+      if (isWhole && fab.length) whole = fab.length;
+      roundWidth.push(isWhole ? fab.length : whole);
       fab.forEach((s, c) => {
         const i = fabric.index[s];
         row[i] = roundRow[r];
-        column[i] = c;
+        const below = worksInto(stitches[s]).find((p) => fabric.index[p] >= 0);
+        column[i] = isWhole || below === undefined ? c : column[fabric.index[below]];
+        place[i] = (column[i] + 0.5) / (isWhole ? fab.length : whole);
         const prev = fab[(c - 1 + fab.length) % fab.length];
         const next = fab[(c + 1) % fab.length];
+        // Along the round: from the stitch before to the one after - or, where a short row turns, to the nearer of them alone.
+        const gap = (q: number) => Math.hypot(...[0, 1, 2].map((k) => positions[q * 3 + k] - positions[s * 3 + k]));
+        const [gp, gn] = [gap(prev), gap(next)];
+        const near = Math.min(gp, gn) * 2.5;
         for (let k = 0; k < 3; k++) {
           at[i * 3 + k] = positions[s * 3 + k];
-          across[i * 3 + k] = fab.length > 2 ? positions[next * 3 + k] - positions[prev * 3 + k] : 0;
+          const p = positions[s * 3 + k];
+          across[i * 3 + k] =
+            fab.length <= 2 ? 0 : gp < near && gn < near ? positions[next * 3 + k] - positions[prev * 3 + k] : 2 * (gn <= gp ? positions[next * 3 + k] - p : p - positions[prev * 3 + k]);
         }
         // Up the fabric: from this stitch to what it is worked into, or the stitch before it.
         const parent = stitches[s].links.find((l) => fabric.index[l] >= 0);
@@ -66,13 +81,15 @@ self.onmessage = (event: MessageEvent<{ id: number; choice: Choice }>) => {
       up,
       row,
       column,
+      place,
       roundLength,
+      roundWidth,
       roundRow,
       roundPieces,
       rows: rowsOf,
       stitchCount: n,
     };
-    (self as unknown as Worker).postMessage(result, [at.buffer, across.buffer, up.buffer, row.buffer, column.buffer]);
+    (self as unknown as Worker).postMessage(result, [at.buffer, across.buffer, up.buffer, row.buffer, column.buffer, place.buffer]);
   } catch (error) {
     (self as unknown as Worker).postMessage({ id, error: String(error) });
   }
