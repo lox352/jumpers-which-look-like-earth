@@ -50,6 +50,11 @@ is shipped.
 ## Deploying
 
 `.github/workflows/deploy.yml` builds and publishes to GitHub Pages on every
-push to `main`; `public/CNAME` names the domain. For the domain to work, the
-repository's Pages source is "GitHub Actions" and the DNS for
-`jumpers.whichlooklike.earth` has a CNAME to `lox352.github.io`.
+push to `main` (and, until there is a `main`, to the branch the site was built
+on), with the repository's Pages source set to "GitHub Actions". The build
+uses relative paths, so it works at
+`https://lox352.github.io/jumpers-which-look-like-earth/` and at the root of
+its own domain alike. For the domain: a DNS CNAME from
+`jumpers.whichlooklike.earth` to `lox352.github.io`, then the domain entered
+under Settings, Pages, "Custom domain" (a workflow-published site takes it
+from there, not from a CNAME file).

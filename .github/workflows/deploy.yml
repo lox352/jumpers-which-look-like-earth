@@ -2,7 +2,8 @@ name: Deploy
 
 on:
   push:
-    branches: [main]
+    # main once there is one; until then, the branch the site is built on, which is the default.
+    branches: [main, claude/gracious-edison-45oeby]
   workflow_dispatch:
 
 permissions:

@@ -114,7 +114,7 @@ export function App() {
         ))}
       </div>
       <header className="top">
-        <a className="mark" href="/" aria-label="Jumpers which look like Earth, start again">
+        <a className="mark" href="./">
           Jumpers <em>which look like</em> Earth
         </a>
         <nav className="tabs" aria-label="View">
