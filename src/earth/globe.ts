@@ -34,8 +34,52 @@ export const decodeGlobe = (source: string): Uint8Array => {
   return cells;
 };
 
+/** Ice only poleward of this, and nothing but ice and sea south of it in the south: Antarctica. */
+export const POLAR = 60;
+
+/**
+ * The poles kept as they are knitted. Ice only at the poles: the raster has
+ * the odd cell of it nearer the equator - salt flats and dry lakes in the
+ * Sahara and Arabia, Tibet's and Patagonia's ice fields, a glacier or two in
+ * Alaska - single stitches of the ice yarn on a desert or a mountain range,
+ * each knitted instead in what is round it most. And Antarctica all ice: its
+ * dry valleys and bare peaks, and the islands off its peninsula, are.
+ */
+export const polar = (cells: Uint8Array): Uint8Array => {
+  const out = cells.slice();
+  for (let y = 0; y < HEIGHT; y++) {
+    const lat = 90 - ((y + 0.5) * 180) / HEIGHT;
+    for (let x = 0; x < WIDTH; x++) {
+      const at = y * WIDTH + x;
+      if (lat < -POLAR) {
+        if (cells[at] === Yarn.Land || cells[at] === Yarn.Desert) out[at] = Yarn.Ice;
+      } else if (Math.abs(lat) < POLAR && cells[at] === Yarn.Ice) out[at] = around(cells, x, y);
+    }
+  }
+  return out;
+};
+
+/** The commonest yarn but ice round a cell, in the nearest ring of cells that has any. */
+const around = (cells: Uint8Array, x: number, y: number): Yarn => {
+  for (let r = 1; r < 30; r++) {
+    const count = [0, 0, 0, 0];
+    for (let dy = -r; dy <= r; dy++) {
+      const yy = y + dy;
+      if (yy < 0 || yy >= HEIGHT) continue;
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const c = cells[yy * WIDTH + ((((x + dx) % WIDTH) + WIDTH) % WIDTH)];
+        if (c !== Yarn.Ice) count[c]++;
+      }
+    }
+    const best = count.indexOf(Math.max(...count));
+    if (count[best] > 0) return best as Yarn;
+  }
+  return Yarn.Land;
+};
+
 let decoded: Uint8Array | undefined;
-export const globe = (): Uint8Array => (decoded ??= decodeGlobe(text));
+export const globe = (): Uint8Array => (decoded ??= polar(decodeGlobe(text)));
 
 /** The yarn at a latitude and longitude, in degrees. */
 export const yarnAt = (cells: Uint8Array, lat: number, lon: number): Yarn => {

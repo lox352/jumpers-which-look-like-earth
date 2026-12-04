@@ -61,6 +61,11 @@ one, a loose tension's neck rib stood a couple of centimetres off its yoke.
   shown.
 - **Raglan lines.** Each is a bar of two plain stitches with its marker down
   the middle, the increases worked just outside it (`src/design/grade.ts`).
+- **The poles.** Ice only beyond 60 degrees north or south, and nothing but
+  ice and sea south of 60S: the map's odd cells of ice nearer the equator
+  (salt flats in the Sahara, Tibet's and Patagonia's ice fields) are knitted
+  in what is round them, and Antarctica's bare rock in ice (`polar` in
+  `src/earth/globe.ts`).
 - **The map's choices.** The polar sea ice, roughly where it lies at the end
   of summer (on unless taken off), and New Zealand, which can be left off as so many maps do
   (`globeWith` in `src/earth/globe.ts`).

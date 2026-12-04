@@ -5,7 +5,8 @@ import { hangFor } from "./meridians";
 import { isFabric } from "../knitting/pattern/Stitch";
 import { dye, oneYarnARib, twoARound, yarnStats } from "./dye";
 import { ribHoles, ribsOf } from "./ribs";
-import { globe, globeWith, yarnAt, Yarn } from "./globe";
+import { decodeGlobe, globe, globeWith, HEIGHT, POLAR, WIDTH, yarnAt, Yarn } from "./globe";
+import raw from "./globe.txt?raw";
 import { describe as describeM, decode, encode, facing, identity, apply, axisAngle, turned } from "./rotation";
 
 const close = (a: number, b: number, tol = 1e-6) => expect(Math.abs(a - b)).toBeLessThan(tol);
@@ -195,6 +196,29 @@ describe("the map's choices", () => {
     // The Norwegian Sea stays open, and Europe is as it was.
     expect(yarnAt(iced, 70, 5)).toBe(Yarn.Ocean);
     for (let i = 0; i < plain.length; i++) if (plain[i] !== Yarn.Ocean) expect(iced[i]).toBe(plain[i]);
+  });
+
+  it("has ice only at the poles, and Antarctica all ice, with the sea ice or without", () => {
+    for (const iceCaps of [false, true]) {
+      const cells = globeWith(plain, { iceCaps, newZealand: true });
+      let lowIce = 0;
+      let bare = 0;
+      for (let y = 0; y < HEIGHT; y++) {
+        const lat = 90 - ((y + 0.5) * 180) / HEIGHT;
+        for (let x = 0; x < WIDTH; x++) {
+          const c = cells[y * WIDTH + x];
+          if (Math.abs(lat) < POLAR && c === Yarn.Ice) lowIce++;
+          if (lat < -POLAR && (c === Yarn.Land || c === Yarn.Desert)) bare++;
+        }
+      }
+      expect([lowIce, bare]).toEqual([0, 0]);
+    }
+    // A speck of the raster's ice in the Sahara, in Niger, is the desert round it.
+    expect(yarnAt(decodeGlobe(raw), 17.5, 11.2)).toBe(Yarn.Ice);
+    expect(yarnAt(plain, 17.5, 11.2)).toBe(Yarn.Desert);
+    // Greenland and Svalbard still ice; Tierra del Fuego still land.
+    expect(yarnAt(plain, 72, -40)).toBe(Yarn.Ice);
+    expect(yarnAt(plain, -54.5, -68)).toBe(Yarn.Land);
   });
 
   it("leaves New Zealand out as sea, and nowhere else", () => {
