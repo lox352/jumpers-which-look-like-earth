@@ -346,7 +346,13 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
    */
   const { rib } = ribsOf(k, Int32Array.from({ length: n }, (_, i) => i), n);
   const ribPull = options.ribPull ?? Number(process.env.RIB_PULL ?? 0.75);
-  const ribStiffness = Number(process.env.RIB_STIFFNESS ?? 0.15);
+  /*
+   * How far the rib gives to a pull, per unit of pull, as XPBD's compliance:
+   * a fixed stiffness per pass made the rib's strength depend on how many
+   * passes and substeps the settle took, so a hem drew in further the longer
+   * it was solved, and never settled at any one width.
+   */
+  const ribCompliance = Number(process.env.RIB_COMPLIANCE ?? 2e-6);
   const rpull = Float64Array.from(ropes.map((r) => (r.kind === "before" && rib[r.a] >= 0 && rib[r.b] >= 0 ? r.length * cmPerUnit * ribPull : 0)));
   const smooth = options.smooth ?? Number(process.env.SMOOTH ?? 0.3);
   const straight = straightsOf(k, ropes, cmPerUnit, options.spans ?? (process.env.SPANS ?? "1,2,4").split(",").map(Number));
@@ -425,16 +431,21 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
   const backCount = new Float64Array(n);
   const anchors = [...new Set([...anchor, ...other].filter((q) => q >= 0))];
   const h = 1 / fps / substeps;
+  // The same damping each second, however finely it is stepped: 0.985 a step at the original 600 steps a second.
+  const damp = 0.985 ** (600 * h);
+  const ribSoft = ribCompliance / (h * h);
+  const lambda = new Float64Array(ra.length);
   const grad = [0, 0, 0];
   const frames = Math.round((options.seconds ?? 6) * fps);
   for (let frame = 0; frame < frames; frame++) {
     before.set(x);
     for (let sub = 0; sub < substeps; sub++) {
+      lambda.fill(0);
       // Verlet: on as it was going, a little damped, and gravity.
       for (const id of free) {
         const i = id * 3;
         for (let a = 0; a < 3; a++) {
-          const v = (x[i + a] - prev[i + a]) * 0.985;
+          const v = (x[i + a] - prev[i + a]) * damp;
           prev[i + a] = x[i + a];
           x[i + a] += v + (a === 1 ? g * h * h : 0);
         }
@@ -444,7 +455,12 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
           const a = ra[r], c = rb[r];
           const dx = x[c] - x[a], dy = x[c + 1] - x[a + 1], dz = x[c + 2] - x[a + 2];
           const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-          const over = l > rl[r] ? l - rl[r] : l < rmin[r] ? l - rmin[r] : l > rpull[r] && rpull[r] > 0 ? (l - rpull[r]) * ribStiffness : 0;
+          let over = l > rl[r] ? l - rl[r] : l < rmin[r] ? l - rmin[r] : 0;
+          if (over === 0 && rpull[r] > 0 && l > rpull[r]) {
+            const dl = (-(l - rpull[r]) - ribSoft * lambda[r]) / (2 + ribSoft);
+            lambda[r] += dl;
+            over = -2 * dl;
+          }
           if (over === 0 || l < 1e-9) continue;
           const s = (0.5 * over) / l;
           x[a] += s * dx; x[a + 1] += s * dy; x[a + 2] += s * dz;
