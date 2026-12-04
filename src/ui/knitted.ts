@@ -11,6 +11,13 @@ export interface Knitted {
   fabric: Omit<Fabric, "index">;
   /** Each fabric stitch's direction from the middle of the trunk as it hangs, three numbers a stitch: the projection from the chest. */
   radial: Float32Array;
+  /** Per fabric stitch: the next along its round (-1 at the end of a short row), and the one it is worked into (-1 for none), by place in the fabric. */
+  next: Int32Array;
+  below: Int32Array;
+  /** Centimetres in one of the knitting's units, which `at` is in. */
+  cmPerUnit: number;
+  /** Whether it is laid as it hangs on a body (else blocked out, its arms held out). */
+  worn: boolean;
   /** Per fabric stitch, three numbers each: where it is, and its way across and up the fabric. */
   at: Float32Array;
   across: Float32Array;

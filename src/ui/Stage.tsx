@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import type { Knitted } from "./knitted";
+import { type BodyMesh, type KnittingMesh, bodyMesh, buildKnitting } from "./knitting3d";
 import { type Mat3, type Vec3, aboutPoles, axisAngle, fromWorld, multiply } from "../earth/rotation";
 
 /** Which way the jumper is seen from, in its own frame: see earth/rotation. */
@@ -27,84 +28,24 @@ interface Props {
   onView: (view: View) => void;
   /** Bumped to send the camera back to the front. */
   facing: { yaw: number; pitch: number; at: number };
+  /** The body the jumper was settled on, and whether to show it. */
+  body?: BodyMesh;
+  showBody: boolean;
 }
 
-/** A knit stitch's V, to lay over each stitch's colour. */
-const knitTexture = (): THREE.Texture => {
-  const s = 64;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = s;
-  const g = canvas.getContext("2d")!;
-  g.fillStyle = "#6f6f6f";
-  g.fillRect(0, 0, s, s);
-  for (const side of [-1, 1]) {
-    g.save();
-    g.translate(s / 2 + side * 13, s / 2 - 1);
-    g.rotate(side * 0.42);
-    const grad = g.createRadialGradient(-side * 3, -6, 2, 0, 0, 30);
-    grad.addColorStop(0, "#ffffff");
-    grad.addColorStop(0.55, "#e8e8e8");
-    grad.addColorStop(1, "#a9a9a9");
-    g.fillStyle = grad;
-    g.beginPath();
-    g.ellipse(0, 0, 12.5, 33, 0, 0, Math.PI * 2);
-    g.fill();
-    g.restore();
-  }
-  // A little fuzz, as Shetland wool has.
-  const img = g.getImageData(0, 0, s, s);
-  for (let i = 0; i < img.data.length; i += 4) {
-    const n = (Math.random() - 0.5) * 18;
-    for (let k = 0; k < 3; k++) img.data[i + k] = Math.max(0, Math.min(255, img.data[i + k] + n));
-  }
-  g.putImageData(img, 0, 0);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
-};
-
 const v = (a: Float32Array, i: number) => new THREE.Vector3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]);
-
-/** One quad a stitch, along its round and up to what it was worked into. */
-const stitchesOf = (k: Knitted, material: THREE.Material): THREE.InstancedMesh => {
-  const n = k.stitchCount;
-  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), material, n);
-  const m = new THREE.Matrix4();
-  let lastUp = new THREE.Vector3(0, k.roundHeight, 0);
-  for (let i = 0; i < n; i++) {
-    const at = v(k.at, i);
-    const across = v(k.across, i).multiplyScalar(0.5);
-    let up = v(k.up, i);
-    if (up.lengthSq() < 1e-8) up = lastUp.clone();
-    else lastUp = up.clone();
-    if (across.lengthSq() < 1e-8) across.set(k.roundHeight, 0, 0);
-    const normal = new THREE.Vector3().crossVectors(across, up).normalize();
-    // Up straightened square to the round, so the V stands true.
-    const h = Math.min(up.length(), k.roundHeight * 1.8);
-    const upright = new THREE.Vector3().crossVectors(normal, across).normalize().multiplyScalar(h * 1.12);
-    across.multiplyScalar(1.06);
-    m.set(across.x, upright.x, normal.x, at.x, across.y, upright.y, normal.y, at.y, across.z, upright.z, normal.z, at.z, 0, 0, 0, 1);
-    mesh.setMatrixAt(i, m);
-  }
-  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(0.8), 3);
-  mesh.instanceMatrix.needsUpdate = true;
-  mesh.computeBoundingSphere();
-  mesh.frustumCulled = false;
-  return mesh;
-};
 
 const DEG = Math.PI / 180;
 const PURL = 0.5;
 
-export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, onView, facing }: Props) {
+export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, onView, facing, body, showBody }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const three = useRef<{
     renderer: THREE.WebGLRenderer;
     scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
-    material: THREE.MeshStandardMaterial;
-    mesh?: THREE.InstancedMesh;
+    knitting?: KnittingMesh;
+    body?: THREE.Mesh;
     target: THREE.Vector3;
     /** The middle of the jumper, which the camera looks at until it is moved off it. */
     centre: THREE.Vector3;
@@ -132,15 +73,7 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
     key.position.set(-0.5, 0.8, 1);
     camera.add(key);
     scene.add(camera);
-    const material = new THREE.MeshStandardMaterial({ map: knitTexture(), roughness: 1, metalness: 0, side: THREE.DoubleSide });
-    // The inside of the jumper, seen through the neck, in shadow.
-    material.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <color_fragment>",
-        "#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb *= 0.42;",
-      );
-    };
-    const state = { renderer, scene, camera, material, target: new THREE.Vector3(), centre: new THREE.Vector3(), radius: 60, yaw: 0, pitch: 6 * DEG, zoom: 1, dirty: true, place: () => {} };
+    const state = { renderer, scene, camera, target: new THREE.Vector3(), centre: new THREE.Vector3(), radius: 60, yaw: 0, pitch: 6 * DEG, zoom: 1, dirty: true, place: () => {} };
     three.current = state;
 
     const place = () => {
@@ -331,14 +264,13 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
   useEffect(() => {
     const state = three.current;
     if (!state || !knitted) return;
-    if (state.mesh) {
-      state.scene.remove(state.mesh);
-      state.mesh.geometry.dispose();
-      state.mesh.dispose();
+    if (state.knitting) {
+      state.scene.remove(state.knitting.group);
+      state.knitting.dispose();
     }
-    const mesh = stitchesOf(knitted, state.material);
-    state.scene.add(mesh);
-    state.mesh = mesh;
+    const knitting = buildKnitting(knitted);
+    state.scene.add(knitting.group);
+    state.knitting = knitting;
     const box = new THREE.Box3();
     for (let i = 0; i < knitted.stitchCount; i++) box.expandByPoint(v(knitted.at, i));
     const sphere = box.getBoundingSphere(new THREE.Sphere());
@@ -351,34 +283,46 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
   // The colours, every time the Earth turns.
   useEffect(() => {
     const state = three.current;
-    const mesh = state?.mesh;
-    if (!state || !mesh || !yarnOf || !knitted || yarnOf.length !== knitted.stitchCount) return;
+    const knitting = state?.knitting;
+    if (!state || !knitting || !yarnOf || !knitted || yarnOf.length !== knitted.stitchCount) return;
     const rgb = palette.map((hex) => new THREE.Color(hex));
-    const out = mesh.instanceColor!.array as Float32Array;
-    if (colours && colours.length === knitted.stitchCount * 3) {
-      const c = new THREE.Color();
-      for (let i = 0; i < knitted.stitchCount; i++) {
-        c.setRGB(colours[i * 3], colours[i * 3 + 1], colours[i * 3 + 2], THREE.SRGBColorSpace);
-        const shade = knitted.purl[i] ? PURL : 1;
-        out[i * 3] = c.r * shade;
-        out[i * 3 + 1] = c.g * shade;
-        out[i * 3 + 2] = c.b * shade;
-      }
-      mesh.instanceColor!.needsUpdate = true;
-      state.dirty = true;
-      return;
-    }
+    const out = new Float32Array(knitted.stitchCount * 3);
+    const own = colours && colours.length === knitted.stitchCount * 3;
+    const c = new THREE.Color();
     // A purl, in the ribs, is the back of a stitch: its bump in shadow, so the rib reads as ribs.
-    for (let i = 0; i < yarnOf.length; i++) {
-      const c = rgb[yarnOf[i]];
+    for (let i = 0; i < knitted.stitchCount; i++) {
+      if (own) c.setRGB(colours[i * 3], colours[i * 3 + 1], colours[i * 3 + 2], THREE.SRGBColorSpace);
+      else c.copy(rgb[yarnOf[i]]);
       const shade = knitted.purl[i] ? PURL : 1;
       out[i * 3] = c.r * shade;
       out[i * 3 + 1] = c.g * shade;
       out[i * 3 + 2] = c.b * shade;
     }
-    mesh.instanceColor!.needsUpdate = true;
+    knitting.colour(out);
     state.dirty = true;
   }, [yarnOf, colours, palette, knitted]);
+
+  // The body, for a jumper laid as it hangs on one; in the knitting's units, which change with the tension.
+  useEffect(() => {
+    const state = three.current;
+    if (!state) return;
+    if (state.body) {
+      state.scene.remove(state.body);
+      state.body.geometry.dispose();
+      (state.body.material as THREE.Material).dispose();
+      state.body = undefined;
+    }
+    if (body && knitted?.worn) {
+      state.body = bodyMesh(body, knitted.cmPerUnit);
+      state.scene.add(state.body);
+    }
+    state.dirty = true;
+  }, [body, knitted]);
+  useEffect(() => {
+    const state = three.current;
+    if (state?.body) state.body.visible = showBody;
+    if (state) state.dirty = true;
+  }, [showBody, body, knitted]);
 
   // Front, back or side, when asked.
   useEffect(() => {

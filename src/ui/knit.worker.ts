@@ -18,8 +18,7 @@ import type { Knitted, SpreadReply } from "./knitted";
  */
 /** The surfaces of each jumper as worn, fetched once each. */
 const worns = new Map<string, Promise<Worn | undefined>>();
-const wornFor = (base: string, choice: Choice) => {
-  const name = `${choice.construction}-${choice.size}`;
+const fetchWorn = (base: string, name: string) => {
   let one = worns.get(name);
   if (!one) {
     one = fetch(new URL(`worn/${name}.bin`, base))
@@ -30,13 +29,12 @@ const wornFor = (base: string, choice: Choice) => {
   }
   return one;
 };
-
 /** The last jumper knitted and laid out, kept for spreading it evenly when asked. */
-let last: { key: string; laid: ReturnType<typeof knit> & { fabric: ReturnType<typeof fabricOf>; positions: Float32Array } } | undefined;
+let last: { key: string; laid: ReturnType<typeof knit> & { fabric: ReturnType<typeof fabricOf>; positions: Float32Array; worn: boolean; cmPerUnit: number } } | undefined;
 const laidOut = async (choice: Choice, base: string) => {
   const key = JSON.stringify(choice);
   if (last?.key === key) return last.laid;
-  const worn = await wornFor(base, choice);
+  const worn = await fetchWorn(base, `${choice.construction}-${choice.size}`);
   const made = knit(choice);
   const { knitting } = made.knitted;
   // Laid on the globe as the jumper hangs when worn: see earth/meridians.
@@ -45,7 +43,7 @@ const laidOut = async (choice: Choice, base: string) => {
   // As it hangs on a body, where the jumper has been settled on one: else blocked flat, its arms out.
   const posed = pose(knitting, { armAngle: 8 }).positions;
   const positions = worn ? wornPositions(knitting, worn, cmPerUnit, posed) : posed;
-  const laid = { ...made, fabric, positions };
+  const laid = { ...made, fabric, positions, worn: !!worn, cmPerUnit };
   last = { key, laid };
   return laid;
 };
@@ -83,7 +81,7 @@ self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: 
   if (event.data.spread) return spread(id, choice, base);
   try {
     const laid = await laidOut(choice, base);
-    const { knitted, counts, fabric, positions } = laid;
+    const { knitted, counts, fabric, positions, worn } = laid;
     const { knitting } = knitted;
     const n = fabric.ids.length;
     const { stitches, rounds, roundPieces, roundKinds } = knitting;
@@ -97,6 +95,9 @@ self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: 
     const column = new Int32Array(n);
     // Each stitch's place round its round, from 0 at the start to 1 at the end: a short row's, over the stitches it is worked into.
     const place = new Float32Array(n);
+    // Each stitch's next along its round (-1 at a short row's end), and what it is worked into (-1 for none): the backing between the stitches.
+    const next = new Int32Array(n).fill(-1);
+    const below = new Int32Array(n).fill(-1);
     const roundWidth: number[] = [];
     let whole = 0;
     const roundLength: number[] = [];
@@ -113,24 +114,26 @@ self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: 
       fab.forEach((s, c) => {
         const i = fabric.index[s];
         row[i] = roundRow[r];
-        const below = worksInto(stitches[s]).find((p) => fabric.index[p] >= 0);
-        column[i] = isWhole || below === undefined ? c : column[fabric.index[below]];
+        const parentBelow = worksInto(stitches[s]).find((p) => fabric.index[p] >= 0);
+        if (parentBelow !== undefined) below[i] = fabric.index[parentBelow];
+        if (isWhole ? fab.length > 2 : c + 1 < fab.length) next[i] = fabric.index[fab[(c + 1) % fab.length]];
+        column[i] = isWhole || parentBelow === undefined ? c : column[fabric.index[parentBelow]];
         place[i] = (column[i] + 0.5) / (isWhole ? fab.length : whole);
         const prev = fab[(c - 1 + fab.length) % fab.length];
-        const next = fab[(c + 1) % fab.length];
+        const after = fab[(c + 1) % fab.length];
         // Along the round: from the stitch before to the one after - or, where a short row turns, to the nearer of them alone.
         const gap = (q: number) => Math.hypot(...[0, 1, 2].map((k) => positions[q * 3 + k] - positions[s * 3 + k]));
-        const [gp, gn] = [gap(prev), gap(next)];
+        const [gp, gn] = [gap(prev), gap(after)];
         const near = Math.min(gp, gn) * 2.5;
         for (let k = 0; k < 3; k++) {
           at[i * 3 + k] = positions[s * 3 + k];
           const p = positions[s * 3 + k];
           across[i * 3 + k] =
-            fab.length <= 2 ? 0 : gp < near && gn < near ? positions[next * 3 + k] - positions[prev * 3 + k] : 2 * (gn <= gp ? positions[next * 3 + k] - p : p - positions[prev * 3 + k]);
+            fab.length <= 2 ? 0 : gp < near && gn < near ? positions[after * 3 + k] - positions[prev * 3 + k] : 2 * (gn <= gp ? positions[after * 3 + k] - p : p - positions[prev * 3 + k]);
         }
         // A short row worked back, wrong side facing, runs the other way round: turned to run as the round below does, so
         // that the stitch faces out of the jumper, not into it, and is not drawn dark as the inside is.
-        const j = below === undefined ? -1 : fabric.index[below];
+        const j = below[i];
         if (!isWhole && j >= 0) {
           let dot = 0;
           for (let k = 0; k < 3; k++) dot += across[i * 3 + k] * across[j * 3 + k];
@@ -140,6 +143,17 @@ self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: 
         const parent = stitches[s].links.find((l) => fabric.index[l] >= 0);
         if (parent !== undefined) for (let k = 0; k < 3; k++) up[i * 3 + k] = positions[parent * 3 + k] - positions[s * 3 + k];
       });
+      // A stitch made by an increase is worked into nothing: the backing under it goes down to what the stitch before it is
+      // worked into (or after, at the start of a round), else it has a hole, a pale fleck of the body at every increase.
+      if (r > 0)
+        fab.forEach((s, c) => {
+          const i = fabric.index[s];
+          for (let d = 1; d < fab.length && below[i] < 0; d++) {
+            const q = below[fabric.index[fab[(c - d + fab.length) % fab.length]]];
+            const w = below[fabric.index[fab[(c + d) % fab.length]]];
+            below[i] = q >= 0 ? q : w;
+          }
+        });
     });
     const { purl, rib } = ribsOf(knitting, fabric.index, n);
     // From the chest: see earth/even.
@@ -150,6 +164,10 @@ self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: 
       counts,
       roundHeight: knitting.roundHeight,
       radial,
+      next,
+      below,
+      cmPerUnit: laid.cmPerUnit,
+      worn,
       fabric: { ids: fabric.ids, dir: fabric.dir, lat: fabric.lat, lon: fabric.lon, round: fabric.round, piece: fabric.piece, rounds: fabric.rounds },
       at,
       across,
@@ -168,7 +186,7 @@ self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: 
       built: knitted,
     };
     // Not the fabric's own arrays: the worker keeps the last one, to spread it evenly when asked.
-    post(result, [at.buffer, across.buffer, up.buffer, row.buffer, column.buffer, place.buffer, purl.buffer, rib.buffer, radial.buffer]);
+    post(result, [at.buffer, across.buffer, up.buffer, row.buffer, column.buffer, place.buffer, purl.buffer, rib.buffer, radial.buffer, next.buffer, below.buffer]);
   } catch (error) {
     post({ id, error: String(error) });
   }

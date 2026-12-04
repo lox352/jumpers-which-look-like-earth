@@ -65,7 +65,11 @@ The jumper on the page is the one settled on a body with physics
 (`experiments/settle`), arms down, as it hangs when worn - for every
 construction and size. Knitting is springy, so the settle bends each round
 back towards its knitted curve: without it the rounds folded wherever they
-had room to spare, in pleats down the back. Each settled jumper is kept as a surface a piece,
+had room to spare, in pleats down the back. And k1, p1 rib draws in, as the
+space site's does: a rib's stitches pull gently towards three quarters of a
+stitch's width apart, so the cuffs hug the wrists (about 18cm round in the
+middle of a medium's cuff, from 21) where the hips and the neck leave the
+hem and the neck rib no room to. Each settled jumper is kept as a surface a piece,
 its place in space by how far down the piece and round it, packed to about 100KB
 in `public/worn/` (`src/design/worn.ts`; `experiments/settle/worn.run.ts`
 makes them). The page fetches only the one it shows, and lays every
@@ -94,10 +98,24 @@ the next twelfth or so of the piece's rounds (stitches made by an increase
 go between their neighbours): placed by its index, each increase shifted
 every stitch after it, and a fitted yoke's stitches at a loose tension
 landed five or six stitches round from the ones they were worked into.
-Each stitch is drawn as a square along its round and up to what it is worked
-into; a short row worked back, wrong side facing, runs the other way, so its
-squares are turned to run as the round below does - else every other short
-row faced into the jumper and was drawn as dark as its inside.
+Each stitch is drawn as the space site draws its stitches: a little V of two
+legs in its yarn, as wide as it is from its neighbours and as tall as it is
+from what it is worked into, over a backing of the same colour a shade
+darker that fills the gaps between them, so that where the stitches pull
+apart there is knitting between them, not a slit (`src/ui/knitting3d.ts`).
+A stitch made by an increase is worked into nothing, so the backing under it
+goes down to what the stitch before it is worked into - else there was a
+pale fleck at every increase. A short row worked back, wrong side facing,
+runs the other way, so its stitches are turned to run as the round below
+does - else every other short row faced into the jumper and was drawn as
+dark as its inside. The rib's purl stitches are drawn a little narrower,
+and its knit stitches stand out from them.
+
+The body the jumper was settled on is drawn under it (`public/bodies/`,
+packed from the settle's by `experiments/settle/bodies.run.ts`; the Body
+button hides it), half a centimetre inside its skin: the settle kept the
+stitches' middles off the skin, but the stitches are drawn with thickness,
+and where the jumper is tight the skin showed through.
 
 ## The knitting
 
@@ -112,7 +130,11 @@ row faced into the jumper and was drawn as dark as its inside.
   place its markers), the rib's rounds given to the yoke so it is as deep,
   the Earth right up to the edge, which rolls over a little as plain
   knitting does (`neck` in `src/design/grade.ts`). The jumper on the page is
-  still the ribbed one as settled; the roll is not shown.
+  laid on the ribbed one as settled (see above); the roll is not shown.
+  Settled as its own jumper, the short rows straight after the cast-on, a
+  plain neck's front sank onto the chest and its edge stretched to 62cm
+  round from the rib's 55, twice its width a stitch over the collarbones -
+  so it is laid on the ribbed one.
 - **The fitted yoke is the default**: of the three, its rounds come nearest
   the room a body needs at each depth of the yoke - the root mean square of
   the log of each sector's room over its stitches (`Shaper.unevenness` in

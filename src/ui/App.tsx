@@ -9,6 +9,7 @@ import { ChartPage } from "./ChartPage";
 import { Globe } from "./Globe";
 import { Panel } from "./Panel";
 import { type DragMode, Stage, type View } from "./Stage";
+import { type BodyMesh, loadBody } from "./knitting3d";
 import { isLatest, knitInWorker, type Knitted, spreadInWorker } from "./knitted";
 import { type Design, defaultDesign, fromHash, save, saved, toHash } from "./state";
 import { answered, offerOnLoad, permission, whereYouAre } from "./whereYouAre";
@@ -49,6 +50,16 @@ export function App() {
   const [copied, setCopied] = useState(false);
   // The test sphere in the Earth's place: a way of seeing how the map is laid, not part of the design.
   const [testSphere, setTestSphere] = useState(false);
+  // The body the jumper was settled on, shown under it unless asked not to.
+  const [showBody, setShowBody] = useState(true);
+  const [body, setBody] = useState<BodyMesh>();
+  useEffect(() => {
+    let live = true;
+    void loadBody(design.size).then((b) => live && setBody(b));
+    return () => {
+      live = false;
+    };
+  }, [design.size]);
 
   // Where you are, in the middle of the chest, if you say so.
   const [offer, setOffer] = useState(offerWhere);
@@ -223,6 +234,8 @@ export function App() {
               onTurn={onTurn}
               onView={setView}
               facing={facing}
+              body={knitted?.choice.size === design.size ? body : undefined}
+              showBody={showBody}
             />
             <p className="hint">
               {mode === "earth"
@@ -286,6 +299,13 @@ export function App() {
                   Walk round
                 </button>
               </div>
+              {knitted?.worn && body && (
+                <div className="seg" role="group" aria-label="The body">
+                  <button type="button" aria-pressed={showBody} onClick={() => setShowBody(!showBody)}>
+                    Body
+                  </button>
+                </div>
+              )}
             </div>
             {(busy || error || spreading !== undefined) && (
               <p className={error ? "status error" : "status"}>
