@@ -1,6 +1,6 @@
 import type { Knitting } from "../../src/knitting/pattern/knitting";
 import { isFabric, worksInto } from "../../src/knitting/pattern/Stitch";
-import { fabricOf } from "../../src/earth/fabric";
+import { fabricOf, fillBetween } from "../../src/earth/fabric";
 import { adjacentStitchDistance } from "../../src/knitting/constants";
 
 /**
@@ -133,16 +133,13 @@ const meridians = (k: Knitting, worn: Float32Array | undefined, mode: "conformal
   const lat = new Float64Array(stitches.length);
   const lastYoke = roundPieces.lastIndexOf("yoke");
   for (let r = 0; r <= lastYoke; r++) {
-    const known: number[] = [];
     for (const id of fab[r]) {
       const parents = worksInto(stitches[id]).filter((p) => Number.isFinite(m[p]));
       if (!parents.length) continue;
       const step = rise(id, parents);
       m[id] = parents.reduce((a, p) => a + m[p], 0) / parents.length + (mode === "conformal" ? step / radius[r] : step);
-      known.push(m[id]);
     }
-    const level = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 0;
-    for (const id of fab[r]) if (!Number.isFinite(m[id])) m[id] = level;
+    fillBetween(fab[r], m);
   }
   // The divide's ordinate at each longitude: the back's short rows make it deeper there.
   const edge = fab[lastYoke].map((id) => ({ lon: lonOf(id), m: m[id] })).sort((a, b) => a.lon - b.lon);

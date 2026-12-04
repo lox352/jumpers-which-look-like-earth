@@ -89,16 +89,13 @@ export const fabricOf = (knitting: Knitting): Fabric => {
     fab.forEach((id) => (roundOf[id] = r));
     const piece = roundPieces[r];
 
-    // Depth first: below what it is worked into, or level with the round where it is worked into nothing.
-    const known: number[] = [];
+    // Depth first: below what it is worked into, or - made between two - level with its neighbours.
     for (const id of fab) {
       const parents = worksInto(stitches[id]).filter((p) => Number.isFinite(depth[p]));
       if (parents.length) depth[id] = parents.reduce((a, p) => a + depth[p], 0) / parents.length + rise(id);
       else if (B === undefined) depth[id] = 0;
-      if (Number.isFinite(depth[id])) known.push(depth[id]);
     }
-    const level = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 0;
-    for (const id of fab) if (!Number.isFinite(depth[id])) depth[id] = level;
+    fillBetween(fab, depth);
 
     if (piece === "yoke" && roundKinds[r] === "round") {
       // A whole round of the yoke: divided round the neck as respread has it.
@@ -247,5 +244,39 @@ const fillRound = (fab: number[], u: Float64Array) => {
     }
     for (let m = 0; m < len; m++) knownAt[(i + m) % n] = true;
     k += len - 1;
+  }
+};
+
+/**
+ * A round's stitches worked into nothing - a yoke's increases, an underarm
+ * cast on - given the value of the stitches either side of them, so a new
+ * column starts level with its neighbours. (Level with the round's mean, a new
+ * stitch on the back, where the short rows make the yoke deeper, would start
+ * a column out of step with the ones beside it all the way down.)
+ */
+export const fillBetween = (fab: number[], v: Float64Array) => {
+  const n = fab.length;
+  const known = fab.map((id) => Number.isFinite(v[id]));
+  if (!known.some(Boolean)) {
+    for (const id of fab) v[id] = 0;
+    return;
+  }
+  const before = new Float64Array(n).fill(NaN);
+  const after = new Float64Array(n).fill(NaN);
+  const dBefore = new Int32Array(n);
+  const dAfter = new Int32Array(n);
+  const start = known.indexOf(true);
+  for (let k = 0, last = NaN, d = 0; k < 2 * n; k++) {
+    const i = (start + k) % n;
+    if (known[i]) { last = v[fab[i]]; d = 0; } else { d++; before[i] = last; dBefore[i] = d; }
+  }
+  for (let k = 0, last = NaN, d = 0; k < 2 * n; k++) {
+    const i = (start - k + 2 * n) % n;
+    if (known[i]) { last = v[fab[i]]; d = 0; } else { d++; after[i] = last; dAfter[i] = d; }
+  }
+  for (let i = 0; i < n; i++) {
+    if (known[i]) continue;
+    const t = dBefore[i] / (dBefore[i] + dAfter[i]);
+    v[fab[i]] = before[i] * (1 - t) + after[i] * t;
   }
 };
