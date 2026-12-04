@@ -78,8 +78,7 @@ is shipped.
 ## Deploying
 
 `.github/workflows/deploy.yml` builds and publishes to GitHub Pages on every
-push to `main` (and, until there is a `main`, to the branch the site was built
-on), with the repository's Pages source set to "GitHub Actions". The build
+push to `main`, the default branch, with the repository's Pages source set to "GitHub Actions". The build
 uses relative paths, so it works at
 `https://lox352.github.io/jumpers-which-look-like-earth/` and at the root of
 its own domain alike. For the domain: a DNS CNAME from
