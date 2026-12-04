@@ -5,7 +5,7 @@ import { chartViews, viewFollowedAt } from "../../knitting/reading/views";
 import { holdRegions } from "../../knitting/reading/holds";
 import { markerRoutes } from "../../knitting/reading/marker-routes";
 import { positionOf, roundNames, totals, whereYouAre } from "../../knitting/reading/progress";
-import { isFabric } from "../../knitting/pattern/Stitch";
+import { isFabric, worksInto } from "../../knitting/pattern/Stitch";
 import { sceneFor } from "./view-scene";
 import { faceAfter } from "./chart-marks";
 import { pieces } from "../charting";
@@ -72,5 +72,27 @@ describe("the raglan's markers", () => {
       expect(new Set(line.route.map((row) => row.after)).size).toBe(1);
       expect(line.to - line.from).toBeGreaterThan(40);
     }
+  });
+
+  it("each run up a bar of two plain stitches, its increases outside the bar", () => {
+    const lastYoke = built.knitting.roundPieces.lastIndexOf("yoke");
+    let checked = 0;
+    for (const line of markerRoutes(built)) {
+      for (const round of line.rounds.slice(1)) {
+        const r = built.knitting.rounds.findIndex((ids) => ids.includes(round.after));
+        // Above the rib, in the yoke's whole rounds.
+        if (round.takenOff || built.knitting.roundKinds[r] !== "round" || built.knitting.rounds[r].some((id) => built.stitches[id].type === "p1")) continue;
+        checked++;
+        expect(round.makeOne).toBeUndefined();
+        for (const id of [round.before, round.after]) {
+          expect(built.stitches[id].type).toBe("k1");
+          // Worked into the bar's own stitch below, which is a stitch of the bar too.
+          const below = worksInto(built.stitches[id]);
+          expect(below.length).toBe(1);
+        }
+      }
+      expect(line.rounds.at(-1)!.after).toBeGreaterThan(built.knitting.rounds[lastYoke - 1][0]);
+    }
+    expect(checked).toBeGreaterThan(4 * 40);
   });
 });

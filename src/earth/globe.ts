@@ -45,3 +45,46 @@ export const yarnAt = (cells: Uint8Array, lat: number, lon: number): Yarn => {
   if (x < 0) x += WIDTH;
   return cells[y * WIDTH + x] as Yarn;
 };
+
+/** A table of latitudes by longitude, read between its entries. */
+const byLongitude = (table: [number, number][]) => (lon: number) => {
+  const i = table.findIndex(([at]) => at >= lon);
+  if (i <= 0) return table[0][1];
+  const [[a, la], [b, lb]] = [table[i - 1], table[i]];
+  return la + ((lon - a) / (b - a)) * (lb - la);
+};
+
+/*
+ * The sea ice at the poles, roughly where it lies at the end of summer, at
+ * its least: the Arctic's pack from the Fram Strait round to the Beaufort
+ * Sea, with the channels of the Canadian islands and the current down east
+ * Greenland; and round Antarctica, the pack left in the Weddell Sea and
+ * along the coast. Drawn by hand from the median extent of recent decades,
+ * a few degrees of longitude at a time.
+ */
+const arcticEdge = byLongitude([
+  [-180, 74], [-150, 73], [-120, 72], [-90, 72], [-70, 77], [-40, 72], [-15, 78],
+  [0, 80], [20, 81], [45, 81], [70, 80], [100, 79], [130, 77], [160, 75], [180, 74],
+]);
+const antarcticEdge = byLongitude([
+  [-180, -71], [-120, -70], [-60, -65], [-40, -66], [-20, -69], [0, -69], [60, -66], [120, -65], [180, -71],
+]);
+
+/** New Zealand, as the hat site leaves it off: a box of sea over it. */
+export const isNewZealand = (lat: number, lon: number) => lat > -50 && lat < -34 && lon > 165 && lon < 180;
+
+/** The globe as a design asks for it: with the polar sea ice on it, and with or without New Zealand. */
+export const globeWith = (cells: Uint8Array, { iceCaps, newZealand }: { iceCaps: boolean; newZealand: boolean }): Uint8Array => {
+  if (!iceCaps && newZealand) return cells;
+  const out = cells.slice();
+  for (let y = 0; y < HEIGHT; y++) {
+    const lat = 90 - ((y + 0.5) * 180) / HEIGHT;
+    for (let x = 0; x < WIDTH; x++) {
+      const lon = -180 + ((x + 0.5) * 360) / WIDTH;
+      const at = y * WIDTH + x;
+      if (!newZealand && isNewZealand(lat, lon)) out[at] = Yarn.Ocean;
+      else if (iceCaps && out[at] === Yarn.Ocean && (lat > arcticEdge(lon) || lat < antarcticEdge(lon))) out[at] = Yarn.Ice;
+    }
+  }
+  return out;
+};

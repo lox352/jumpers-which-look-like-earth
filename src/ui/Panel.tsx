@@ -130,6 +130,20 @@ export function Panel({ design, change, knitted, yarnCounts, stats }: Props) {
           </label>
         </div>
         <p className="note">Off the equator or tilted, the poles leave the neck and the hem: Antarctica goes round onto one side.</p>
+        <label className="toggle">
+          <input type="checkbox" checked={design.iceCaps} onChange={(e) => change({ iceCaps: e.target.checked })} />
+          <span>
+            <strong>Ice caps</strong>
+            <small>The sea ice at the poles, where it lies at the end of summer, knitted in the ice yarn as Greenland and Antarctica are.</small>
+          </span>
+        </label>
+        <label className="toggle">
+          <input type="checkbox" checked={!design.newZealand} onChange={(e) => change({ newZealand: !e.target.checked })} />
+          <span>
+            <strong>Leave out New Zealand</strong>
+            <small>As so many maps do. Knitted as the sea around it.</small>
+          </span>
+        </label>
       </section>
 
       <section>

@@ -261,24 +261,38 @@ const raglanYoke = (c: Counts, start: RaglanStart): { rounds: RoundSpec[]; neck:
     }
     if (plain) rounds.push({ type: "rounds", count: plain, slot: "A" });
     plain = 0;
-    /* A panel growing by `k` at each end: a make-one inside each end, a second a stitch further in where it grows two. */
+    /*
+     * Each raglan line is a bar two stitches wide, a panel's end stitch
+     * either side of its marker, worked plain all the way up; the increases
+     * are worked just inside it, one bar of the panel's own each - a second
+     * a stitch further in where a panel grows two at an end in a round.
+     */
     const panel = (width: number, k: number): ShapingOp[] => {
       if (k === 0) return [{ work: "k", times: width }];
-      if (k === 1) return [{ work: "m1" }, { work: "k", times: width }, { work: "m1" }];
-      return [{ work: "m1" }, { work: "k", times: 1 }, { work: "m1" }, { work: "k", times: width - 2 }, { work: "m1" }, { work: "k", times: 1 }, { work: "m1" }];
+      if (k === 1) return [{ work: "k", times: 1 }, { work: "m1" }, { work: "k", times: width - 2 }, { work: "m1" }, { work: "k", times: 1 }];
+      return [
+        { work: "k", times: 1 }, { work: "m1" }, { work: "k", times: 1 }, { work: "m1" },
+        { work: "k", times: width - 4 },
+        { work: "m1" }, { work: "k", times: 1 }, { work: "m1" }, { work: "k", times: 1 },
+      ];
     };
-    // The back is split at the beginning of the round, so each half of it grows only at its raglan end.
-    const backEnd: ShapingOp[] = b === 2 ? [{ work: "m1" }, { work: "k", times: 1 }, { work: "m1" }] : b === 1 ? [{ work: "m1" }] : [];
-    const backRest: ShapingOp[] = [{ work: "k", times: back / 2 - (b === 2 ? 1 : 0) }];
+    // The back is split at the beginning of the round, so each half of it grows only at its raglan end, inside the bar there.
+    const half = back / 2;
+    const backFirst: ShapingOp[] =
+      b === 0 ? [{ work: "k", times: half }]
+      : b === 1 ? [{ work: "k", times: half - 1 }, { work: "m1" }, { work: "k", times: 1 }]
+      : [{ work: "k", times: half - 2 }, { work: "m1" }, { work: "k", times: 1 }, { work: "m1" }, { work: "k", times: 1 }];
+    const backLast: ShapingOp[] =
+      b === 0 ? [{ work: "k", times: half }]
+      : b === 1 ? [{ work: "k", times: 1 }, { work: "m1" }, { work: "k", times: half - 1 }]
+      : [{ work: "k", times: 1 }, { work: "m1" }, { work: "k", times: 1 }, { work: "m1" }, { work: "k", times: half - 2 }];
     const ops: ShapingOp[] = [
-      ...backRest,
-      ...backEnd,
+      ...backFirst,
       ...panel(sleeve, s),
       // The front is as wide as the back all the way down.
       ...panel(back, b),
       ...panel(sleeve, s),
-      ...backEnd,
-      ...backRest,
+      ...backLast,
     ];
     back += 2 * b;
     sleeve += 2 * s;

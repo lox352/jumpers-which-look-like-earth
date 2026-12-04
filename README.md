@@ -3,7 +3,7 @@
 A designer for Fair Isle jumpers with the whole Earth knitted round them, at
 [jumpers.whichlooklike.earth](https://jumpers.whichlooklike.earth). Choose a
 round yoke, a fitted yoke or a raglan, a size and a tension; turn the Earth
-inside the jumper by dragging it; and take away the charts.
+inside the jumper by dragging it; and knit it from the charts.
 
     npm install
     npm run dev       # the site, at http://localhost:5173
@@ -31,6 +31,24 @@ the colours follow a drag at once (`src/earth/dye.ts`).
   much longer or shorter than knitted it hung, up its columns and round its
   rounds, at sixteen places down each piece. The map uses the fabric's own
   lengths times those, so it works at any tension.
+
+## The knitting
+
+- **Ribs.** The neck, the hem and the cuffs are k1, p1 rib, each knitted in
+  the one yarn the Earth puts under most of it (`src/earth/ribs.ts`,
+  `oneYarnARib` in `src/earth/dye.ts`).
+- **Raglan lines.** Each is a bar of two plain stitches with its marker down
+  the middle, the increases worked just outside it (`src/design/grade.ts`).
+- **The map's choices.** The polar sea ice, roughly where it lies at the end
+  of summer, and New Zealand, which can be left off as so many maps do
+  (`globeWith` in `src/earth/globe.ts`).
+- **The charts** are Sweat Shop's, ported whole (`src/ui/chart`,
+  `src/knitting/reading`): a view from the neck and one each for the body
+  and sleeves, the knitting panel that says what the next stitches are, and
+  the chart following the needle. Progress is kept on the device, for each
+  construction, size and tension (`src/ui/ChartPage.tsx`). The markers are
+  traced through short rows by where each stitch is round the ring
+  (`src/knitting/reading/marker-routes.ts`).
 
 ## How the code is laid out
 

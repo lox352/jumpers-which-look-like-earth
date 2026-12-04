@@ -15,6 +15,10 @@ export interface Design {
   yarnNames: [string, string, string, string];
   /** Kept to Fair Isle's two yarns a round. */
   twoARound: boolean;
+  /** The polar sea ice on the map, as well as the ice on land. */
+  iceCaps: boolean;
+  /** New Zealand on the map, or left off it. */
+  newZealand: boolean;
 }
 
 /** Jamieson's Spindrift: Clyde Blue, Moss, White and Camel. */
@@ -31,11 +35,16 @@ export const defaultDesign = (): Design => ({
   yarns: [...defaultYarns],
   yarnNames: [...defaultYarnNames],
   twoARound: false,
+  iceCaps: false,
+  newZealand: true,
 });
 
 const hex = /^#?[0-9a-f]{6}$/i;
 
-/** A design as a link's hash: #round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/2 */
+/**
+ * A design as a link's hash: #round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/2/i -
+ * the last part the map's choices: i for the ice caps, x for no New Zealand, - for neither.
+ */
 export const toHash = (d: Design): string =>
   "#" +
   [
@@ -45,12 +54,13 @@ export const toHash = (d: Design): string =>
     encode(d.earth),
     d.yarns.map((y) => y.replace("#", "")).join("."),
     d.twoARound ? "2" : "4",
+    (d.iceCaps ? "i" : "") + (d.newZealand ? "" : "x") || "-",
   ].join("/");
 
 export const fromHash = (hash: string, base: Design = defaultDesign()): Design => {
   const parts = decodeURIComponent(hash.replace(/^#/, "")).split("/");
   const d = { ...base, yarns: [...base.yarns] as Design["yarns"], yarnNames: [...base.yarnNames] as Design["yarnNames"] };
-  const [c, s, g, e, y, two] = parts;
+  const [c, s, g, e, y, two, map] = parts;
   if (constructions.some((one) => one.id === c)) d.construction = c as Construction;
   if (sizes.some((one) => one.id === s)) d.size = s;
   const gauge = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/.exec(g ?? "");
@@ -74,6 +84,10 @@ export const fromHash = (hash: string, base: Design = defaultDesign()): Design =
   }
   if (two === "2") d.twoARound = true;
   if (two === "4") d.twoARound = false;
+  if (map !== undefined && /^(-|i?x?)$/.test(map)) {
+    d.iceCaps = map.includes("i");
+    d.newZealand = !map.includes("x");
+  }
   return d;
 };
 

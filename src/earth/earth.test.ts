@@ -5,7 +5,7 @@ import { hangFor } from "./meridians";
 import { isFabric } from "../knitting/pattern/Stitch";
 import { dye, oneYarnARib, twoARound, yarnStats } from "./dye";
 import { ribsOf } from "./ribs";
-import { globe, yarnAt, Yarn } from "./globe";
+import { globe, globeWith, yarnAt, Yarn } from "./globe";
 import { describe as describeM, decode, encode, facing, identity, apply, axisAngle, turned } from "./rotation";
 
 const close = (a: number, b: number, tol = 1e-6) => expect(Math.abs(a - b)).toBeLessThan(tol);
@@ -149,5 +149,38 @@ describe("the ribs", () => {
       expect(counts[yarns[0]]).toBe(Math.max(...counts));
     }
     for (let i = 0; i < raw.length; i++) if (rib[i] < 0) expect(one[i]).toBe(raw[i]);
+  });
+});
+
+describe("the map's choices", () => {
+  const plain = globe();
+
+  it("is the globe itself when nothing is asked", () => {
+    expect(globeWith(plain, { iceCaps: false, newZealand: true })).toBe(plain);
+  });
+
+  it("puts sea ice over the North Pole and round Antarctica, and nowhere on land", () => {
+    const iced = globeWith(plain, { iceCaps: true, newZealand: true });
+    expect(yarnAt(plain, 89, 0)).toBe(Yarn.Ocean);
+    expect(yarnAt(iced, 89, 0)).toBe(Yarn.Ice);
+    expect(yarnAt(iced, 85, 120)).toBe(Yarn.Ice);
+    // The Weddell Sea's pack, and the open sea north of it.
+    expect(yarnAt(iced, -68, -45)).toBe(Yarn.Ice);
+    expect(yarnAt(iced, -60, -45)).toBe(Yarn.Ocean);
+    // The Norwegian Sea stays open, and Europe is as it was.
+    expect(yarnAt(iced, 70, 5)).toBe(Yarn.Ocean);
+    for (let i = 0; i < plain.length; i++) if (plain[i] !== Yarn.Ocean) expect(iced[i]).toBe(plain[i]);
+  });
+
+  it("leaves New Zealand out as sea, and nowhere else", () => {
+    const without = globeWith(plain, { iceCaps: false, newZealand: false });
+    expect(yarnAt(plain, -43, 171)).toBe(Yarn.Land);
+    expect(yarnAt(without, -43, 171)).toBe(Yarn.Ocean);
+    expect(yarnAt(without, -38, 176)).toBe(Yarn.Ocean);
+    expect(yarnAt(without, -33, 151)).toBe(yarnAt(plain, -33, 151));
+    let changed = 0;
+    for (let i = 0; i < plain.length; i++) if (without[i] !== plain[i]) changed++;
+    expect(changed).toBeGreaterThan(100);
+    expect(changed).toBeLessThan(2000);
   });
 });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Choice } from "../design/grade";
 import { dye, oneYarnARib, twoARound, yarnStats } from "../earth/dye";
-import { globe } from "../earth/globe";
+import { globe, globeWith } from "../earth/globe";
 import { type Mat3, turned } from "../earth/rotation";
 import { ChartPage } from "./ChartPage";
 import { Globe } from "./Globe";
@@ -35,7 +35,9 @@ export function App() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
-  const cells = useMemo(() => globe(), []);
+  // The Earth as the design asks for it: with the sea ice at the poles, and with or without New Zealand.
+  const { iceCaps, newZealand } = design;
+  const cells = useMemo(() => globeWith(globe(), { iceCaps, newZealand }), [iceCaps, newZealand]);
 
   const change = useCallback((next: Partial<Design>) => setDesign((d) => ({ ...d, ...next })), []);
   const onTurn = useCallback((turn: Mat3) => setDesign((d) => ({ ...d, earth: turned(d.earth, turn) })), []);
