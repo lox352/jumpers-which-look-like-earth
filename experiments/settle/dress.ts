@@ -113,7 +113,7 @@ export interface DressOptions {
 }
 
 /** The jumper as it starts: the blocked pose, in centimetres, each round moved to sit round the part of the body it is for. */
-export const dressed = (k: Knitting, b: Body, cmPerUnit: number, neckAt = 1.5): Float32Array => {
+export const dressed = (k: Knitting, b: Body, cmPerUnit: number, neckAt = Number(process.env.NECK_AT ?? 1.5)): Float32Array => {
   const P = pose(k, { armAngle: 9 });
   const x = Float32Array.from(P.positions, (v) => v * cmPerUnit);
   const { rounds, roundPieces, stitches } = k;
@@ -163,12 +163,45 @@ export const dressed = (k: Knitting, b: Body, cmPerUnit: number, neckAt = 1.5): 
     for (const id of round) for (let a = 0; a < 3; a++) x[id * 3 + a] += moves[r][a];
   });
 
+  const clear = 0.6;
+  /*
+   * Tried (DRESS=blow), not used: each round blown out about its own middle
+   * until the whole of it is clear of the skin, the rounds of a piece alike
+   * over a few either side. Carried out stitch by stitch (below), a neck
+   * caught on the shoulders is torn open - ropes along the cast-on at up to
+   * eight times their length (stretch.run.ts on dressonly.run.ts's output).
+   * Blown out, the neck is whole, but the short rows (whose middle is at the
+   * back) and the tops of the sleeves (picked up from the body) tear instead.
+   * NECK_AT puts the neck on higher, clear of the shoulders: that tears the
+   * sleeves where they are moved onto the arms.
+   */
+  if (process.env.DRESS === "blow") {
+    const scale = rounds.map((round, r) => {
+      const ids = fabric(r);
+      if (!ids.length) return 1;
+      const c = middle(ids);
+      const field = fieldOf(b, roundPieces[r]);
+      for (let s = 1; s < 3; s += 0.02) {
+        if (ids.every((id) => distanceAt(b, ...([0, 1, 2].map((a) => c[a] + (x[id * 3 + a] - c[a]) * s) as V3), undefined, field) >= clear)) return s;
+      }
+      return 3;
+    });
+    const near = 4;
+    rounds.forEach((_, r) => {
+      const ids = fabric(r);
+      if (!ids.length) return;
+      let s = 1;
+      for (let q = Math.max(0, r - near); q <= Math.min(rounds.length - 1, r + near); q++) if (roundPieces[q] === roundPieces[r]) s = Math.max(s, scale[q]);
+      const c = middle(ids);
+      for (const id of ids) for (let a = 0; a < 3; a++) x[id * 3 + a] = c[a] + (x[id * 3 + a] - c[a]) * s;
+    });
+  }
+
   /*
    * Anything still inside the body is carried straight out from the middle
    * of the part it is round - the trunk, level, or the arm, square to it -
    * so that it comes out on its own side and not through the other.
    */
-  const clear = 0.6;
   rounds.forEach((round, r) => {
     const piece = roundPieces[r];
     for (const id of round) {
