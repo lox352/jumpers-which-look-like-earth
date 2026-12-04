@@ -144,13 +144,20 @@ def raster(y):
     si, zi = np.nonzero(cross); col = np.clip(np.ceil((x[si, zi] - X0) / VOX).astype(int), 0, nx)
     tog = np.zeros((nz, nx + 1), dtype=np.int32); np.add.at(tog, (zi, col), 1)
     return (np.cumsum(tog, axis=1)[:, :nx] % 2).astype(bool)
+# The highest the shoulders go, beside the neck and out to the arms: everything up to there is kept, and only above it is the head taken off.
+side = (np.abs(V[:, 0]) > 10) & (np.abs(V[:, 0]) < 24) & (V[:, 1] < 20)
+SHOULDER_TOP = float(V[side, 1].max())
+print(f"shoulders rise to {SHOULDER_TOP:.1f} above the notch")
 solid = np.zeros((ny, nz, nx), dtype=bool)
 for iy in range(ny):
     y = Y0 + VOX * iy; mask = raster(y)
-    if y > 0.5:  # above the shoulders, only the neck: no head or jaw for the collar to catch on
+    throat_at = throat + y * math.tan(lean0) + 0.6
+    if y > 9.0:  # the head: only the neck is kept, for the collar to rest on
         axis = hs[labels.index("neck01")][2] + (y - hs[labels.index("neck01")][1]) * math.tan(lean0)
-        keep = (zs[:, None] <= throat + y * math.tan(lean0) + 0.6) & ((zs[:, None] < axis) | (np.abs(xs)[None, :] < neck_half + 0.4)) & (np.abs(xs)[None, :] < 24)
+        keep = (zs[:, None] <= throat_at) & ((zs[:, None] < axis) | (np.abs(xs)[None, :] < neck_half + 0.4)) & (np.abs(xs)[None, :] < 24)
         mask &= keep
+    elif y > SHOULDER_TOP + 0.5:  # above the shoulders, below the ears: the jaw off, in front of the throat; the neck and the shoulders' slope to it kept
+        mask &= ~((zs[:, None] > throat_at) & (np.abs(xs)[None, :] < 9.0))
     solid[iy] = mask
 def filled_of(mask, radius=FILL):
     grown = mask | (ndimage.distance_transform_edt(~mask, sampling=VOX) <= radius)

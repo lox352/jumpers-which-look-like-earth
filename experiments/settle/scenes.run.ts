@@ -10,7 +10,7 @@ const which = (process.env.WHICH ?? "round,fitted,raglan").split(",") as Constru
 const states = (process.env.STATES ?? "settled").split(",");
 const out = "experiments/settle/out";
 const palette: [number, number, number][] = [[0x52, 0x6b, 0x9b], [0x51, 0x5e, 0x36], [0xf1, 0xf1, 0xe7], [0xbb, 0xa0, 0x80]];
-const earth = facing(Number(process.env.LAT ?? 12), Number(process.env.LON ?? 15));
+const earth = facing(Number(process.env.LAT ?? 0), Number(process.env.LON ?? 15));
 
 it("writes the scenes", () => {
   const cells = globe();

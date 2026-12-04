@@ -26,7 +26,8 @@ export const defaultDesign = (): Design => ({
   size: "m",
   stitchesPer10cm: defaultTension.stitchesPer10cm,
   roundsPer10cm: defaultTension.roundsPer10cm,
-  earth: facing(12, 15),
+  // The Earth's axis up the jumper's: a place at the front off the equator would tip the poles off the neck and the hem.
+  earth: facing(0, 15),
   yarns: [...defaultYarns],
   yarnNames: [...defaultYarnNames],
   twoARound: false,
@@ -34,7 +35,7 @@ export const defaultDesign = (): Design => ({
 
 const hex = /^#?[0-9a-f]{6}$/i;
 
-/** A design as a link's hash: #round/m/28x32/12,15,0/526b9b.515e36.f1f1e7.bba080/2 */
+/** A design as a link's hash: #round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/2 */
 export const toHash = (d: Design): string =>
   "#" +
   [
@@ -97,12 +98,17 @@ export const save = (d: Design) => {
   }
 };
 
-/** Places to put at the front, to start from. */
+/**
+ * Places to put at the front, to start from: turned only about the pole, so
+ * the North Pole stays at the neck and the South at the hem. Facing a
+ * latitude off the equator would tip the poles - 30 degrees north at the front
+ * puts Antarctica 30 degrees round onto the back.
+ */
 export const places: { label: string; lat: number; lon: number }[] = [
-  { label: "Africa and Europe", lat: 12, lon: 15 },
-  { label: "The Americas", lat: 5, lon: -78 },
-  { label: "Asia", lat: 30, lon: 95 },
-  { label: "Australia", lat: -25, lon: 140 },
+  { label: "Africa and Europe", lat: 0, lon: 15 },
+  { label: "The Americas", lat: 0, lon: -75 },
+  { label: "Asia", lat: 0, lon: 100 },
+  { label: "Australia", lat: 0, lon: 135 },
   { label: "The Pacific", lat: 0, lon: -160 },
   { label: "The North Pole", lat: 90, lon: 0 },
 ];
