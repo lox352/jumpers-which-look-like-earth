@@ -3,8 +3,10 @@
 A question for the site: should the Earth be laid on the jumper as it is
 knitted (the site's projection, `src/earth/fabric.ts`), or on the jumper as
 it hangs on a body? This folder settles each construction on a body with
-physics and colours it three ways, for a side-by-side look. Nothing here is
-used by the site.
+physics and colours it several ways, for a side-by-side look. The answer was
+the conformal map measured as worn: `hang.run.ts` turns every settled
+jumper into `src/earth/hangs.json`, which the site uses. Nothing else here is
+shipped.
 
 ## The body
 
@@ -37,10 +39,17 @@ two and a half minutes a construction.
 
     WHICH=round,fitted,raglan SECONDS=6 npx vitest run --config experiments/settle/vitest.config.ts settle.run
 
-## The three maps, and the pictures
+Every other size, body and all (about an hour): `settle-sizes.sh`. Then the
+site's table:
 
-`project.ts` has them: as knitted, radial from inside the worn jumper, and
-radial above the underarms with a cylinder below. `scenes.run.ts` writes a
+    npx vitest run --config experiments/settle/vitest.config.ts hang.run
+
+## The maps, and the pictures
+
+`project.ts` has them: as knitted (the site's first), radial from inside the
+worn jumper, radial with a cylinder below, conformal on the fabric,
+conformal as worn (chosen), even latitudes, and `hung` - the site's own,
+from hangs.json, to check it against the one measured directly. `scenes.run.ts` writes a
 scene for each, `render.html` draws one with three.js and `shoot.mjs` takes
 pictures of it in headless Chromium; `shoot-all.sh` does all of it for the
 comparison page in `page/`.

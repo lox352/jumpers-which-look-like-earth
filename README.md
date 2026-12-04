@@ -1,0 +1,55 @@
+# Jumpers which look like Earth
+
+A designer for Fair Isle jumpers with the whole Earth knitted round them, at
+[jumpers.whichlooklike.earth](https://jumpers.whichlooklike.earth). Choose a
+round yoke, a fitted yoke or a raglan, a size and a tension; turn the Earth
+inside the jumper by dragging it; and take away the charts.
+
+    npm install
+    npm run dev       # the site, at http://localhost:5173
+    npm test          # the knitting, the map and the globe
+    npm run lint
+    npm run build     # into dist/
+
+## How the Earth goes on the jumper
+
+Every stitch has a latitude and longitude of its own in the jumper's frame,
+worked out once a jumper is knitted; turning the Earth is one rotation, so
+the colours follow a drag at once (`src/earth/dye.ts`).
+
+- **Longitude** is where a stitch's column comes from round the neck, the
+  middle of the front at 0. The sleeves take the longitudes over the
+  shoulders, the body the rest (`src/earth/fabric.ts`).
+- **Latitude is conformal**, so continents keep their shapes: the yoke is the
+  northern hemisphere (a Lambert conformal conic, the neck at about 70N), the
+  dividing round the equator, and the body and sleeves the southern
+  (Mercator). Mercator never reaches the pole, so each piece is scaled to
+  reach 65S a few centimetres above its hem or cuff, and the rib goes on to
+  the pole: Antarctica round every edge (`src/earth/meridians.ts`).
+- **Measured as worn.** Each construction and size was settled on a body
+  with physics (`experiments/settle`), and `src/earth/hangs.json` keeps how
+  much longer or shorter than knitted it hung, up its columns and round its
+  rounds, at sixteen places down each piece. The map uses the fabric's own
+  lengths times those, so it works at any tension.
+
+## How the code is laid out
+
+Each layer reaches only into those below it (`eslint.config.js` holds it to
+that):
+
+- `src/knitting`: Sweat Shop's knitting engine - every stitch and what it is
+  worked into - and the physics that blocks a jumper out in 3D.
+- `src/design`: the three constructions, graded across eight sizes.
+- `src/earth`: the globe in four yarns, the map onto the jumper, the turn.
+- `src/ui`: the page. Knitting runs in a worker (`knit.worker.ts`).
+
+`experiments/settle` is the offline work behind the map: the body, the
+settling, the comparisons. Its own README says how to run it; nothing in it
+is shipped.
+
+## Deploying
+
+`.github/workflows/deploy.yml` builds and publishes to GitHub Pages on every
+push to `main`; `public/CNAME` names the domain. For the domain to work, the
+repository's Pages source is "GitHub Actions" and the DNS for
+`jumpers.whichlooklike.earth` has a CNAME to `lox352.github.io`.
