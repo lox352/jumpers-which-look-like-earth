@@ -45,18 +45,24 @@ The jumper on the page is the one settled on a body with physics
 construction and size. Knitting is springy, so the settle bends each round
 back towards its knitted curve: without it the rounds folded wherever they
 had room to spare, in pleats down the back. Each settled jumper is kept as a surface a piece,
-its place in space by how far down the piece and round it, packed to 86KB
+its place in space by how far down the piece and round it, packed to about 100KB
 in `public/worn/` (`src/design/worn.ts`; `experiments/settle/worn.run.ts`
 makes them). The page fetches only the one it shows, and lays every
 stitch on it, so a jumper at any tension hangs as the settled one did. A
 place down a piece is counted in whole rounds, the short rows between the
-whole rounds either side of them: counted in rows, the short rows at the
-back pushed the front's next round as far down as they are, a gap at the
-front between it and the round it is worked into. Each piece is read part
-by part - the neck's rib and the rest of the yoke; the body and sleeves
-above their ribs, and the ribs - since a rib's share of the rounds changes
-with the tension: read as one, a loose tension's neck rib stood a couple of
-centimetres off its yoke. A neck with no rib is read as one with its yoke.
+whole rounds either side of them, evenly up each column: counted in rows,
+the short rows at the back pushed the front's next round as far down as
+they are, a gap at the front between it and the round it is worked into.
+As the short rows rise two or three centimetres at the back between two
+whole rounds, the yoke's surface has a row for every whole round; with
+fewer, the rise was smoothed over the rounds either side, and the neck rib
+stood off the yoke at the back with the short rows bunched between. Each
+piece is read part by part - the neck, the short rows and the rest of the
+yoke; the body and sleeves above their ribs, and the ribs - since a rib's
+share of the rounds changes with the tension: read as one, a loose
+tension's neck rib stood a couple of centimetres off its yoke. A neck with
+no rib is laid round for round at the foot of the rib, as its short rows
+come straight after it.
 
 ## The knitting
 
