@@ -104,3 +104,20 @@ describe("each construction on the globe", () => {
     });
   }
 });
+
+describe("at another tension", () => {
+  it("still has the neck in the far north and Antarctica round every edge", () => {
+    const tension = { stitchesPer10cm: 22, roundsPer10cm: 30 };
+    const { knitted } = knit({ construction: "fitted", size: "l", tension });
+    const k = knitted.knitting;
+    const f = fabricOf(k, 10 / tension.stitchesPer10cm / 2, hangFor("fitted", "l"));
+    const neck = k.rounds[0].filter((id) => isFabric(k.stitches[id])).map((id) => f.lat[f.index[id]]);
+    expect(Math.min(...neck)).toBeGreaterThan(60);
+    const sea = dye(f, facing(0, 15), globe());
+    for (const piece of ["body", "sleeve-right", "sleeve-left"]) {
+      const last = k.rounds[k.roundPieces.lastIndexOf(piece)].filter((id) => isFabric(k.stitches[id]));
+      expect(last.every((id) => sea[f.index[id]] === Yarn.Ice)).toBe(true);
+    }
+  });
+});
+
