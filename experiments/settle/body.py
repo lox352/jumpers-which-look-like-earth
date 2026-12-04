@@ -1,0 +1,195 @@
+# A body for a jumper to settle on: Anny (NAVER Labs' parametric body model; code Apache 2.0, shapes from MakeHuman under CC0), fitted to a
+# size's chest and a stature as Sweat Shop's scripts/bodies/anny_body.py does, her arms let down to hang ARM degrees from upright, and written
+# out twice: as a signed distance field of the body filled in as a 5cm ball rolled over it would leave it (what knitting lies on), and as
+# a mesh, whole, to draw her by.
+# usage: python3 body.py <out dir> [chest cm] [stature cm] [gender 0 man .. 1 woman] [arm degrees]
+import sys, json, math, os
+import numpy as np, torch, anny
+from scipy import ndimage
+
+out = sys.argv[1]
+CHEST = float(sys.argv[2]) if len(sys.argv) > 2 else 96.0
+STATURE = float(sys.argv[3]) if len(sys.argv) > 3 else 175.5
+GENDER = float(sys.argv[4]) if len(sys.argv) > 4 else 0.0
+ARM = float(sys.argv[5]) if len(sys.argv) > 5 else 9.0
+AGE, FILL = 0.78, 5.0
+os.makedirs(out, exist_ok=True)
+
+model = anny.Anny().to(dtype=torch.float32)
+labels = list(model.bone_labels)
+F = model.faces.numpy()
+if F.shape[1] == 4:  # quads to triangles
+    F = np.concatenate([F[:, [0, 1, 2]], F[:, [0, 2, 3]]])
+
+def body(height, weight, pose=None):
+    return model(phenotype_kwargs=dict(gender=GENDER, age=AGE, muscle=weight, weight=weight, height=height, proportions=0.5), pose_parameters=pose)
+
+# Anny: x to her left, y to her back, z up, metres. Here: x to the wearer's left, y up, z to the front, centimetres.
+def mine(a):
+    a = np.asarray(a, dtype=np.float64) * 100
+    return np.stack([a[..., 0], a[..., 2], -a[..., 1]], axis=-1)
+
+def section(V, y):
+    d = V[:, 1] - y; tri = d[F]; pts = []
+    for a, b in ((0, 1), (1, 2), (2, 0)):
+        da, db = tri[:, a], tri[:, b]; c = da * db < 0; t = da[c] / (da[c] - db[c])
+        pa, pb = V[F[c, a]], V[F[c, b]]; pts.append(pa + (pb - pa) * t[:, None])
+    return np.concatenate(pts)[:, [0, 2]]
+
+def hull(points):
+    pts = sorted(set(map(tuple, np.round(points, 4))))
+    def half(seq):
+        h = []
+        for p in seq:
+            while len(h) >= 2 and (h[-1][0] - h[-2][0]) * (p[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (p[0] - h[-2][0]) <= 0: h.pop()
+            h.append(p)
+        return h
+    return np.array(half(pts)[:-1] + half(pts[::-1])[:-1])
+
+def girth(poly): return float(np.sum(np.linalg.norm(poly - np.roll(poly, -1, axis=0), axis=1)))
+
+def measures(height, weight):
+    o = body(height, weight)
+    V = mine(o["rest_vertices"][0].numpy()); heads = mine(o["rest_bone_heads"][0].numpy())
+    stature = V[:, 1].max() - V[:, 1].min(); notch = heads[labels.index("clavicle.L")][1]
+    best = 0
+    for dy in np.arange(13.0, 21.1, 1.0):
+        pts = section(V, notch - dy * stature / 175.5)
+        xs = np.sort(np.abs(pts[:, 0])); jump = np.diff(xs) > 1.5
+        if not np.any(jump): continue
+        gap = np.argmax(jump); best = max(best, girth(hull(pts[np.abs(pts[:, 0]) <= xs[gap] + 1e-6])))
+    return dict(stature=stature, chest=best)
+
+hgt, wgt = 0.37, 0.5
+def solve(f, x, target):
+    for _ in range(8):
+        y = f(x)
+        if abs(y - target) < 0.1: break
+        d = 0.03 if x + 0.03 <= 0.95 else -0.03
+        slope = (f(x + d) - y) / d
+        if abs(slope) < 1e-6: break
+        nx = float(np.clip(x + (target - y) / slope, 0.02, 0.95))
+        if nx == x: break
+        x = nx
+    return x
+for _ in range(4):
+    hgt = solve(lambda h: measures(h, wgt)["stature"], hgt, STATURE)
+    wgt = solve(lambda w: measures(hgt, w)["chest"], wgt, CHEST)
+m = measures(hgt, wgt)
+print(f"fitted: stature {m['stature']:.1f} chest {m['chest']:.1f}")
+
+def arm_angle(o, side):
+    hs = mine(o["bone_poses"][0][:, :3, 3].numpy())
+    a, b = hs[labels.index(f"upperarm01.{side}")], hs[labels.index(f"lowerarm01.{side}")]
+    return math.degrees(math.atan2(abs(b[0] - a[0]), a[1] - b[1]))
+def posed(turn, bend=0.0):
+    P = torch.eye(4)[None, None].repeat(1, model.bone_count, 1, 1)
+    for side, sign in (("L", 1.0), ("R", -1.0)):
+        th = math.radians(turn) * sign
+        P[0, labels.index(f"upperarm01.{side}"), :3, :3] = torch.tensor([[math.cos(th), 0, math.sin(th)], [0, 1, 0], [-math.sin(th), 0, math.cos(th)]])
+        b = math.radians(bend)
+        P[0, labels.index(f"lowerarm01.{side}"), :3, :3] = torch.tensor([[1, 0, 0], [0, math.cos(b), -math.sin(b)], [0, math.sin(b), math.cos(b)]])
+    return body(hgt, wgt, P)
+def elbow(o):
+    """How far the forearm bends forward from the upper arm's line, in degrees."""
+    hs = mine(o["bone_poses"][0][:, :3, 3].numpy())
+    a, b, c = (hs[labels.index(n)] for n in ("upperarm01.L", "lowerarm01.L", "wrist.L"))
+    u, v = b - a, c - b
+    angle = math.degrees(math.acos(np.clip(np.dot(u, v) / np.linalg.norm(u) / np.linalg.norm(v), -1, 1)))
+    return angle if c[2] > b[2] + u[2] / np.linalg.norm(u) * np.linalg.norm(v) else -angle  # forward is positive
+start = arm_angle(posed(0.0), "L")
+sgn = 1 if arm_angle(posed(10.0), "L") < start else -1
+turn = sgn * (start - ARM)
+# Straighten the elbows to a relaxed stand's bend.
+BEND = 12.0
+bends = np.arange(-80, 81, 2.0); got = [elbow(posed(turn, b)) for b in bends]
+bend = float(bends[int(np.argmin(np.abs(np.array(got) - BEND)))])
+o = posed(turn, bend)
+print(f"elbows {elbow(posed(turn)):.1f} -> {elbow(o):.1f} degrees bent (local turn {bend})")
+print(f"arms {start:.1f} -> {arm_angle(o, 'L'):.1f} degrees from upright")
+V = mine(o["vertices"][0].numpy()); hs = mine(o["bone_poses"][0][:, :3, 3].numpy())
+
+# The notch at the top of the breastbone at y = 0, the neck's middle on the upright axis.
+joint = hs[labels.index("clavicle.L")][1]
+def front_at(y):
+    p = section(V, y); p = p[np.abs(p[:, 0]) < 1.0]
+    return p[:, 1].max() if len(p) else np.nan
+ys = np.arange(joint - 2, joint + 9, 0.1); notch = float(ys[np.nanargmin([front_at(y) for y in ys])])
+V[:, 1] -= notch; hs[:, 1] -= notch
+neck = section(V, 6.0); neck = neck[np.abs(neck[:, 0]) < 9]
+cx, cz = float(neck[:, 0].mean()), float((neck[:, 1].max() + neck[:, 1].min()) / 2)
+V[:, 0] -= cx; V[:, 2] -= cz; hs[:, 0] -= cx; hs[:, 2] -= cz
+lean0 = math.atan2(hs[labels.index("head")][2] - hs[labels.index("neck01")][2], hs[labels.index("head")][1] - hs[labels.index("neck01")][1])
+throat = front_at(0.0)
+p15 = section(V, 1.5); neck_half = min(7.5, float(np.abs(p15[:, 0][np.abs(p15[:, 1] - front_at(1.5)) < 5.0]).max()))
+
+# Solid, level by level (inside between odd and even crossings), then filled as a 5cm ball would leave it.
+VOX = 0.5
+X0, X1, Y0, Y1, Z0, Z1 = -48.0, 48.0, -95.0, 22.0, -26.0, 28.0
+nx, ny, nz = [int(round((b - a) / VOX)) + 1 for a, b in ((X0, X1), (Y0, Y1), (Z0, Z1))]
+xs, zs = X0 + VOX * np.arange(nx), Z0 + VOX * np.arange(nz)
+def segments(y):
+    d = V[:, 1] - (y + 1e-5); tri = d[F]; sign = tri > 0; mixed = sign.any(axis=1) & ~sign.all(axis=1)
+    T = F[mixed]; dd = tri[mixed]; pts = np.zeros((len(T), 3, 2)); hit = np.zeros((len(T), 3), dtype=bool)
+    for e, (i, k) in enumerate(((0, 1), (1, 2), (2, 0))):
+        da, db = dd[:, i], dd[:, k]; c = (da > 0) != (db > 0); hit[:, e] = c
+        t = np.where(c, da / np.where(c, da - db, 1.0), 0.0)
+        pts[:, e] = (V[T[:, i]] + (V[T[:, k]] - V[T[:, i]]) * t[:, None])[:, [0, 2]]
+    order = np.argsort(~hit, axis=1, kind="stable")[:, :2]; r = np.arange(len(T))
+    return pts[r, order[:, 0]], pts[r, order[:, 1]]
+def raster(y):
+    a, b = segments(y)
+    za, zb = a[:, 1][:, None], b[:, 1][:, None]; cross = (za > zs[None, :]) != (zb > zs[None, :])
+    with np.errstate(divide="ignore", invalid="ignore"): x = a[:, 0][:, None] + (zs[None, :] - za) / (zb - za) * (b[:, 0] - a[:, 0])[:, None]
+    si, zi = np.nonzero(cross); col = np.clip(np.ceil((x[si, zi] - X0) / VOX).astype(int), 0, nx)
+    tog = np.zeros((nz, nx + 1), dtype=np.int32); np.add.at(tog, (zi, col), 1)
+    return (np.cumsum(tog, axis=1)[:, :nx] % 2).astype(bool)
+solid = np.zeros((ny, nz, nx), dtype=bool)
+for iy in range(ny):
+    y = Y0 + VOX * iy; mask = raster(y)
+    if y > 0.5:  # above the shoulders, only the neck: no head or jaw for the collar to catch on
+        axis = hs[labels.index("neck01")][2] + (y - hs[labels.index("neck01")][1]) * math.tan(lean0)
+        keep = (zs[:, None] <= throat + y * math.tan(lean0) + 0.6) & ((zs[:, None] < axis) | (np.abs(xs)[None, :] < neck_half + 0.4)) & (np.abs(xs)[None, :] < 24)
+        mask &= keep
+    solid[iy] = mask
+def filled_of(mask, radius=FILL):
+    grown = mask | (ndimage.distance_transform_edt(~mask, sampling=VOX) <= radius)
+    return mask | (ndimage.distance_transform_edt(grown, sampling=VOX) > radius)
+def write_sdf(mask, name):
+    sdf = ndimage.distance_transform_edt(~mask, sampling=VOX) - ndimage.distance_transform_edt(mask, sampling=VOX)
+    ndimage.gaussian_filter(sdf, 0.8).astype(np.float32).tofile(f"{out}/{name}.f32")  # outside positive, in cm
+
+# The whole body, filled: what the yoke lies on.
+write_sdf(filled_of(solid), "sdf")
+
+# And split, the arms from the trunk, by which bones move each part of her skin: so that the jumper's body can lie against her trunk and each
+# sleeve round its arm, and the seam under each arm sit where arm and trunk meet - filled whole, the gap between them is solid.
+parents = list(model.bone_parents)
+def in_arm(i, side):
+    while i is not None and i >= 0:
+        if labels[i] == f"upperarm01.{side}": return True
+        i = parents[i]
+    return False
+idx = model.vertex_bone_indices.numpy(); wts = model.vertex_bone_weights.numpy()
+label = np.zeros(len(V), dtype=np.int8)
+for k, side in ((1, "L"), (2, "R")):
+    arm_bones = np.array([in_arm(i, side) for i in range(model.bone_count)])
+    label[(wts * arm_bones[idx]).sum(axis=1) > 0.5] = k
+from scipy.spatial import cKDTree
+iy, iz, ix = np.nonzero(solid)
+pts = np.stack([X0 + VOX * ix, Y0 + VOX * iy, Z0 + VOX * iz], axis=1)
+nearest = label[cKDTree(V).query(pts)[1]]
+part = np.zeros(solid.shape, dtype=np.int8); part[iy, iz, ix] = nearest + 1  # 1 trunk, 2 left arm, 3 right arm
+write_sdf(filled_of(part == 1), "sdf-trunk")
+write_sdf(filled_of(part == 2, 2.0) | filled_of(part == 3, 2.0), "sdf-arms")
+print(f"split: trunk {(part == 1).sum()}, arms {(part == 2).sum()} + {(part == 3).sum()} cells")
+
+# Landmarks: each arm's line, shoulder to wrist; the neck's base.
+def bone(name): return hs[labels.index(name)].round(2).tolist()
+meta = dict(voxel=VOX, origin=[X0, Y0, Z0], size=[nx, ny, nz], order="y,z,x", chest=round(m["chest"], 1), stature=round(m["stature"], 1), arm=ARM,
+            shoulders={s: bone(f"upperarm01.{s}") for s in "LR"}, elbows={s: bone(f"lowerarm01.{s}") for s in "LR"}, wrists={s: bone(f"wrist.{s}") for s in "LR"},
+            neck=bone("neck01"), head=bone("head"))
+json.dump(meta, open(f"{out}/body.json", "w"), indent=1)
+V.astype(np.float32).tofile(f"{out}/vertices.f32"); F.astype(np.uint32).tofile(f"{out}/faces.u32")
+print(json.dumps({k: meta[k] for k in ("shoulders", "elbows", "wrists", "neck")}))
+print(f"sdf {nx}x{ny}x{nz}, vertices {len(V)}, faces {len(F)}")

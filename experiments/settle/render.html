@@ -1,0 +1,77 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>html,body{margin:0;background:#f3f1ec}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script></head>
+<body><script type="module">
+import * as THREE from "three";
+const W = 640, H = 860;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Number(new URLSearchParams(location.search).get("dpr") ?? 1)); renderer.setSize(W, H); renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setClearColor(0xf3f1ec, 1);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(22, W / H, 10, 2000);
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b0a4, 2.0));
+const key = new THREE.DirectionalLight(0xffffff, 1.5); key.position.set(-0.6, 0.9, 1); camera.add(key); scene.add(camera);
+
+function knitTexture() {
+  const s = 64, c = document.createElement("canvas"); c.width = c.height = s; const g = c.getContext("2d");
+  g.fillStyle = "#6c6c6c"; g.fillRect(0, 0, s, s);
+  for (const side of [-1, 1]) {
+    g.save(); g.translate(s / 2 + side * 13, s / 2 - 1); g.rotate(side * 0.42);
+    const gr = g.createRadialGradient(-side * 3, -6, 2, 0, 0, 30);
+    gr.addColorStop(0, "#fff"); gr.addColorStop(0.55, "#e6e6e6"); gr.addColorStop(1, "#a5a5a5");
+    g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, 12.5, 33, 0, 0, Math.PI * 2); g.fill(); g.restore();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+const knitMat = new THREE.MeshStandardMaterial({ map: knitTexture(), roughness: 1, side: THREE.DoubleSide });
+knitMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb *= 0.45;"); };
+let jumper, mannequin;
+
+window.load = async (scenePath, bodyDir) => {
+  if (jumper) { scene.remove(jumper); jumper.geometry.dispose(); jumper.dispose(); }
+  const buf = await (await fetch(scenePath)).arrayBuffer();
+  const n = new DataView(buf).getUint32(0, true);
+  const f = new Float32Array(buf, 4, n * 9), rgb = new Uint8Array(buf, 4 + n * 36, n * 3);
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), knitMat, n);
+  const m = new THREE.Matrix4(), col = new THREE.Color();
+  let lastUp = new THREE.Vector3(0, 0.33, 0);
+  const box = new THREE.Box3();
+  for (let i = 0; i < n; i++) {
+    const at = new THREE.Vector3(f[i * 3], f[i * 3 + 1], f[i * 3 + 2]);
+    const across = new THREE.Vector3(f[(n + i) * 3], f[(n + i) * 3 + 1], f[(n + i) * 3 + 2]);
+    let up = new THREE.Vector3(f[(2 * n + i) * 3], f[(2 * n + i) * 3 + 1], f[(2 * n + i) * 3 + 2]);
+    if (up.lengthSq() < 1e-8) up = lastUp.clone(); else lastUp = up.clone();
+    if (across.lengthSq() < 1e-8) across.set(0.36, 0, 0);
+    const normal = new THREE.Vector3().crossVectors(across, up).normalize();
+    const h = Math.min(up.length(), 0.6);
+    const upright = new THREE.Vector3().crossVectors(normal, across).normalize().multiplyScalar(h * 1.15);
+    across.multiplyScalar(1.08);
+    m.set(across.x, upright.x, normal.x, at.x, across.y, upright.y, normal.y, at.y, across.z, upright.z, normal.z, at.z, 0, 0, 0, 1);
+    mesh.setMatrixAt(i, m);
+    col.setRGB(rgb[i * 3] / 255, rgb[i * 3 + 1] / 255, rgb[i * 3 + 2] / 255, THREE.SRGBColorSpace);
+    mesh.setColorAt(i, col);
+    box.expandByPoint(at);
+  }
+  mesh.frustumCulled = false;
+  scene.add(mesh); jumper = mesh;
+  if (bodyDir && !mannequin) {
+    const v = new Float32Array(await (await fetch(bodyDir + "/vertices.f32")).arrayBuffer());
+    const fc = new Uint32Array(await (await fetch(bodyDir + "/faces.u32")).arrayBuffer());
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(v, 3)); g.setIndex(new THREE.BufferAttribute(fc, 1)); g.computeVertexNormals();
+    mannequin = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xd8d2c8, roughness: 0.8 }));
+    scene.add(mannequin);
+  }
+  if (!bodyDir && mannequin) { scene.remove(mannequin); mannequin = undefined; }
+  return n;
+};
+// Looking at the jumper from `yaw` degrees round (0 the front, 90 the wearer's left) and `pitch` up.
+window.view = (yaw, pitch, target = [0, -22, 0], distance = 270) => {
+  const y = yaw * Math.PI / 180, p = pitch * Math.PI / 180;
+  camera.position.set(target[0] + distance * Math.sin(y) * Math.cos(p), target[1] + distance * Math.sin(p), target[2] + distance * Math.cos(y) * Math.cos(p));
+  camera.lookAt(new THREE.Vector3(...target)); camera.updateMatrixWorld();
+  renderer.render(scene, camera);
+  return renderer.domElement.toDataURL("image/png");
+};
+window.ready = true;
+</script></body></html>

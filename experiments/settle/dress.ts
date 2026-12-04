@@ -1,0 +1,326 @@
+import { readFileSync } from "fs";
+import type { Knitting } from "../../src/knitting/pattern/knitting";
+import { type Stitch, isFabric, secondLoop, worksInto } from "../../src/knitting/pattern/Stitch";
+import { adjacentStitchDistance } from "../../src/knitting/constants";
+import { pose } from "../../src/knitting/physics/pose";
+import { ropesOf } from "../../src/knitting/physics/ropes";
+
+/**
+ * A jumper put on a body and left to settle: Sweat Shop's ropes (no link
+ * further apart than its yarn allows), real gravity, and a body it cannot go
+ * into, with friction where it touches. Nothing is pinned - the jumper hangs
+ * on the shoulders and the neck as it would worn.
+ *
+ * Centimetres throughout, y up, z to the front, x to the wearer's left: the
+ * body's frame (body.py) and the pose's, scaled.
+ */
+
+type V3 = [number, number, number];
+
+export interface Body {
+  /** The whole body, filled; the trunk alone; the arms alone - each a signed distance a cell. */
+  sdf: Float32Array;
+  trunk: Float32Array;
+  arms: Float32Array;
+  voxel: number;
+  origin: V3;
+  size: V3; // nx, ny, nz
+  shoulders: Record<"L" | "R", V3>;
+  elbows: Record<"L" | "R", V3>;
+  wrists: Record<"L" | "R", V3>;
+}
+
+export const loadBody = (dir: string): Body => {
+  const meta = JSON.parse(readFileSync(`${dir}/body.json`, "utf8"));
+  const field = (name: string) => {
+    const buf = readFileSync(`${dir}/${name}.f32`);
+    return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
+  };
+  return { ...meta, sdf: field("sdf"), trunk: field("sdf-trunk"), arms: field("sdf-arms") };
+};
+
+/** The body's distance at a point, outside positive, and which way is out. */
+export const distanceAt = (b: Body, x: number, y: number, z: number, grad?: number[], field: Float32Array = b.sdf): number => {
+  const [nx, ny, nz] = b.size;
+  const fx = (x - b.origin[0]) / b.voxel;
+  const fy = (y - b.origin[1]) / b.voxel;
+  const fz = (z - b.origin[2]) / b.voxel;
+  if (fx < 0 || fy < 0 || fz < 0 || fx >= nx - 1 || fy >= ny - 1 || fz >= nz - 1) return 99;
+  const ix = Math.floor(fx);
+  const iy = Math.floor(fy);
+  const iz = Math.floor(fz);
+  const tx = fx - ix;
+  const ty = fy - iy;
+  const tz = fz - iz;
+  const at = (a: number, c: number, d: number) => field[((iy + c) * nz + (iz + d)) * nx + (ix + a)];
+  const c000 = at(0, 0, 0), c100 = at(1, 0, 0), c010 = at(0, 1, 0), c110 = at(1, 1, 0);
+  const c001 = at(0, 0, 1), c101 = at(1, 0, 1), c011 = at(0, 1, 1), c111 = at(1, 1, 1);
+  const x00 = c000 + (c100 - c000) * tx, x10 = c010 + (c110 - c010) * tx;
+  const x01 = c001 + (c101 - c001) * tx, x11 = c011 + (c111 - c011) * tx;
+  const y0 = x00 + (x10 - x00) * ty, y1 = x01 + (x11 - x01) * ty;
+  if (grad) {
+    // The trilinear field's own slope.
+    const gx0 = (c100 - c000) * (1 - ty) + (c110 - c010) * ty;
+    const gx1 = (c101 - c001) * (1 - ty) + (c111 - c011) * ty;
+    const gy0 = (x10 - x00);
+    const gy1 = (x11 - x01);
+    grad[0] = gx0 * (1 - tz) + gx1 * tz;
+    grad[1] = gy0 * (1 - tz) + gy1 * tz;
+    grad[2] = y1 - y0;
+    const l = Math.hypot(grad[0], grad[1], grad[2]) || 1;
+    grad[0] /= l;
+    grad[1] /= l;
+    grad[2] /= l;
+  }
+  return y0 + (y1 - y0) * tz;
+};
+
+/** What each piece lies on: the yoke the whole body, the jumper's body the trunk, the sleeves the arms. */
+const fieldOf = (b: Body, piece: string): Float32Array => (piece === "yoke" ? b.sdf : piece === "body" ? b.trunk : b.arms);
+
+/** The middle of the trunk at a height, leaving out the arms. */
+const trunkMiddle = (b: Body, y: number): V3 | undefined => {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let x = -15; x <= 15; x += 0.5)
+    for (let z = -20; z <= 22; z += 0.5)
+      if (distanceAt(b, x, y, z, undefined, b.trunk) < 0) {
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+      }
+  return Number.isFinite(x0) ? [(x0 + x1) / 2, y, (z0 + z1) / 2] : undefined;
+};
+
+/** A point along an arm, shoulder to elbow to wrist and on, by distance from the shoulder. */
+const alongArm = (b: Body, side: "L" | "R", t: number): V3 => {
+  const s = b.shoulders[side], e = b.elbows[side], w = b.wrists[side];
+  const upper = Math.hypot(e[0] - s[0], e[1] - s[1], e[2] - s[2]);
+  const [a, c, u] = t <= upper ? [s, e, t / upper] : [e, w, (t - upper) / Math.hypot(w[0] - e[0], w[1] - e[1], w[2] - e[2])];
+  return [a[0] + (c[0] - a[0]) * u, a[1] + (c[1] - a[1]) * u, a[2] + (c[2] - a[2]) * u];
+};
+
+export interface DressOptions {
+  /** Where the middle of the neck's cast-on starts, above the notch. */
+  neckAt?: number;
+  seconds?: number;
+  onFrame?: (frame: number, moved: number) => void;
+}
+
+/** The jumper as it starts: the blocked pose, in centimetres, each round moved to sit round the part of the body it is for. */
+export const dressed = (k: Knitting, b: Body, cmPerUnit: number, neckAt = 1.5): Float32Array => {
+  const P = pose(k, { armAngle: 9 });
+  const x = Float32Array.from(P.positions, (v) => v * cmPerUnit);
+  const { rounds, roundPieces, stitches } = k;
+  const fabric = (r: number) => rounds[r].filter((id) => isFabric(stitches[id]));
+  const middle = (ids: number[]): V3 => {
+    const c: V3 = [0, 0, 0];
+    for (const id of ids) for (let a = 0; a < 3; a++) c[a] += x[id * 3 + a] / ids.length;
+    return c;
+  };
+  const neck = middle(fabric(0));
+  const lift = neckAt - neck[1];
+  for (let i = 1; i < x.length; i += 3) x[i] += lift;
+  const divide = roundPieces.indexOf("body");
+  const divideY = middle(fabric(divide))[1];
+  const trunkAtDivide = trunkMiddle(b, divideY)!;
+  const moves: V3[] = rounds.map(() => [0, 0, 0]);
+  rounds.forEach((_, r) => {
+    const ids = fabric(r);
+    if (!ids.length) return;
+    const c = middle(ids);
+    const piece = roundPieces[r];
+    if (piece === "yoke") {
+      // From nothing at the neck to the trunk's middle at the divide.
+      const f = Math.max(0, Math.min(1, (neckAt - c[1]) / (neckAt - divideY)));
+      moves[r] = [trunkAtDivide[0] * f, 0, trunkAtDivide[2] * f];
+    } else if (piece === "body") {
+      const t = trunkMiddle(b, c[1]) ?? trunkAtDivide;
+      moves[r] = [t[0] - c[0], 0, t[2] - c[2]];
+    } else {
+      const side = piece === "sleeve-left" ? "L" : "R";
+      const axis = P.axes[piece];
+      const o: V3 = [axis.origin[0] * cmPerUnit, axis.origin[1] * cmPerUnit + lift, axis.origin[2] * cmPerUnit];
+      const d = axis.direction;
+      const t = (c[0] - o[0]) * d[0] + (c[1] - o[1]) * d[1] + (c[2] - o[2]) * d[2];
+      // The pose's axis begins this far down the arm from the shoulder joint.
+      const s = b.shoulders[side];
+      const start = Math.max(0, s[1] - o[1]);
+      const onAxis: V3 = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
+      const arm = alongArm(b, side, start + Math.max(0, t));
+      const full: V3 = [arm[0] - onAxis[0], arm[1] - onAxis[1], arm[2] - onAxis[2]];
+      // Near the armhole, only part of the way: it is still joined to the yoke.
+      const f = Math.min(1, (r - roundPieces.indexOf(piece)) / 30) * (t >= 0 ? 1 : Math.max(0, 1 + t / 8));
+      moves[r] = [full[0] * f, full[1] * f, full[2] * f];
+    }
+  });
+  rounds.forEach((round, r) => {
+    for (const id of round) for (let a = 0; a < 3; a++) x[id * 3 + a] += moves[r][a];
+  });
+
+  /*
+   * Anything still inside the body is carried straight out from the middle
+   * of the part it is round - the trunk, level, or the arm, square to it -
+   * so that it comes out on its own side and not through the other.
+   */
+  const clear = 0.6;
+  rounds.forEach((round, r) => {
+    const piece = roundPieces[r];
+    for (const id of round) {
+      if (!isFabric(stitches[id])) continue;
+      const i = id * 3;
+      const field = fieldOf(b, piece);
+      if (distanceAt(b, x[i], x[i + 1], x[i + 2], undefined, field) >= clear) continue;
+      let from: V3;
+      if (piece === "yoke" || piece === "body") {
+        from = trunkMiddle(b, Math.min(x[i + 1], -2)) ?? [0, x[i + 1], 0];
+        from[1] = x[i + 1];
+      } else {
+        // The nearest point of the arm's line.
+        const side = piece === "sleeve-left" ? "L" : "R";
+        let best: V3 = b.shoulders[side];
+        let bestD = Infinity;
+        for (let t = 0; t < 70; t += 0.5) {
+          const p = alongArm(b, side, t);
+          const d = Math.hypot(p[0] - x[i], p[1] - x[i + 1], p[2] - x[i + 2]);
+          if (d < bestD) [best, bestD] = [p, d];
+        }
+        from = best;
+      }
+      const d: V3 = [x[i] - from[0], x[i + 1] - from[1], x[i + 2] - from[2]];
+      const l = Math.hypot(...d) || 1;
+      for (let step = 0; step < 160 && distanceAt(b, x[i], x[i + 1], x[i + 2], undefined, field) < clear; step++) {
+        x[i] += (d[0] / l) * 0.25;
+        x[i + 1] += (d[1] / l) * 0.25;
+        x[i + 2] += (d[2] / l) * 0.25;
+      }
+    }
+  });
+  return x;
+};
+
+/** The next stitch up a column: as Sweat Shop's solver has it (physics/solver.ts). */
+const upFrom = (stitch: Stitch, byId: Stitch[]): { id: number; across: boolean } | undefined => {
+  const worked = worksInto(stitch);
+  if (worked.length > 0) return { id: worked[Math.floor(worked.length / 2)], across: false };
+  if (stitch.from !== undefined) return { id: stitch.from, across: false };
+  if (stitch.links.length > 1 && secondLoop(stitch, byId[stitch.id - 1])) return { id: stitch.links[0], across: false };
+  const last = stitch.links[stitch.links.length - 1];
+  return last === undefined ? undefined : { id: last, across: true };
+};
+
+export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: DressOptions = {}): Float32Array => {
+  const { stitches, roundHeight } = k;
+  const start = dressed(k, b, cmPerUnit, options.neckAt);
+  const n = stitches.length;
+  const free: number[] = [];
+  for (const s of stitches) if (isFabric(s)) free.push(s.id);
+  const fieldById: Float32Array[] = [];
+  k.rounds.forEach((round, r) => round.forEach((id) => (fieldById[id] = fieldOf(b, k.roundPieces[r]))));
+  const ropes = ropesOf(stitches, roundHeight).filter((r) => isFabric(stitches[r.a]) && isFabric(stitches[r.b]));
+  const ra = Int32Array.from(ropes.map((r) => r.a * 3));
+  const rb = Int32Array.from(ropes.map((r) => r.b * 3));
+  // Yarn gives a little: a rope may stretch five per cent.
+  const rl = Float64Array.from(ropes.map((r) => r.length * cmPerUnit * 1.05));
+
+  /*
+   * Each stitch tethered to the cast-on at the top of its column, by the yarn
+   * up the column between them: no rope can let it hang further than that,
+   * but a few passes over the ropes alone let a long column stretch like
+   * rubber. Only the lower end is moved - as if the neck held - which is the
+   * long-range attachment of cloth simulations.
+   */
+  const anchor = new Int32Array(n).fill(-1);
+  const reach = new Float64Array(n);
+  for (const id of k.rounds[0]) if (isFabric(stitches[id])) anchor[id] = id;
+  for (const st of stitches) {
+    if (!isFabric(st) || anchor[st.id] === st.id) continue;
+    const up = upFrom(st, stitches);
+    if (!up || anchor[up.id] < 0) continue;
+    anchor[st.id] = anchor[up.id];
+    reach[st.id] = reach[up.id] + (up.across ? st.width ?? adjacentStitchDistance : st.rise ?? roundHeight) * cmPerUnit * 1.05;
+  }
+  const tethered = free.filter((id) => anchor[id] >= 0 && anchor[id] !== id);
+
+  const x = Float64Array.from(start);
+  const prev = Float64Array.from(start);
+  const before = new Float64Array(n * 3);
+  const g = -981;
+  const fps = 60;
+  const substeps = Number(process.env.SUBSTEPS ?? 10);
+  const iterations = Number(process.env.ITERATIONS ?? 8);
+  const h = 1 / fps / substeps;
+  const thick = 0.3;
+  const grad = [0, 0, 0];
+  const frames = Math.round((options.seconds ?? 6) * fps);
+  for (let frame = 0; frame < frames; frame++) {
+    before.set(x);
+    for (let sub = 0; sub < substeps; sub++) {
+      // Verlet: on as it was going, a little damped, and gravity.
+      for (const id of free) {
+        const i = id * 3;
+        for (let a = 0; a < 3; a++) {
+          const v = (x[i + a] - prev[i + a]) * 0.985;
+          prev[i + a] = x[i + a];
+          x[i + a] += v + (a === 1 ? g * h * h : 0);
+        }
+      }
+      for (let pass = 0; pass < iterations; pass++) {
+        for (let r = 0; r < ra.length; r++) {
+          const a = ra[r], c = rb[r];
+          const dx = x[c] - x[a], dy = x[c + 1] - x[a + 1], dz = x[c + 2] - x[a + 2];
+          const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          if (l <= rl[r]) continue;
+          const s = (0.5 * (l - rl[r])) / l;
+          x[a] += s * dx; x[a + 1] += s * dy; x[a + 2] += s * dz;
+          x[c] -= s * dx; x[c + 1] -= s * dy; x[c + 2] -= s * dz;
+        }
+        for (const id of tethered) {
+          const i = id * 3, a = anchor[id] * 3;
+          const dx = x[i] - x[a], dy = x[i + 1] - x[a + 1], dz = x[i + 2] - x[a + 2];
+          const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          if (l <= reach[id]) continue;
+          const f = reach[id] / l;
+          x[i] = x[a] + dx * f; x[i + 1] = x[a + 1] + dy * f; x[i + 2] = x[a + 2] + dz * f;
+        }
+        // Out of the body, where any of it has gone in.
+        if (pass % 4 === 3 || pass === iterations - 1) {
+          for (const id of free) {
+            const i = id * 3;
+            const d = distanceAt(b, x[i], x[i + 1], x[i + 2], grad, fieldById[id]);
+            if (d >= thick) continue;
+            const push = thick - d;
+            x[i] += grad[0] * push; x[i + 1] += grad[1] * push; x[i + 2] += grad[2] * push;
+            // Wool on skin hardly slides: what it was doing along the surface, mostly undone.
+            const vx = x[i] - prev[i], vy = x[i + 1] - prev[i + 1], vz = x[i + 2] - prev[i + 2];
+            const vn = vx * grad[0] + vy * grad[1] + vz * grad[2];
+            const keep = 0.25;
+            prev[i] = x[i] - (vx - vn * grad[0]) * keep - Math.max(0, vn) * grad[0];
+            prev[i + 1] = x[i + 1] - (vy - vn * grad[1]) * keep - Math.max(0, vn) * grad[1];
+            prev[i + 2] = x[i + 2] - (vz - vn * grad[2]) * keep - Math.max(0, vn) * grad[2];
+          }
+        }
+      }
+    }
+    let moved = 0;
+    for (const id of free) moved += Math.hypot(x[id * 3] - before[id * 3], x[id * 3 + 1] - before[id * 3 + 1], x[id * 3 + 2] - before[id * 3 + 2]);
+    options.onFrame?.(frame, moved / free.length);
+    if (process.env.DEBUG && frame % 6 === 0) {
+      let inside = 0, deep = 0;
+      for (const id of free) {
+        const d = distanceAt(b, x[id * 3], x[id * 3 + 1], x[id * 3 + 2], undefined, fieldById[id]);
+        if (d < 0) inside++;
+        if (d < -1) deep++;
+      }
+      const neck = k.rounds[0].filter((id) => isFabric(stitches[id]));
+      const ny = neck.reduce((a, id) => a + x[id * 3 + 1], 0) / neck.length;
+      let maxStretch = 0;
+      for (let r = 0; r < ra.length; r++) maxStretch = Math.max(maxStretch, Math.hypot(x[rb[r]] - x[ra[r]], x[rb[r] + 1] - x[ra[r] + 1], x[rb[r] + 2] - x[ra[r] + 2]) / rl[r]);
+      if (frame === frames - 1 || frame === 0) {
+        const worst = [...ra.keys()].map((r) => ({ r, s: Math.hypot(x[rb[r]] - x[ra[r]], x[rb[r] + 1] - x[ra[r] + 1], x[rb[r] + 2] - x[ra[r] + 2]) / rl[r] })).sort((p, q) => q.s - p.s).slice(0, 8);
+        const pieceOf: string[] = [];
+        k.rounds.forEach((round, r) => round.forEach((id) => (pieceOf[id] = k.roundPieces[r] + "@" + r)));
+        for (const w of worst) console.log(`  rope ${ropes[w.r].kind} ${pieceOf[ropes[w.r].a]} - ${pieceOf[ropes[w.r].b]} x${w.s.toFixed(1)} at y ${x[ra[w.r] + 1].toFixed(1)}`);
+      }
+      console.log(`frame ${frame}: neck y ${ny.toFixed(2)} inside ${inside} deep ${deep} max stretch ${maxStretch.toFixed(2)}`);
+    }
+  }
+  return Float32Array.from(x);
+};
