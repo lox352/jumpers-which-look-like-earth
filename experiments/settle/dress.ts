@@ -246,7 +246,6 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
   const fps = 60;
   const substeps = Number(process.env.SUBSTEPS ?? 10);
   const iterations = Number(process.env.ITERATIONS ?? 8);
-  const alternate = process.env.ALTERNATE === "1";
   const h = 1 / fps / substeps;
   const thick = 0.3;
   const grad = [0, 0, 0];
@@ -264,9 +263,7 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
         }
       }
       for (let pass = 0; pass < iterations; pass++) {
-        const back = alternate && pass % 2 === 1;
-        for (let q = 0; q < ra.length; q++) {
-          const r = back ? ra.length - 1 - q : q;
+        for (let r = 0; r < ra.length; r++) {
           const a = ra[r], c = rb[r];
           const dx = x[c] - x[a], dy = x[c + 1] - x[a + 1], dz = x[c + 2] - x[a + 2];
           const l = Math.sqrt(dx * dx + dy * dy + dz * dz);

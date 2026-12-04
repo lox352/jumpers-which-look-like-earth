@@ -86,6 +86,7 @@ export const packWorn = (k: Knitting, cm: Float32Array): ArrayBuffer => {
     }
     return out;
   });
+  symmetric(grids);
   // A header, then each grid as millimetres in sixteen bits.
   const header = 2 + WORN_PIECES.length * 2;
   const points = grids.reduce((a, g) => a + g.length, 0);
@@ -98,6 +99,69 @@ export const packWorn = (k: Knitting, cm: Float32Array): ArrayBuffer => {
   let o = 0;
   for (const g of grids) for (let v = 0; v < g.length; v++) body[o++] = Math.round(g[v] * 10);
   return buffer;
+};
+
+/**
+ * The jumper made the same on its left as its right, as the body it settled
+ * on and the knitting are: each of the yoke and the body averaged with its
+ * own mirror image, and each sleeve with the other's. Settled, it comes out
+ * a little lopsided - its hem a centimetre or two higher on one side, more
+ * the bigger it is - because the knitting goes round one way, and the
+ * settle with it. Where each piece's middle line is (the start of its
+ * rounds, at the back or under the arm) is found by looking: the mirror
+ * that fits it best.
+ */
+const symmetric = (grids: Float32Array[]) => {
+  const mirrorOf = (g: Float32Array, cols: number, s: number, i: number, j: number) => {
+    const k = (i * cols + ((((s - j) % cols) + cols) % cols)) * 3;
+    return [-g[k], g[k + 1], g[k + 2]];
+  };
+  // The mirror line, as the s for which column j's mirror is column s - j: the one that brings a's mirror closest to b.
+  const bestMirror = (a: Float32Array, b: Float32Array, rows: number, cols: number) => {
+    let best = 0;
+    let bestErr = Infinity;
+    for (let s = 0; s < cols; s++) {
+      let err = 0;
+      for (let i = 0; i < rows; i++)
+        for (let j = 0; j < cols; j++) {
+          const m = mirrorOf(a, cols, s, i, j);
+          const k = (i * cols + j) * 3;
+          err += Math.hypot(m[0] - b[k], m[1] - b[k + 1], m[2] - b[k + 2]);
+        }
+      if (err < bestErr) [best, bestErr] = [s, err];
+    }
+    return best;
+  };
+  const average = (a: Float32Array, b: Float32Array, rows: number, cols: number) => {
+    const s = bestMirror(b, a, rows, cols);
+    const out = new Float32Array(a.length);
+    for (let i = 0; i < rows; i++)
+      for (let j = 0; j < cols; j++) {
+        const m = mirrorOf(b, cols, s, i, j);
+        const k = (i * cols + j) * 3;
+        for (let x = 0; x < 3; x++) out[k + x] = (a[k + x] + m[x]) / 2;
+      }
+    return { out, s };
+  };
+  const at = (piece: (typeof WORN_PIECES)[number]) => WORN_PIECES.indexOf(piece);
+  for (const piece of ["yoke", "body"] as const) {
+    const [rows, cols] = GRID[piece];
+    const g = grids[at(piece)];
+    if (g.some((v) => v !== 0)) grids[at(piece)] = average(g, g, rows, cols).out;
+  }
+  const [rows, cols] = GRID["sleeve-right"];
+  const [r, l] = [grids[at("sleeve-right")], grids[at("sleeve-left")]];
+  if (r.some((v) => v !== 0) && l.some((v) => v !== 0)) {
+    const { out, s } = average(r, l, rows, cols);
+    grids[at("sleeve-right")] = out;
+    const left = new Float32Array(out.length);
+    for (let i = 0; i < rows; i++)
+      for (let j = 0; j < cols; j++) {
+        const m = mirrorOf(out, cols, s, i, j);
+        left.set(m, (i * cols + j) * 3);
+      }
+    grids[at("sleeve-left")] = left;
+  }
 };
 
 export interface Worn {
