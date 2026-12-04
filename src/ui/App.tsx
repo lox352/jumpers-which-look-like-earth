@@ -4,11 +4,12 @@ import { dye, oneYarnARib, twoARound, yarnStats } from "../earth/dye";
 import { globe, globeWith } from "../earth/globe";
 import { ribHoles } from "../earth/ribs";
 import { type Mat3, facing as facingPlace, turned } from "../earth/rotation";
+import { testColours } from "../earth/testSphere";
 import { ChartPage } from "./ChartPage";
 import { Globe } from "./Globe";
 import { Panel } from "./Panel";
 import { type DragMode, Stage, type View } from "./Stage";
-import { isLatest, knitInWorker, type Knitted } from "./knitted";
+import { isLatest, knitInWorker, type Knitted, spreadInWorker } from "./knitted";
 import { type Design, defaultDesign, fromHash, save, saved, toHash } from "./state";
 import { answered, offerOnLoad, permission, whereYouAre } from "./whereYouAre";
 
@@ -46,6 +47,8 @@ export function App() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
+  // The test sphere in the Earth's place: a way of seeing how the map is laid, not part of the design.
+  const [testSphere, setTestSphere] = useState(false);
 
   // Where you are, in the middle of the chest, if you say so.
   const [offer, setOffer] = useState(offerWhere);
@@ -101,15 +104,42 @@ export function App() {
       });
   }, [choice]);
 
+  // Spread evenly over the globe, when asked: worked out in the worker, a second or two, once a jumper.
+  const [spread, setSpread] = useState<{ key: string; dir: Float32Array }>();
+  const [spreading, setSpreading] = useState<number>();
+  const knittedKey = knitted ? JSON.stringify(knitted.choice) : "";
+  const spreadReady = spread?.key === knittedKey;
+  useEffect(() => {
+    if (design.projection !== "even" || !knitted || spreadReady) return;
+    let live = true;
+    setSpreading(0);
+    spreadInWorker(knitted.choice, (f) => live && setSpreading(f))
+      .then((dir) => live && setSpread({ key: knittedKey, dir }))
+      .catch((e: unknown) => live && setError(String(e)))
+      .finally(() => live && setSpreading(undefined));
+    return () => {
+      live = false;
+    };
+  }, [design.projection, knitted, knittedKey, spreadReady]);
+
+  // Which way each stitch looks, as the projection has it: while the even spread is worked out, from the chest, which it starts from.
+  const mapped = useMemo(() => {
+    if (!knitted) return undefined;
+    const dir = design.projection === "conformal" ? knitted.fabric.dir : design.projection === "even" && spreadReady ? spread!.dir : knitted.radial;
+    const lat = Float32Array.from({ length: dir.length / 3 }, (_, i) => (Math.asin(Math.max(-1, Math.min(1, dir[i * 3 + 2]))) * 180) / Math.PI);
+    return { ...knitted.fabric, dir, lat };
+  }, [knitted, design.projection, spreadReady, spread]);
+
   // Each stitch's yarn: the Earth under it, each rib in the yarn under most of it and of the hole it goes round, and kept to two a round if asked.
-  const holes = useMemo(() => (knitted ? ribHoles(knitted.fabric, knitted.rib) : undefined), [knitted]);
+  const holes = useMemo(() => (knitted && mapped ? ribHoles(mapped, knitted.rib) : undefined), [knitted, mapped]);
   const raw = useMemo(
     () =>
-      knitted && holes
-        ? oneYarnARib(dye(knitted.fabric, design.earth, cells), knitted.rib, undefined, { yarns: dye(holes, design.earth, cells), groups: holes.group })
+      knitted && mapped && holes
+        ? oneYarnARib(dye(mapped, design.earth, cells), knitted.rib, undefined, { yarns: dye(holes, design.earth, cells), groups: holes.group })
         : undefined,
-    [knitted, holes, design.earth, cells],
+    [knitted, mapped, holes, design.earth, cells],
   );
+  const colours = useMemo(() => (testSphere && mapped ? testColours(mapped.dir, design.earth) : undefined), [testSphere, mapped, design.earth]);
   const yarnOf = useMemo(() => (knitted && raw && design.twoARound ? twoARound(knitted.fabric, raw) : raw), [knitted, raw, design.twoARound]);
   const stats = useMemo(() => (knitted && raw ? yarnStats(knitted.fabric, raw, yarnOf) : undefined), [knitted, raw, yarnOf]);
   const yarnCounts = useMemo(() => {
@@ -117,14 +147,17 @@ export function App() {
     if (yarnOf) for (let i = 0; i < yarnOf.length; i++) counts[yarnOf[i]]++;
     return counts;
   }, [yarnOf]);
-  const neckLat = useMemo(() => {
-    if (!knitted) return 70;
-    const { round, lat } = knitted.fabric;
-    let sum = 0;
-    let n = 0;
-    for (let i = 0; i < round.length && round[i] === 0; i++, n++) sum += lat[i];
-    return n ? sum / n : 70;
-  }, [knitted]);
+  // The neck's latitude and the underarms', in the jumper's frame, for the globe's lines: the first round's and the yoke's last.
+  const [neckLat, divideLat] = useMemo(() => {
+    if (!knitted || !mapped) return [70, 0];
+    const meanOf = (r: number, fallback: number) => {
+      let sum = 0;
+      let n = 0;
+      for (let i = 0; i < mapped.round.length; i++) if (mapped.round[i] === r) [sum, n] = [sum + mapped.lat[i], n + 1];
+      return n ? sum / n : fallback;
+    };
+    return [meanOf(mapped.round[0], 70), meanOf(knitted.roundPieces.lastIndexOf("yoke"), 0)];
+  }, [knitted, mapped]);
 
   // The design in the link and on the device, a moment after it settles.
   const timer = useRef<number>();
@@ -180,12 +213,25 @@ export function App() {
       <main className="main">
         <section className="work" aria-label={tab === "jumper" ? "The jumper" : "The charts"}>
           <div className="stage" hidden={tab !== "jumper"}>
-            <Stage knitted={knitted} yarnOf={yarnOf} palette={design.yarns} mode={mode} earth={design.earth} onTurn={onTurn} onView={setView} facing={facing} />
+            <Stage
+              knitted={knitted}
+              yarnOf={yarnOf}
+              colours={colours}
+              palette={design.yarns}
+              mode={mode}
+              earth={design.earth}
+              onTurn={onTurn}
+              onView={setView}
+              facing={facing}
+            />
             <p className="hint">
-              {mode === "earth" ? `Drag the jumper to spin the Earth about its poles${touch ? "; two fingers turn it any way" : ""}` : "Drag to walk round the jumper"}
+              {mode === "earth"
+                ? `Drag the jumper to spin the Earth about its poles${touch ? "; two fingers turn it any way" : ""}`
+                : `Drag to walk round the jumper${touch ? "; two fingers move it and pinch to zoom" : ""}`}
               <span>
                 {" "}
-                · {mode === "earth" ? "alt-drag to turn it any way · shift-drag to walk round" : "shift-drag to spin the Earth"} · scroll to zoom
+                · {mode === "earth" ? "alt-drag to turn it any way · shift-drag to walk round" : "shift-drag to spin the Earth"} · right-drag to move it · scroll to
+                zoom
               </span>
             </p>
             {offer && (
@@ -208,9 +254,19 @@ export function App() {
               </div>
             )}
             <div className="globe-card">
-              <Globe cells={cells} earth={design.earth} view={view} palette={design.yarns} neckLat={neckLat} onTurn={onTurn} size={132} />
+              <Globe
+                cells={cells}
+                earth={design.earth}
+                view={view}
+                palette={design.yarns}
+                neckLat={neckLat}
+                divideLat={divideLat}
+                test={testSphere}
+                onTurn={onTurn}
+                size={132}
+              />
               <p>
-                The Earth inside it, from where you are looking. <span className="dash">- -</span> underarms, <span className="ring">—</span> neck,{" "}
+                {testSphere ? "The test sphere" : "The Earth"} inside it, from where you are looking. <span className="dash">- -</span> underarms, <span className="ring">—</span> neck,{" "}
                 <span className="dot" /> middle of the front.
               </p>
             </div>
@@ -231,14 +287,22 @@ export function App() {
                 </button>
               </div>
             </div>
-            {(busy || error) && <p className={error ? "status error" : "status"}>{error ? `Something went wrong knitting this: ${error}` : "Knitting…"}</p>}
+            {(busy || error || spreading !== undefined) && (
+              <p className={error ? "status error" : "status"}>
+                {error
+                  ? `Something went wrong knitting this: ${error}`
+                  : busy
+                    ? "Knitting…"
+                    : `Spreading the Earth evenly… ${Math.round((spreading ?? 0) * 100)}%`}
+              </p>
+            )}
           </div>
           {tab === "charts" && knitted && yarnOf && (
             <ChartPage key={`${knitted.id}`} knitted={knitted} yarnOf={yarnOf} yarns={design.yarns} names={design.yarnNames} />
           )}
           {tab === "charts" && !knitted && <p className="status">{error ? `Something went wrong knitting this: ${error}` : "Knitting…"}</p>}
         </section>
-        <Panel design={design} change={change} knitted={knitted} yarnCounts={yarnCounts} stats={stats} />
+        <Panel design={design} change={change} knitted={knitted} yarnCounts={yarnCounts} stats={stats} testSphere={testSphere} setTestSphere={setTestSphere} />
       </main>
     </div>
   );

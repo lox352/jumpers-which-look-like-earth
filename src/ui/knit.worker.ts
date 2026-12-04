@@ -7,7 +7,8 @@ import { pose } from "../knitting/physics/pose";
 import { unpackWorn, wornPositions, type Worn } from "../design/worn";
 import { isFabric, worksInto } from "../knitting/pattern/Stitch";
 import { ribsOf } from "../earth/ribs";
-import type { Knitted } from "./knitted";
+import { even, fromPoint, netOf } from "../earth/even";
+import type { Knitted, SpreadReply } from "./knitted";
 
 /**
  * Knits a choice and lays it out, off the page's thread: the knitting
@@ -30,18 +31,60 @@ const wornFor = (base: string, choice: Choice) => {
   return one;
 };
 
-self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: string }>) => {
-  const { id, choice, base } = event.data;
+/** The last jumper knitted and laid out, kept for spreading it evenly when asked. */
+let last: { key: string; laid: ReturnType<typeof knit> & { fabric: ReturnType<typeof fabricOf>; positions: Float32Array } } | undefined;
+const laidOut = async (choice: Choice, base: string) => {
+  const key = JSON.stringify(choice);
+  if (last?.key === key) return last.laid;
+  const worn = await wornFor(base, choice);
+  const made = knit(choice);
+  const { knitting } = made.knitted;
+  // Laid on the globe as the jumper hangs when worn: see earth/meridians.
+  const cmPerUnit = 10 / choice.tension.stitchesPer10cm / adjacentStitchDistance;
+  const fabric = fabricOf(knitting, cmPerUnit, hangFor(choice.construction, choice.size));
+  // As it hangs on a body, where the jumper has been settled on one: else blocked flat, its arms out.
+  const posed = pose(knitting, { armAngle: 8 }).positions;
+  const positions = worn ? wornPositions(knitting, worn, cmPerUnit, posed) : posed;
+  const laid = { ...made, fabric, positions };
+  last = { key, laid };
+  return laid;
+};
+
+/** Where each fabric stitch is, three numbers a stitch, and the middle of the trunk level with the underarms. */
+const placesOf = (laid: Awaited<ReturnType<typeof laidOut>>) => {
+  const { fabric, positions } = laid;
+  const { stitches, rounds, roundPieces } = laid.knitted.knitting;
+  const at = new Float32Array(fabric.ids.length * 3);
+  fabric.ids.forEach((id, i) => at.set(positions.subarray(id * 3, id * 3 + 3), i * 3));
+  const divide = rounds[roundPieces.indexOf("body")].filter((id) => isFabric(stitches[id]));
+  const centre: [number, number, number] = [0, 0, 0];
+  for (const id of divide) for (let a = 0; a < 3; a++) centre[a] += positions[id * 3 + a] / divide.length;
+  return { at, centre };
+};
+
+const post = (message: Knitted | SpreadReply | { id: number; error: string }, transfer: Transferable[] = []) =>
+  (self as unknown as Worker).postMessage(message, transfer);
+
+/** The even projection, for a choice: see earth/even. A second or two, so it reports how far it has got. */
+const spread = async (id: number, choice: Choice, base: string) => {
   try {
-    const worn = await wornFor(base, choice);
-    const { knitted, counts } = knit(choice);
+    const laid = await laidOut(choice, base);
+    const { at, centre } = placesOf(laid);
+    const net = netOf(laid.knitted.knitting, laid.fabric.index, laid.fabric.ids.length, 10 / choice.tension.stitchesPer10cm, 10 / choice.tension.roundsPer10cm);
+    const dir = even(net, fromPoint(at, centre), { onProgress: (progress) => post({ id, spread: true, progress }) });
+    post({ id, spread: true, dir }, [dir.buffer]);
+  } catch (error) {
+    post({ id, spread: true, error: String(error) });
+  }
+};
+
+self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: string; spread?: boolean }>) => {
+  const { id, choice, base } = event.data;
+  if (event.data.spread) return spread(id, choice, base);
+  try {
+    const laid = await laidOut(choice, base);
+    const { knitted, counts, fabric, positions } = laid;
     const { knitting } = knitted;
-    // Laid on the globe as the jumper hangs when worn: see earth/meridians.
-    const cmPerUnit = 10 / choice.tension.stitchesPer10cm / adjacentStitchDistance;
-    const fabric = fabricOf(knitting, cmPerUnit, hangFor(choice.construction, choice.size));
-    // As it hangs on a body, where the jumper has been settled on one: else blocked flat, its arms out.
-    const posed = pose(knitting, { armAngle: 8 }).positions;
-    const positions = worn ? wornPositions(knitting, worn, cmPerUnit, posed) : posed;
     const n = fabric.ids.length;
     const { stitches, rounds, roundPieces, roundKinds } = knitting;
 
@@ -91,11 +134,14 @@ self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: 
       });
     });
     const { purl, rib } = ribsOf(knitting, fabric.index, n);
+    // From the chest: see earth/even.
+    const radial = fromPoint(at, placesOf(laid).centre);
     const result: Knitted = {
       id,
       choice,
       counts,
       roundHeight: knitting.roundHeight,
+      radial,
       fabric: { ids: fabric.ids, dir: fabric.dir, lat: fabric.lat, lon: fabric.lon, round: fabric.round, piece: fabric.piece, rounds: fabric.rounds },
       at,
       across,
@@ -113,8 +159,9 @@ self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: 
       rib,
       built: knitted,
     };
-    (self as unknown as Worker).postMessage(result, [at.buffer, across.buffer, up.buffer, row.buffer, column.buffer, place.buffer, purl.buffer, rib.buffer]);
+    // Not the fabric's own arrays: the worker keeps the last one, to spread it evenly when asked.
+    post(result, [at.buffer, across.buffer, up.buffer, row.buffer, column.buffer, place.buffer, purl.buffer, rib.buffer, radial.buffer]);
   } catch (error) {
-    (self as unknown as Worker).postMessage({ id, error: String(error) });
+    post({ id, error: String(error) });
   }
 };

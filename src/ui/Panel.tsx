@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { constructions, sizes, type Construction } from "../design/grade";
 import { describe, facing } from "../earth/rotation";
 import type { Knitted } from "./knitted";
-import { type Design, defaultYarnNames, defaultYarns, places } from "./state";
+import { type Design, defaultYarnNames, defaultYarns, places, projections } from "./state";
 
 interface Props {
   design: Design;
@@ -11,6 +11,8 @@ interface Props {
   /** Stitches of each yarn, in the design's order. */
   yarnCounts: number[];
   stats?: { rounds: number; manyYarnRounds: number; changed: number };
+  testSphere: boolean;
+  setTestSphere: (on: boolean) => void;
 }
 
 /** What each yarn knits, in the design's order. */
@@ -35,7 +37,7 @@ const Diagram = ({ construction }: { construction: Construction }) => (
 const fmt = (n: number, unit: string) => `${Math.round(Math.abs(n))}°${unit}`;
 const placeName = (lat: number, lon: number) => `${fmt(lat, lat >= 0 ? "N" : "S")} ${fmt(lon, lon >= 0 ? "E" : "W")}`;
 
-export function Panel({ design, change, knitted, yarnCounts, stats }: Props) {
+export function Panel({ design, change, knitted, yarnCounts, stats, testSphere, setTestSphere }: Props) {
   const front = useMemo(() => describe(design.earth), [design.earth]);
   const total = yarnCounts.reduce((a, b) => a + b, 0) || 1;
   const spec = sizes.find((s) => s.id === design.size)!;
@@ -149,6 +151,29 @@ export function Panel({ design, change, knitted, yarnCounts, stats }: Props) {
           <span>
             <strong>Leave out New Zealand</strong>
             <small>As so many maps do. Knitted as the sea around it.</small>
+          </span>
+        </label>
+      </section>
+
+      <section>
+        <h2>Projection</h2>
+        <div className="chips" role="radiogroup" aria-label="Projection">
+          {projections.map((p) => (
+            <button key={p.id} type="button" role="radio" aria-checked={design.projection === p.id} onClick={() => change({ projection: p.id })}>
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <p className="note">{projections.find((p) => p.id === design.projection)!.about}</p>
+        <label className="toggle">
+          <input type="checkbox" checked={testSphere} onChange={(e) => setTestSphere(e.target.checked)} />
+          <span>
+            <strong>Test sphere</strong>
+            <small>
+              In the Earth's place, a globe with every place its own colour, to see how the map is laid: the colour goes round with longitude, red at Greenwich,
+              green at 120°E, blue at 120°W; it lightens to the north. White lines at the equator and Greenwich, a dashed one at 90°E, and a grid every
+              30°. The charts keep the Earth.
+            </small>
           </span>
         </label>
       </section>

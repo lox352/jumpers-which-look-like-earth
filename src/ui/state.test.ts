@@ -31,4 +31,10 @@ describe("a design's link", () => {
     const base = { ...defaultDesign(), iceCaps: false };
     expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4", base).iceCaps).toBe(false);
   });
+
+  it("keeps the projection, leaving the conformal one out as older links have it", () => {
+    for (const projection of ["conformal", "radial", "even"] as const) expect(fromHash(toHash({ ...defaultDesign(), projection })).projection).toBe(projection);
+    expect(toHash(defaultDesign())).toMatch(/\/rib$/);
+    expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib", { ...defaultDesign(), projection: "even" }).projection).toBe("conformal");
+  });
 });

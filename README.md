@@ -3,7 +3,9 @@
 A designer for Fair Isle jumpers with the whole Earth knitted round them, at
 [jumpers.whichlooklike.earth](https://jumpers.whichlooklike.earth). Choose a
 round yoke, a fitted yoke or a raglan, a size and a tension; turn the Earth
-inside the jumper by dragging it; and knit it from the charts.
+inside the jumper by dragging it; and knit it from the charts. Walking
+round it, two fingers (or the right mouse button) move it across the view,
+and a pinch zooms; Front, Side and Back bring it back to the middle.
 
     npm install
     npm run dev       # the site, at http://localhost:5173
@@ -37,6 +39,25 @@ the colours follow a drag at once (`src/earth/dye.ts`).
   much longer or shorter than knitted it hung, up its columns and round its
   rounds, at sixteen places down each piece. The map uses the fabric's own
   lengths times those, so it works at any tension.
+
+That is the conformal projection, the first of three to choose from, as on
+the space site (jumpers.whichlooklike.space); the other two are read off the
+jumper as it hangs on the body (`src/earth/even.ts`):
+
+- **From the chest**: each stitch shows the place in its direction from the
+  middle of the trunk, level with the underarms - the hat's way. The sleeves
+  hang beside the body, so each repeats the places on the side under it.
+- **Evenly spread**: the jumper blown up like a balloon to fill the globe -
+  a coarse net of stitches spread over the sphere, tied to its neighbours and
+  pushing every other point away, each stitch carried along with the net
+  round it - so that every place is on the jumper once and equal areas of
+  knitting hold equal areas of the Earth: countries at their true sizes.
+  About a second, in the worker, the first time it is asked for.
+
+The projection is in the link, left off for the conformal one. A **test
+sphere** can stand in for the Earth, every place its own colour - hue round
+with longitude, lighter to the north, a grid every 30 degrees - to see how a
+projection lays it (`src/earth/testSphere.ts`).
 
 ## The jumper as worn
 

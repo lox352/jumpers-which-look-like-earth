@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { HEIGHT, WIDTH } from "../earth/globe";
+import { testColour } from "../earth/testSphere";
 import { type Mat3, type Vec3, aboutPoles, apply, axisAngle, multiply, toVector } from "../earth/rotation";
 import type { View } from "./Stage";
 
@@ -10,6 +11,10 @@ interface Props {
   palette: string[];
   /** The neck's latitude in the jumper's frame, to draw its ring. */
   neckLat: number;
+  /** The underarms' latitude, likewise: the equator, on the conformal map. */
+  divideLat?: number;
+  /** The test sphere in the Earth's place. */
+  test?: boolean;
   onTurn: (turn: Mat3) => void;
   size?: number;
 }
@@ -26,7 +31,7 @@ const rgbOf = (hex: string): [number, number, number] => {
  * underarms' round, which is the equator of the map, the neck, and the middle
  * of the front - and turned by dragging, like the jumper itself.
  */
-export function Globe({ cells, earth, view, palette, neckLat, onTurn, size = 168 }: Props) {
+export function Globe({ cells, earth, view, palette, neckLat, divideLat = 0, test = false, onTurn, size = 168 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const props = useRef({ onTurn, view, earth });
   props.current = { onTurn, view, earth };
@@ -58,7 +63,7 @@ export function Globe({ cells, earth, view, palette, neckLat, onTurn, size = 168
         if (row >= HEIGHT) row = HEIGHT - 1;
         let col = Math.floor((Math.atan2(e[1], e[0]) + Math.PI) * (WIDTH / (2 * Math.PI)));
         if (col >= WIDTH) col -= WIDTH;
-        const c = rgb[cells[row * WIDTH + col]];
+        const c = test ? testColour(e[0], e[1], e[2]).map((v) => v * 255) : rgb[cells[row * WIDTH + col]];
         const shade = 0.62 + 0.38 * Math.max(0, (sx * light[0] + sy * light[1] + sz * light[2]) / ll);
         // Soft at the rim.
         const edge = Math.min(1, (1 - Math.sqrt(q)) * r * 0.9);
@@ -97,7 +102,7 @@ export function Globe({ cells, earth, view, palette, neckLat, onTurn, size = 168
       g.stroke();
       g.restore();
     };
-    ring(0, [4, 3], 1.4, "rgba(20,20,20,0.85)");
+    ring(divideLat, [4, 3], 1.4, "rgba(20,20,20,0.85)");
     ring(neckLat, [], 1.4, "rgba(20,20,20,0.85)");
     const front = project([1, 0, 0]);
     if (front.front > 0) {
@@ -109,7 +114,7 @@ export function Globe({ cells, earth, view, palette, neckLat, onTurn, size = 168
       g.fill();
       g.stroke();
     }
-  }, [cells, earth, view, palette, neckLat, size]);
+  }, [cells, earth, view, palette, neckLat, divideLat, test, size]);
 
   // Dragging the globe turns the Earth, as dragging the jumper does: about its poles, or with alt held any way.
   useEffect(() => {

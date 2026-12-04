@@ -16,6 +16,8 @@ interface Props {
   knitted?: Knitted;
   /** Each stitch's yarn, as an index into the palette. */
   yarnOf?: Uint8Array;
+  /** In place of the yarns, a colour for each stitch, three numbers from 0 to 1: the test sphere. */
+  colours?: Float32Array;
   palette: string[];
   mode: DragMode;
   /** The Earth's turn inside the jumper, for turning it about its own poles. */
@@ -95,7 +97,7 @@ const stitchesOf = (k: Knitted, material: THREE.Material): THREE.InstancedMesh =
 const DEG = Math.PI / 180;
 const PURL = 0.5;
 
-export function Stage({ knitted, yarnOf, palette, mode, earth, onTurn, onView, facing }: Props) {
+export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, onView, facing }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const three = useRef<{
     renderer: THREE.WebGLRenderer;
@@ -104,6 +106,8 @@ export function Stage({ knitted, yarnOf, palette, mode, earth, onTurn, onView, f
     material: THREE.MeshStandardMaterial;
     mesh?: THREE.InstancedMesh;
     target: THREE.Vector3;
+    /** The middle of the jumper, which the camera looks at until it is moved off it. */
+    centre: THREE.Vector3;
     radius: number;
     yaw: number;
     pitch: number;
@@ -136,7 +140,7 @@ export function Stage({ knitted, yarnOf, palette, mode, earth, onTurn, onView, f
         "#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb *= 0.42;",
       );
     };
-    const state = { renderer, scene, camera, material, target: new THREE.Vector3(), radius: 60, yaw: 0, pitch: 6 * DEG, zoom: 1, dirty: true, place: () => {} };
+    const state = { renderer, scene, camera, material, target: new THREE.Vector3(), centre: new THREE.Vector3(), radius: 60, yaw: 0, pitch: 6 * DEG, zoom: 1, dirty: true, place: () => {} };
     three.current = state;
 
     const place = () => {
@@ -182,7 +186,9 @@ export function Stage({ knitted, yarnOf, palette, mode, earth, onTurn, onView, f
      * the Earth only about its own poles; two turn it any way - their twist
      * about the line of sight, their moving together about the axis square
      * to it - and never zoom, as a pinch does walking round. With a mouse,
-     * alt-drag turns it any way.
+     * alt-drag turns it any way. Walking round, two fingers move the jumper
+     * across the view as they go, and pinch to zoom; a mouse moves it with
+     * the right button held.
      */
     let last: { x: number; y: number } | undefined;
     const pointers = new Map<number, { x: number; y: number }>();
@@ -229,6 +235,19 @@ export function Stage({ knitted, yarnOf, palette, mode, earth, onTurn, onView, f
       const e2 = camera.matrixWorld.elements;
       turnEarth(axisAngle(fromWorld([e2[8], e2[9], e2[10]]), -angle));
     };
+    // The jumper moved across the view, following the pointer: the point under it stays under it.
+    const pan = (dx: number, dy: number) => {
+      const distance = camera.position.distanceTo(state.target);
+      const perPixel = (2 * distance * Math.tan((camera.fov * DEG) / 2)) / (el.clientHeight || 1);
+      const e2 = camera.matrixWorld.elements;
+      const right = new THREE.Vector3(e2[0], e2[1], e2[2]);
+      const upward = new THREE.Vector3(e2[4], e2[5], e2[6]);
+      state.target.addScaledVector(right, -dx * perPixel).addScaledVector(upward, dy * perPixel);
+      // Not so far that the jumper is lost off the edge.
+      const off = state.target.clone().sub(state.centre);
+      if (off.length() > state.radius * 1.5) state.target.copy(state.centre).addScaledVector(off.normalize(), state.radius * 1.5);
+      place();
+    };
     const down = (e: PointerEvent) => {
       el.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -243,7 +262,7 @@ export function Stage({ knitted, yarnOf, palette, mode, earth, onTurn, onView, f
         if (two) {
           if (props.current.mode === "jumper") {
             if (two.d && now.d) state.zoom = Math.max(0.35, Math.min(1.6, (state.zoom * two.d) / now.d));
-            place();
+            pan(now.x - two.x, now.y - two.y);
           } else {
             let turned = now.angle - two.angle;
             if (turned > Math.PI) turned -= 2 * Math.PI;
@@ -259,6 +278,11 @@ export function Stage({ knitted, yarnOf, palette, mode, earth, onTurn, onView, f
       const dx = e.clientX - from.x;
       const dy = e.clientY - from.y;
       last = { x: e.clientX, y: e.clientY };
+      // The right or the middle button moves the jumper across the view, whichever the drag does.
+      if (e.pointerType === "mouse" && e.buttons & 6) {
+        pan(dx, dy);
+        return;
+      }
       const jumper = props.current.mode === "jumper" ? !e.shiftKey : e.shiftKey;
       if (jumper) {
         state.yaw -= dx * 0.008;
@@ -282,6 +306,8 @@ export function Stage({ knitted, yarnOf, palette, mode, earth, onTurn, onView, f
       state.zoom = Math.max(0.35, Math.min(1.6, state.zoom * Math.exp(e.deltaY * 0.0012)));
       place();
     };
+    const menu = (e: Event) => e.preventDefault();
+    el.addEventListener("contextmenu", menu);
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
@@ -290,6 +316,7 @@ export function Stage({ knitted, yarnOf, palette, mode, earth, onTurn, onView, f
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      el.removeEventListener("contextmenu", menu);
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
@@ -315,6 +342,7 @@ export function Stage({ knitted, yarnOf, palette, mode, earth, onTurn, onView, f
     const box = new THREE.Box3();
     for (let i = 0; i < knitted.stitchCount; i++) box.expandByPoint(v(knitted.at, i));
     const sphere = box.getBoundingSphere(new THREE.Sphere());
+    state.centre.copy(sphere.center);
     state.target.copy(sphere.center);
     state.radius = sphere.radius * 0.82;
     state.place();
@@ -327,6 +355,19 @@ export function Stage({ knitted, yarnOf, palette, mode, earth, onTurn, onView, f
     if (!state || !mesh || !yarnOf || !knitted || yarnOf.length !== knitted.stitchCount) return;
     const rgb = palette.map((hex) => new THREE.Color(hex));
     const out = mesh.instanceColor!.array as Float32Array;
+    if (colours && colours.length === knitted.stitchCount * 3) {
+      const c = new THREE.Color();
+      for (let i = 0; i < knitted.stitchCount; i++) {
+        c.setRGB(colours[i * 3], colours[i * 3 + 1], colours[i * 3 + 2], THREE.SRGBColorSpace);
+        const shade = knitted.purl[i] ? PURL : 1;
+        out[i * 3] = c.r * shade;
+        out[i * 3 + 1] = c.g * shade;
+        out[i * 3 + 2] = c.b * shade;
+      }
+      mesh.instanceColor!.needsUpdate = true;
+      state.dirty = true;
+      return;
+    }
     // A purl, in the ribs, is the back of a stitch: its bump in shadow, so the rib reads as ribs.
     for (let i = 0; i < yarnOf.length; i++) {
       const c = rgb[yarnOf[i]];
@@ -337,13 +378,14 @@ export function Stage({ knitted, yarnOf, palette, mode, earth, onTurn, onView, f
     }
     mesh.instanceColor!.needsUpdate = true;
     state.dirty = true;
-  }, [yarnOf, palette, knitted]);
+  }, [yarnOf, colours, palette, knitted]);
 
   // Front, back or side, when asked.
   useEffect(() => {
     const state = three.current;
     if (!state || !facing.at) return;
-    const from = { yaw: state.yaw, pitch: state.pitch };
+    // Back to the middle of the jumper, too, if it was moved off it.
+    const from = { yaw: state.yaw, pitch: state.pitch, target: state.target.clone() };
     const to = facing;
     // The short way round.
     let dYaw = to.yaw - from.yaw;
@@ -355,6 +397,7 @@ export function Stage({ knitted, yarnOf, palette, mode, earth, onTurn, onView, f
       const ease = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
       state.yaw = from.yaw + dYaw * ease;
       state.pitch = from.pitch + (to.pitch - from.pitch) * ease;
+      state.target.lerpVectors(from.target, state.centre, ease);
       state.place();
       if (t < 1) frame = requestAnimationFrame(step);
     };

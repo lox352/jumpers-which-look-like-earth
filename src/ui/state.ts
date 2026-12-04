@@ -1,6 +1,29 @@
 import { type Construction, type Neck, constructions, defaultTension, sizes } from "../design/grade";
 import { type Mat3, decode, encode, facing } from "../earth/rotation";
 
+/** How the Earth is laid on the jumper: see earth/fabric (conformal) and earth/even (from the chest, evenly spread). */
+export type Projection = "conformal" | "radial" | "even";
+export const projections: { id: Projection; label: string; about: string }[] = [
+  {
+    id: "conformal",
+    label: "Conformal",
+    about:
+      "Laid on the knitting so that every country keeps its shape, only larger or smaller: the yoke is the northern hemisphere, the body and each sleeve the southern, Antarctica round every hem and cuff. The sleeves take the longitudes over the shoulders.",
+  },
+  {
+    id: "radial",
+    label: "From the chest",
+    about:
+      "Each stitch shows the place in its direction from the middle of the chest, as if the wearer stood at the middle of the Earth. The sleeves hang beside the body, so each shows the same places as the side under it, drawn out down the arm.",
+  },
+  {
+    id: "even",
+    label: "Evenly spread",
+    about:
+      "The jumper blown up like a balloon until it fills the globe: every place lands somewhere, once, and equal areas of knitting hold equal areas of the Earth - countries their true sizes, though not their true shapes.",
+  },
+];
+
 /** Everything a design is: what travels in a link, and is kept on the device between visits. */
 export interface Design {
   construction: Construction;
@@ -21,6 +44,7 @@ export interface Design {
   iceCaps: boolean;
   /** New Zealand on the map, or left off it. */
   newZealand: boolean;
+  projection: Projection;
 }
 
 /** Jamieson's Spindrift: Clyde Blue, Moss, White and Camel. */
@@ -42,6 +66,7 @@ export const defaultDesign = (): Design => ({
   twoARound: false,
   iceCaps: true,
   newZealand: true,
+  projection: "conformal",
 });
 
 const hex = /^#?[0-9a-f]{6}$/i;
@@ -50,6 +75,7 @@ const hex = /^#?[0-9a-f]{6}$/i;
  * A design as a link's hash: #round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/2/i/rib -
  * then the map's choices: i for the ice caps, x for no New Zealand, - for neither;
  * and the neck, rib or plain. A link from before the neck was a choice has a ribbed one.
+ * Last, the projection, left off for the conformal one, which links from before there was a choice have.
  */
 export const toHash = (d: Design): string =>
   "#" +
@@ -62,12 +88,13 @@ export const toHash = (d: Design): string =>
     d.twoARound ? "2" : "4",
     (d.iceCaps ? "i" : "") + (d.newZealand ? "" : "x") || "-",
     d.neck,
+    ...(d.projection === "conformal" ? [] : [d.projection]),
   ].join("/");
 
 export const fromHash = (hash: string, base: Design = defaultDesign()): Design => {
   const parts = decodeURIComponent(hash.replace(/^#/, "")).split("/");
   const d = { ...base, yarns: [...base.yarns] as Design["yarns"], yarnNames: [...base.yarnNames] as Design["yarnNames"] };
-  const [c, s, g, e, y, two, map, neck] = parts;
+  const [c, s, g, e, y, two, map, neck, projection] = parts;
   if (constructions.some((one) => one.id === c)) d.construction = c as Construction;
   if (sizes.some((one) => one.id === s)) d.size = s;
   const gauge = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/.exec(g ?? "");
@@ -97,6 +124,8 @@ export const fromHash = (hash: string, base: Design = defaultDesign()): Design =
   }
   if (neck === "rib" || neck === "plain") d.neck = neck;
   else if (map !== undefined) d.neck = "rib";
+  if (projections.some((one) => one.id === projection)) d.projection = projection as Projection;
+  else if (map !== undefined) d.projection = "conformal";
   return d;
 };
 
