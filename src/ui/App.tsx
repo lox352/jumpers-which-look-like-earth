@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Choice } from "../design/grade";
 import { dye, oneYarnARib, twoARound, yarnStats } from "../earth/dye";
 import { globe, globeWith } from "../earth/globe";
+import { ribHoles } from "../earth/ribs";
 import { type Mat3, turned } from "../earth/rotation";
 import { ChartPage } from "./ChartPage";
 import { Globe } from "./Globe";
@@ -63,8 +64,15 @@ export function App() {
       });
   }, [choice]);
 
-  // Each stitch's yarn: the Earth under it, each rib in the yarn under most of it, and kept to two a round if asked.
-  const raw = useMemo(() => (knitted ? oneYarnARib(dye(knitted.fabric, design.earth, cells), knitted.rib) : undefined), [knitted, design.earth, cells]);
+  // Each stitch's yarn: the Earth under it, each rib in the yarn under most of it and of the hole it goes round, and kept to two a round if asked.
+  const holes = useMemo(() => (knitted ? ribHoles(knitted.fabric, knitted.rib) : undefined), [knitted]);
+  const raw = useMemo(
+    () =>
+      knitted && holes
+        ? oneYarnARib(dye(knitted.fabric, design.earth, cells), knitted.rib, undefined, { yarns: dye(holes, design.earth, cells), groups: holes.group })
+        : undefined,
+    [knitted, holes, design.earth, cells],
+  );
   const yarnOf = useMemo(() => (knitted && raw && design.twoARound ? twoARound(knitted.fabric, raw) : raw), [knitted, raw, design.twoARound]);
   const stats = useMemo(() => (knitted && raw ? yarnStats(knitted.fabric, raw, yarnOf) : undefined), [knitted, raw, yarnOf]);
   const yarnCounts = useMemo(() => {

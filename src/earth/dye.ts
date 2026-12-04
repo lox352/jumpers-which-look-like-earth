@@ -100,13 +100,31 @@ export const yarnStats = (fabric: Pick<Fabric, "round" | "rounds">, raw: Uint8Ar
 /**
  * Each rib - the neck's, the hem's, each cuff's - in one yarn: the one the
  * Earth puts under most of it. `groups` gives each stitch's rib, or -1 for a
- * stitch in none, which keeps its own.
+ * stitch in none, which keeps its own. `holes`, if given, are the holes
+ * the ribs go round (see ribHoles), each point's yarn and rib: a rib with a
+ * hole takes the yarn commonest over the two, each counting for half - so
+ * the neck of an Earth with its ice cap is the ice's, though the ice only
+ * just reaches the rib round it.
  */
-export const oneYarnARib = (yarns: Uint8Array, groups: Int32Array, out = new Uint8Array(yarns.length)): Uint8Array => {
+export const oneYarnARib = (
+  yarns: Uint8Array,
+  groups: Int32Array,
+  out = new Uint8Array(yarns.length),
+  holes?: { yarns: Uint8Array; groups: Int32Array },
+): Uint8Array => {
   let n = 0;
   for (let i = 0; i < groups.length; i++) n = Math.max(n, groups[i] + 1);
-  const counts = new Int32Array(n * 4);
+  const counts = new Float64Array(n * 4);
   for (let i = 0; i < yarns.length; i++) if (groups[i] >= 0) counts[groups[i] * 4 + yarns[i]]++;
+  if (holes) {
+    const hole = new Float64Array(n * 4);
+    for (let i = 0; i < holes.yarns.length; i++) if (holes.groups[i] >= 0 && holes.groups[i] < n) hole[holes.groups[i] * 4 + holes.yarns[i]]++;
+    for (let g = 0; g < n; g++) {
+      const total = (a: Float64Array) => a[g * 4] + a[g * 4 + 1] + a[g * 4 + 2] + a[g * 4 + 3];
+      const [r, h] = [total(counts), total(hole)];
+      if (r > 0 && h > 0) for (let y = 0; y < 4; y++) counts[g * 4 + y] = counts[g * 4 + y] / r + hole[g * 4 + y] / h;
+    }
+  }
   const modal = new Uint8Array(n);
   for (let g = 0; g < n; g++) {
     let best = 0;

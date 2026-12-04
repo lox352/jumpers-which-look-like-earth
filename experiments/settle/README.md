@@ -13,12 +13,21 @@ shipped.
 `body.py` makes a body with Anny (NAVER Labs' parametric body model; code
 Apache 2.0, shapes from MakeHuman under CC0), as Sweat Shop's
 `scripts/bodies/anny_body.py` does: fitted to the size's chest (96cm for M)
-and a stature of 175.5cm, the arms let down to hang 9 degrees from upright,
-the elbows eased to a relaxed 12 degree bend, the head left off, and filled
+and a stature of 175.5cm, the arms let down to hang 9 degrees from upright
+or as much further out as they must be to clear her sides by the 5cm M's do
+(14 to 16 degrees from L up), the elbows eased to a relaxed 12 degree bend, the head left off, and filled
 in as a 5cm ball rolled over it would leave it. It writes three signed
 distance fields on a 5mm grid - the whole body, the trunk alone and the arms
 alone, split by which bones move each part of the skin - and the whole mesh
 to draw her by.
+
+Anny is only so big round the chest: about 110cm at this stature, and no
+smaller than about 84cm. XL to 4XL (116 to 146cm) and XS (76cm) are the
+nearest she can be, made wider and deeper to the chest from the armpits down,
+less of it towards the neck and none at the neck, as Sweat Shop's bodies are.
+Fitted to the 110cm chest she could reach, the big sizes' jumpers had hung
+loose on a body too small for them, her arms pressed to her sides, and come
+out boxy and creased.
 
     python3 -m venv env && env/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
     env/bin/pip install numpy scipy anny

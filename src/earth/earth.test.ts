@@ -4,7 +4,7 @@ import { fabricOf, PIECES } from "./fabric";
 import { hangFor } from "./meridians";
 import { isFabric } from "../knitting/pattern/Stitch";
 import { dye, oneYarnARib, twoARound, yarnStats } from "./dye";
-import { ribsOf } from "./ribs";
+import { ribHoles, ribsOf } from "./ribs";
 import { globe, globeWith, yarnAt, Yarn } from "./globe";
 import { describe as describeM, decode, encode, facing, identity, apply, axisAngle, turned } from "./rotation";
 
@@ -149,6 +149,31 @@ describe("the ribs", () => {
       expect(counts[yarns[0]]).toBe(Math.max(...counts));
     }
     for (let i = 0; i < raw.length; i++) if (rib[i] < 0) expect(one[i]).toBe(raw[i]);
+  });
+});
+
+describe("the neck's and the hem's holes", () => {
+  it.each(constructions.map((c) => c.id))("make the %s jumper's neck and hem ice, with the ice caps, the Earth upright", (construction) => {
+    const { knitted } = knit({ construction, size: "m", tension: defaultTension });
+    const fabric = fabricOf(knitted.knitting, 10 / 28 / 2, hangFor(construction, "m"));
+    const { rib } = ribsOf(knitted.knitting, fabric.index, fabric.ids.length);
+    const holes = ribHoles(fabric, rib);
+    const neck = rib[0];
+    const hem = rib[[...rib.keys()].find((i) => fabric.piece[i] === PIECES.indexOf("body") && rib[i] >= 0)!];
+    // A hole for the neck and the hem only, wholly above the one and below the other.
+    expect(new Set(holes.group)).toEqual(new Set([neck, hem]));
+    const neckTop = Math.max(...[...rib.keys()].filter((i) => rib[i] === neck).map((i) => fabric.lat[i]));
+    for (let k = 0; k < holes.group.length; k++) {
+      const z = holes.dir[k * 3 + 2];
+      if (holes.group[k] === neck) expect(z).toBeGreaterThanOrEqual(Math.sin((neckTop * Math.PI) / 180) - 1e-6);
+      else expect(z).toBeLessThan(0);
+    }
+    const cells = globeWith(globe(), { iceCaps: true, newZealand: true });
+    const earth = facing(0, 15);
+    const raw = dye(fabric, earth, cells);
+    const one = oneYarnARib(raw, rib, undefined, { yarns: dye(holes, earth, cells), groups: holes.group });
+    expect(one[0]).toBe(Yarn.Ice);
+    expect(one[[...rib.keys()].find((i) => rib[i] === hem)!]).toBe(Yarn.Ice);
   });
 });
 

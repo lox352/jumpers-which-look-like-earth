@@ -45,7 +45,10 @@ stitch on it, so a jumper at any tension hangs as the settled one did.
 ## The knitting
 
 - **Ribs.** The neck, the hem and the cuffs are k1, p1 rib, each knitted in
-  the one yarn the Earth puts under most of it (`src/earth/ribs.ts`,
+  one yarn: for a cuff, the one the Earth puts under most of it; for the
+  neck and the hem, the commonest over the rib and the hole it goes round -
+  the cap of the globe above the neck, or below the hem - each counting for
+  half, so that with the ice caps the neck is ice (`src/earth/ribs.ts`,
   `oneYarnARib` in `src/earth/dye.ts`).
 - **Raglan lines.** Each is a bar of two plain stitches with its marker down
   the middle, the increases worked just outside it (`src/design/grade.ts`).

@@ -1,7 +1,8 @@
 # A body for a jumper to settle on: Anny (NAVER Labs' parametric body model; code Apache 2.0, shapes from MakeHuman under CC0), fitted to a
-# size's chest and a stature as Sweat Shop's scripts/bodies/anny_body.py does, her arms let down to hang ARM degrees from upright, and written
-# out twice: as a signed distance field of the body filled in as a 5cm ball rolled over it would leave it (what knitting lies on), and as
-# a mesh, whole, to draw her by.
+# size's chest and a stature as Sweat Shop's scripts/bodies/anny_body.py does (made wider, or narrower, where Anny cannot reach the chest),
+# her arms let down to hang ARM degrees from upright or further out, as far as they must to clear her sides, and written out twice: as a
+# signed distance field of the body filled in as a 5cm ball rolled over it would leave it (what knitting lies on), and as a mesh, whole, to
+# draw her by.
 # usage: python3 body.py <out dir> [chest cm] [stature cm] [gender 0 man .. 1 woman] [arm degrees]
 import sys, json, math, os
 import numpy as np, torch, anny
@@ -99,15 +100,61 @@ def elbow(o):
     return angle if c[2] > b[2] + u[2] / np.linalg.norm(u) * np.linalg.norm(v) else -angle  # forward is positive
 start = arm_angle(posed(0.0), "L")
 sgn = 1 if arm_angle(posed(10.0), "L") < start else -1
-turn = sgn * (start - ARM)
-# Straighten the elbows to a relaxed stand's bend.
+# Straighten the elbows to a relaxed stand's bend (a turn of the forearm on its own, whatever the upper arm's).
 BEND = 12.0
-bends = np.arange(-80, 81, 2.0); got = [elbow(posed(turn, b)) for b in bends]
+bends = np.arange(-80, 81, 2.0); got = [elbow(posed(sgn * (start - ARM), b)) for b in bends]
 bend = float(bends[int(np.argmin(np.abs(np.array(got) - BEND)))])
-o = posed(turn, bend)
-print(f"elbows {elbow(posed(turn)):.1f} -> {elbow(o):.1f} degrees bent (local turn {bend})")
-print(f"arms {start:.1f} -> {arm_angle(o, 'L'):.1f} degrees from upright")
-V = mine(o["vertices"][0].numpy()); hs = mine(o["bone_poses"][0][:, :3, 3].numpy())
+
+# Which of her skin each arm moves, by its bones' weights: 1 the left arm, 2 the right, 0 the rest.
+parents = list(model.bone_parents)
+def in_arm(i, side):
+    while i is not None and i >= 0:
+        if labels[i] == f"upperarm01.{side}": return True
+        i = parents[i]
+    return False
+idx = model.vertex_bone_indices.numpy(); wts = model.vertex_bone_weights.numpy()
+label = np.zeros(idx.shape[0], dtype=np.int8)
+for k, side in ((1, "L"), (2, "R")):
+    arm_bones = np.array([in_arm(i, side) for i in range(model.bone_count)])
+    label[(wts * arm_bones[idx]).sum(axis=1) > 0.5] = k
+
+# Anny is only so big round the chest - about 110cm at this stature - and only so small. Where she cannot be made the size's chest, the nearest
+# she can be is made wider and deeper (not taller) to it, as Sweat Shop's bodies are: all of her from the armpits down, none of her at the neck,
+# and between them part - a bigger chest does not have as much bigger a neck.
+WIDEN = CHEST / m["chest"]
+def widened(P, about, mid_z):
+    if abs(WIDEN - 1) <= 0.004: return
+    t = np.clip((about - P[:, 1]) / 12.0, 0.0, 1.0); f = 1 + (WIDEN - 1) * (t * t * (3 - 2 * t))
+    P[:, 0] *= f; P[:, 2] = mid_z + (P[:, 2] - mid_z) * f
+def made(arm):
+    o = posed(sgn * (start - arm), bend)
+    V = mine(o["vertices"][0].numpy()); hs = mine(o["bone_poses"][0][:, :3, 3].numpy())
+    about = hs[labels.index("clavicle.L")][1] + 6.5  # a little above the notch at the top of the breastbone
+    band = V[(label == 0) & (np.abs(V[:, 1] - (about - 25)) < 3) & (np.abs(V[:, 0]) < 10)]
+    mid_z = float((band[:, 2].max() + band[:, 2].min()) / 2)  # widened about the middle of her chest, front to back
+    widened(V, about, mid_z); widened(hs, about, mid_z)
+    return o, V, hs
+# Bigger, her arms rest against her sides, and a sleeve and the body beside it have no room between them. They are let down further out,
+# a degree at a time, until the upper arm, below the armpit, clears her side as size M's does at the usual angle. (In the armpit itself arm and
+# side meet whatever the angle: that is where the sleeve's seam is.)
+from scipy.spatial import cKDTree
+def clearance(V, hs):
+    top = hs[labels.index("upperarm01.L")][1]; wrist = hs[labels.index("wrist.L")][1]
+    trunk = cKDTree(V[(label == 0) & (V[:, 1] > top - 75)])
+    def gap(lo, hi): return min(float(trunk.query(V[(label == k) & (V[:, 1] > lo) & (V[:, 1] < hi)])[0].min()) for k in (1, 2))
+    return gap(top - 25, top - 10), gap(top - 40, top - 25), gap(wrist, top - 40)
+CLEAR = 4.9
+arm = ARM
+o, V, hs = made(arm)
+while arm < ARM + 20:
+    gaps = clearance(V, hs); print(f"  at {arm:.0f} degrees: {gaps[0]:.1f}, {gaps[1]:.1f}, {gaps[2]:.1f}")
+    if gaps[1] >= CLEAR: break
+    arm += 1.0; o, V, hs = made(arm)
+gaps = clearance(V, hs)
+if abs(WIDEN - 1) > 0.004: print(f"widened by {WIDEN:.3f}: Anny reaches {m['chest']:.1f} at this stature")
+print(f"elbows {elbow(posed(sgn * (start - ARM))):.1f} -> {elbow(o):.1f} degrees bent (local turn {bend})")
+print(f"arms {start:.1f} -> {arm:.0f} degrees from upright; clear of her sides by {gaps[0]:.1f}, {gaps[1]:.1f}, {gaps[2]:.1f}cm")
+ARM = arm
 
 # The notch at the top of the breastbone at y = 0, the neck's middle on the upright axis.
 joint = hs[labels.index("clavicle.L")][1]
@@ -125,7 +172,8 @@ p15 = section(V, 1.5); neck_half = min(7.5, float(np.abs(p15[:, 0][np.abs(p15[:,
 
 # Solid, level by level (inside between odd and even crossings), then filled as a 5cm ball would leave it.
 VOX = 0.5
-X0, X1, Y0, Y1, Z0, Z1 = -48.0, 48.0, -95.0, 22.0, -26.0, 28.0
+reach = float(np.abs(V[V[:, 1] > -95, 0]).max()) + 10; low, high = float(V[:, 2].min()) - 10, float(V[:, 2].max()) + 10
+X0, X1, Y0, Y1, Z0, Z1 = -max(48.0, math.ceil(reach)), max(48.0, math.ceil(reach)), -95.0, 22.0, min(-26.0, math.floor(low)), max(28.0, math.ceil(high))
 nx, ny, nz = [int(round((b - a) / VOX)) + 1 for a, b in ((X0, X1), (Y0, Y1), (Z0, Z1))]
 xs, zs = X0 + VOX * np.arange(nx), Z0 + VOX * np.arange(nz)
 def segments(y):
@@ -171,18 +219,6 @@ write_sdf(filled_of(solid), "sdf")
 
 # And split, the arms from the trunk, by which bones move each part of her skin: so that the jumper's body can lie against her trunk and each
 # sleeve round its arm, and the seam under each arm sit where arm and trunk meet - filled whole, the gap between them is solid.
-parents = list(model.bone_parents)
-def in_arm(i, side):
-    while i is not None and i >= 0:
-        if labels[i] == f"upperarm01.{side}": return True
-        i = parents[i]
-    return False
-idx = model.vertex_bone_indices.numpy(); wts = model.vertex_bone_weights.numpy()
-label = np.zeros(len(V), dtype=np.int8)
-for k, side in ((1, "L"), (2, "R")):
-    arm_bones = np.array([in_arm(i, side) for i in range(model.bone_count)])
-    label[(wts * arm_bones[idx]).sum(axis=1) > 0.5] = k
-from scipy.spatial import cKDTree
 iy, iz, ix = np.nonzero(solid)
 pts = np.stack([X0 + VOX * ix, Y0 + VOX * iy, Z0 + VOX * iz], axis=1)
 nearest = label[cKDTree(V).query(pts)[1]]
@@ -193,7 +229,7 @@ print(f"split: trunk {(part == 1).sum()}, arms {(part == 2).sum()} + {(part == 3
 
 # Landmarks: each arm's line, shoulder to wrist; the neck's base.
 def bone(name): return hs[labels.index(name)].round(2).tolist()
-meta = dict(voxel=VOX, origin=[X0, Y0, Z0], size=[nx, ny, nz], order="y,z,x", chest=round(m["chest"], 1), stature=round(m["stature"], 1), arm=ARM,
+meta = dict(voxel=VOX, origin=[X0, Y0, Z0], size=[nx, ny, nz], order="y,z,x", chest=round(m["chest"] * WIDEN, 1), reached=round(m["chest"], 1), widen=round(WIDEN, 4), stature=round(m["stature"], 1), arm=ARM,
             shoulders={s: bone(f"upperarm01.{s}") for s in "LR"}, elbows={s: bone(f"lowerarm01.{s}") for s in "LR"}, wrists={s: bone(f"wrist.{s}") for s in "LR"},
             neck=bone("neck01"), head=bone("head"))
 json.dump(meta, open(f"{out}/body.json", "w"), indent=1)
