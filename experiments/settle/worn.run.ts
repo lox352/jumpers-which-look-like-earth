@@ -5,14 +5,16 @@ import { packWorn, unpackWorn, wornPositions } from "../../src/design/worn";
 import { isFabric } from "../../src/knitting/pattern/Stitch";
 
 const out = "experiments/settle/out";
-const site = "public/worn";
+// From the settled jumpers, for the site - or, trying something, from others, to look at.
+const as = process.env.AS ?? "settled";
+const site = process.env.SITE ?? "public/worn";
 
 /** Each settled jumper as the site shows it: its pieces' surfaces, packed (see src/design/worn). */
 it("packs every settled jumper for the site", () => {
   mkdirSync(site, { recursive: true });
   for (const { id: construction } of constructions) {
     for (const { id: size } of sizes) {
-      const path = `${out}/settled-${construction}${size === "m" ? "" : `-${size}`}.f32`;
+      const path = `${out}/${as}-${construction}${size === "m" ? "" : `-${size}`}.f32`;
       if (!existsSync(path)) continue;
       const b = readFileSync(path);
       const cm = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));

@@ -3,7 +3,7 @@ import type { Knitting } from "../../src/knitting/pattern/knitting";
 import { type Stitch, isFabric, secondLoop, worksInto } from "../../src/knitting/pattern/Stitch";
 import { adjacentStitchDistance } from "../../src/knitting/constants";
 import { pose } from "../../src/knitting/physics/pose";
-import { ropesOf } from "../../src/knitting/physics/ropes";
+import { type Rope, ropesOf } from "../../src/knitting/physics/ropes";
 
 /**
  * A jumper put on a body and left to settle: Sweat Shop's ropes (no link
@@ -102,6 +102,10 @@ export interface DressOptions {
   neckAt?: number;
   seconds?: number;
   onFrame?: (frame: number, moved: number) => void;
+  /** How short a rope may be pushed, as a share of its length, along a round and down a column, before it pushes back. 0: as short as it likes. */
+  bunch?: [number, number];
+  /** How hard ties two stitches apart resist the fabric folding between them, a share of the way put right a pass. 0: not at all. */
+  bend?: number;
 }
 
 /** The jumper as it starts: the blocked pose, in centimetres, each round moved to sit round the part of the body it is for. */
@@ -206,6 +210,35 @@ const upFrom = (stitch: Stitch, byId: Stitch[]): { id: number; across: boolean }
   return last === undefined ? undefined : { id: last, across: true };
 };
 
+/**
+ * Ties two stitches apart - a stitch and the one two before it along its
+ * round, and a stitch and the one two below it up its column - as long as
+ * the two ropes between them: a soft spring either way, it lets the fabric
+ * curve round the body but not fold back on itself between them. Only
+ * through stitches with one rope each way, not across a turn, a decrease or
+ * a pick-up. In sets, as the ropes along the rounds are.
+ */
+const bendsOf = (stitches: Stitch[], ropes: Rope[], n: number, cmPerUnit: number) => {
+  const prev = new Int32Array(n).fill(-1);
+  const prevLength = new Float64Array(n);
+  const below = new Int32Array(n).fill(-1);
+  const belowLength = new Float64Array(n);
+  const belows = new Int32Array(n);
+  for (const r of ropes) {
+    if (r.kind === "before" && Math.abs(r.length - (stitches[r.a].width ?? adjacentStitchDistance)) < 1e-9) [prev[r.a], prevLength[r.a]] = [r.b, r.length];
+    if (r.kind === "below") [below[r.a], belowLength[r.a], belows[r.a]] = [r.b, r.length, belows[r.a] + 1];
+  }
+  const ties: { a: number; b: number; rest: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    const j = prev[i];
+    if (j >= 0 && prev[j] >= 0) ties.push({ a: i, b: prev[j], rest: (prevLength[i] + prevLength[j]) * cmPerUnit });
+    const d = below[i];
+    if (belows[i] === 1 && d >= 0 && belows[d] === 1) ties.push({ a: i, b: below[d], rest: (belowLength[i] + belowLength[d]) * cmPerUnit });
+  }
+  const sets = inSets(ties, n);
+  return { a: Int32Array.from(sets.map((t) => t.a * 3)), b: Int32Array.from(sets.map((t) => t.b * 3)), rest: Float64Array.from(sets.map((t) => t.rest)) };
+};
+
 /** Ropes in sets, each set touching any stitch once at most: each rope in the first set it fits, the sets one after another. */
 const inSets = <R extends { a: number; b: number }>(ropes: R[], n: number): R[] => {
   // For each stitch, the sets it is in already, a bit each: a stitch has a handful of ropes, so a handful of sets.
@@ -249,6 +282,10 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
   const rb = Int32Array.from(ropes.map((r) => r.b * 3));
   // Yarn gives a little: a rope may stretch five per cent.
   const rl = Float64Array.from(ropes.map((r) => r.length * cmPerUnit * 1.05));
+  const [alongBunch, downBunch] = options.bunch ?? [Number(process.env.BUNCH_ALONG ?? 0), Number(process.env.BUNCH_DOWN ?? 0)];
+  const rmin = Float64Array.from(ropes.map((r) => r.length * cmPerUnit * (r.kind === "before" ? alongBunch : downBunch)));
+  const bends = bendsOf(stitches, ropes, n, cmPerUnit);
+  const bend = options.bend ?? Number(process.env.BEND ?? 0);
 
   /*
    * Each stitch tethered to the cast-on at the top of its column, by the yarn
@@ -339,10 +376,22 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
           const a = ra[r], c = rb[r];
           const dx = x[c] - x[a], dy = x[c + 1] - x[a + 1], dz = x[c + 2] - x[a + 2];
           const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-          if (l <= rl[r]) continue;
-          const s = (0.5 * (l - rl[r])) / l;
+          const over = l > rl[r] ? l - rl[r] : l < rmin[r] ? l - rmin[r] : 0;
+          if (over === 0 || l < 1e-9) continue;
+          const s = (0.5 * over) / l;
           x[a] += s * dx; x[a + 1] += s * dy; x[a + 2] += s * dz;
           x[c] -= s * dx; x[c + 1] -= s * dy; x[c + 2] -= s * dz;
+        }
+        if (bend > 0) {
+          for (let r = 0; r < bends.a.length; r++) {
+            const a = bends.a[r], c = bends.b[r];
+            const dx = x[c] - x[a], dy = x[c + 1] - x[a + 1], dz = x[c + 2] - x[a + 2];
+            const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (l < 1e-9) continue;
+            const s = (0.5 * bend * (l - bends.rest[r])) / l;
+            x[a] += s * dx; x[a + 1] += s * dy; x[a + 2] += s * dz;
+            x[c] -= s * dx; x[c + 1] -= s * dy; x[c + 2] -= s * dz;
+          }
         }
         back.fill(0);
         backCount.fill(0);

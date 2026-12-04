@@ -9,6 +9,8 @@ const out = "experiments/settle/out";
 const size = process.env.SIZE ?? "m";
 // Size M's files have no suffix, as they were first made.
 const tag = size === "m" ? "" : `-${size}`;
+// What to call the settled jumpers: "settled", the ones the site is made from, unless trying something.
+const as = process.env.AS ?? "settled";
 
 it("settles each jumper on the body", () => {
   const body = loadBody(`${out}/body-${size}`);
@@ -24,6 +26,6 @@ it("settles each jumper on the body", () => {
         if (f % 30 === 29) console.log(`${construction} ${size} ${((f + 1) / 60).toFixed(1)}s moved ${(moved * 10).toFixed(3)}mm/frame (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
       },
     });
-    writeFileSync(`${out}/settled-${construction}${tag}.f32`, x);
+    writeFileSync(`${out}/${as}-${construction}${tag}.f32`, x);
   }
 });
