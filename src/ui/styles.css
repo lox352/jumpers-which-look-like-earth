@@ -187,6 +187,49 @@ button {
   color: #9b2b17;
   border-color: #e3b3a6;
 }
+/* The offer to start with where you are. */
+.where {
+  position: absolute;
+  top: 44px;
+  left: 20px;
+  z-index: 2;
+  max-width: 330px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 12px 30px -16px rgba(28, 27, 24, 0.45);
+}
+.where p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.where p strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+.where-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.where-buttons button {
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  padding: 6px 14px;
+  background: none;
+  color: var(--ink);
+  font-weight: 500;
+}
+.where-buttons .primary {
+  background: var(--ink);
+  color: var(--paper);
+}
+.where-buttons button:disabled {
+  opacity: 0.6;
+}
 .globe-card {
   position: absolute;
   left: 20px;
@@ -741,6 +784,12 @@ button {
   }
   .hint span {
     display: none;
+  }
+  .where {
+    top: 72px;
+    left: 12px;
+    right: 12px;
+    max-width: none;
   }
   .globe-card {
     left: 12px;

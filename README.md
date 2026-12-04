@@ -11,6 +11,12 @@ inside the jumper by dragging it; and knit it from the charts.
     npm run lint
     npm run build     # into dist/
 
+On a first visit, not by a link, the page offers to start with where you
+are in the middle of the chest. A card of its own says why first, as a
+browser's own question cannot be given the page's words, and only its
+button asks the browser. The place is rounded to the nearest degree, and
+turned down or not given, the Earth stays as it was (`src/ui/whereYouAre.ts`).
+
 ## How the Earth goes on the jumper
 
 Every stitch has a latitude and longitude of its own in the jumper's frame,

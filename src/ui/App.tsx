@@ -3,13 +3,14 @@ import type { Choice } from "../design/grade";
 import { dye, oneYarnARib, twoARound, yarnStats } from "../earth/dye";
 import { globe, globeWith } from "../earth/globe";
 import { ribHoles } from "../earth/ribs";
-import { type Mat3, turned } from "../earth/rotation";
+import { type Mat3, facing as facingPlace, turned } from "../earth/rotation";
 import { ChartPage } from "./ChartPage";
 import { Globe } from "./Globe";
 import { Panel } from "./Panel";
 import { type DragMode, Stage, type View } from "./Stage";
 import { isLatest, knitInWorker, type Knitted } from "./knitted";
 import { type Design, defaultDesign, fromHash, save, saved, toHash } from "./state";
+import { answered, offerOnLoad, permission, whereYouAre } from "./whereYouAre";
 
 type Tab = "jumper" | "charts";
 
@@ -26,6 +27,13 @@ const firstDesign = (): Design => {
   return location.hash.length > 1 ? fromHash(location.hash, kept) : kept;
 };
 
+// Whether to offer to start with where you are: worked out before the page puts its design in the link.
+const offerWhere = (() => {
+  const kept = saved();
+  const link = location.hash.length > 1;
+  return offerOnLoad(!link && !kept, !link || (kept !== undefined && location.hash === toHash(kept)));
+})();
+
 export function App() {
   const [design, setDesign] = useState<Design>(firstDesign);
   const [tab, setTab] = useState<Tab>("jumper");
@@ -38,6 +46,33 @@ export function App() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
+
+  // Where you are, in the middle of the chest, if you say so.
+  const [offer, setOffer] = useState(offerWhere);
+  const [finding, setFinding] = useState(false);
+  const startWhere = useCallback(() => {
+    setFinding(true);
+    whereYouAre()
+      .then(({ lat, lon }) => setDesign((d) => ({ ...d, earth: facingPlace(lat, lon) })))
+      .catch(() => {})
+      .finally(() => {
+        answered();
+        setOffer(false);
+        setFinding(false);
+      });
+  }, []);
+  const notNow = useCallback(() => {
+    answered();
+    setOffer(false);
+  }, []);
+  // Already allowed, there is nothing to ask; refused, nothing to offer.
+  useEffect(() => {
+    if (!offerWhere) return;
+    void permission().then((state) => {
+      if (state === "granted") startWhere();
+      else if (state === "denied") notNow();
+    });
+  }, [startWhere, notNow]);
   // The Earth as the design asks for it: with the sea ice at the poles, and with or without New Zealand.
   const { iceCaps, newZealand } = design;
   const cells = useMemo(() => globeWith(globe(), { iceCaps, newZealand }), [iceCaps, newZealand]);
@@ -153,6 +188,25 @@ export function App() {
                 · {mode === "earth" ? "alt-drag to turn it any way · shift-drag to walk round" : "shift-drag to spin the Earth"} · scroll to zoom
               </span>
             </p>
+            {offer && (
+              <div className="where" role="dialog" aria-labelledby="where-title" aria-describedby="where-why">
+                <p id="where-title">
+                  <strong>Start with where you are?</strong>
+                </p>
+                <p id="where-why">
+                  Your browser will ask if this page may know where you are. It is used only to turn the Earth so that your place is in the middle of the
+                  chest, to the nearest degree, and goes nowhere but into this page - and its link, if you copy it.
+                </p>
+                <div className="where-buttons">
+                  <button type="button" className="primary" onClick={startWhere} disabled={finding}>
+                    {finding ? "Finding you…" : "Use where I am"}
+                  </button>
+                  <button type="button" onClick={notNow} disabled={finding}>
+                    Not now
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="globe-card">
               <Globe cells={cells} earth={design.earth} view={view} palette={design.yarns} neckLat={neckLat} onTurn={onTurn} size={132} />
               <p>
