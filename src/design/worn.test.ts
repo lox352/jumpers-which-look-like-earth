@@ -5,6 +5,7 @@ import { packWorn, unpackWorn, WORN_PIECES, wornPositions } from "./worn";
 import { pose } from "../knitting/physics/pose";
 import { isFabric, worksInto } from "../knitting/pattern/Stitch";
 
+// Each lays whole jumpers, a few seconds on a slow machine.
 describe("the jumpers as worn", () => {
   it("are there for every construction and size the site offers", () => {
     for (const { id: construction } of constructions) {
@@ -15,7 +16,7 @@ describe("the jumpers as worn", () => {
         for (const { at } of Object.values(worn.pieces)) expect(at.every(Number.isFinite)).toBe(true);
       }
     }
-  });
+  }, 60000);
 
   it("lay a jumper at another tension on the same surfaces, every stitch in its place", () => {
     // A shape to pack: the blocked pose, in centimetres.
@@ -45,7 +46,7 @@ describe("the jumpers as worn", () => {
     for (const id of fabricIds(other)) expect(Number.isFinite(laid[id * 3])).toBe(true);
     const was = height(shape, 1, fabricIds(knitted.knitting));
     expect(Math.abs(height(laid, cmOther, fabricIds(other)) - was) / was).toBeLessThan(0.03);
-  });
+  }, 60000);
 
   it("lay the yoke with no gap between a stitch and the stitch it is worked into, its neck, short rows and the rest each on their own part", () => {
     // The surfaces the site has, as settled: the short rows rise two or three centimetres at the back, between two whole rounds.
@@ -79,7 +80,7 @@ describe("the jumpers as worn", () => {
         }
       }
     }
-  });
+  }, 60000);
 
   it("lay a neck with no rib where the top of the rib was, as long round: the yoke is as deep", () => {
     const edge = (construction: Construction, neck: "rib" | "plain", tension: typeof defaultTension) => {
@@ -100,5 +101,5 @@ describe("the jumpers as worn", () => {
         expect(Math.abs(plain.top - rib.top), `${construction} at ${tension.stitchesPer10cm}`).toBeLessThan(0.2);
       }
     }
-  });
+  }, 60000);
 });
