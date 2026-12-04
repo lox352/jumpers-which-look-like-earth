@@ -122,8 +122,42 @@ p{margin:0 0 12px;max-width:68ch}
 <div class="box" id="box" role="dialog" aria-modal="true" aria-label="Enlarged picture"><div><img id="boxImg" alt=""><p id="boxCap"></p></div></div>
 
 <script>
+window.LEDE = "Each jumper was put on a body and left to settle under gravity, then coloured three ways with the Earth turned the same way. A is the site's map today; B and C use where the stitches came to rest.";
+window.VERDICT = `<p><strong>C reads most like a globe.</strong> From the front, Europe, the Mediterranean and the North Atlantic keep their shapes across the yoke, where A squeezes them up against the neckline. Below the underarms, C keeps A's whole, upright continents.</p>
+<p><strong>B is the weakest:</strong> it shrinks the southern half and smears the sleeves.</p>
+<p><strong>A needs no body at all</strong> and keeps Africa the largest. The catch with C is that it depends on the settle. If C wins, I would settle each construction and size offline and store where each part of the fabric lands, so it still works at any tension.</p>`;
+window.NOTES = {
+  knitted: {
+    good: ["The same map for every wearer: it doesn't depend on a body or on how the jumper hangs", "Africa and the southern continents are the largest and least distorted of the three"],
+    bad: ["The yoke fits 0 to about 60°N into its 21cm, so Europe is squashed and Scandinavia meets the neckline", "The front and back of the yoke run through the same latitudes, although the back is deeper for its short rows"],
+  },
+  radial: {
+    good: ["The yoke looks like a globe seen from the front: Europe, Greenland and the Mediterranean are in proportion", "One rule for the whole jumper, as on the hat"],
+    bad: ["Below the underarms the front is close to the centre point, so the southern half is squashed and Africa comes out smaller", "Directions to the sleeves sweep round near the elbows and leave streaks", "Antarctica lands as a patch on the lower back, not round the hem"],
+  },
+  hybrid: {
+    good: ["The top looks the same as B's", "Below the underarms it's a clean cylinder: Africa stays whole, and each sleeve lines up with the body's side at the same height", "The hem is Antarctic all the way round, as on the hat"],
+    bad: ["The southern continents come out a little taller and narrower than A's", "It depends on the settle: every construction and size has to be settled offline first, and a different tension changes the stitches"],
+  },
+};
+window.HOW = "The body is Anny, NAVER Labs' parametric body model, made as Sweat Shop already makes its bodies. The jumper starts in Sweat Shop's blocked pose, moved to sit round the trunk and arms, and is then left to hang. Nothing is pinned: it rests on the shoulders and neck.";
+window.FACTS = [
+  ["Body", "Fitted to the size M chest of 96cm and 175.5cm tall; arms 9° from upright, elbows bent 12°; hollows filled in as a 5cm ball rolled over the body would leave them"],
+  ["Yarn", "One rope for every link between stitches, which can stretch up to 5%; each stitch tethered up its column to the neck"],
+  ["Contact", "The yoke rests on the whole body, the body of the jumper on the trunk and each sleeve on its arm, so the underarm seam can sit where arm and trunk meet; friction where they touch"],
+  ["Run", "6 simulated seconds, about 2¼ minutes each; at the end the average stitch was moving less than 0.1mm a frame"],
+  ["Left out", "Bending stiffness, fabric touching fabric, and blocking. The hem hangs a few centimetres below the pattern's length, as a worn knit does"],
+  ["In the pictures", "The pale vertical streaks on the backs are gaps where the drawn stitches pull apart, not part of the map"],
+];
+window.DEFS = [
+  ["A · As knitted", "The projection the site uses now. Longitude is where a stitch's column starts round the neck. On the yoke, latitude comes from the stitch's distance down the fabric from the yoke's cone apex (radial); on the body and sleeves, from its round within the piece (an equal-area cylinder). Colours are fixed before settling, so settling only changes the drape."],
+  ["B · Worn, radial", "The hat's way, used on the whole jumper: each stitch takes the direction from one point inside the settled jumper, on the trunk's middle level with the underarms."],
+  ["C · Worn, radial and cylinder", "Above the underarms, the same as B. Below them, longitude is the way round an upright line through that point, and latitude comes from height: its sine falls evenly from the underarms to the hem, which makes the cylinder equal in area. The cuffs hang lower than the hem, so they stay at the pole."],
+];
+</script>
+<script>
 {
-const C = { round: "Round yoke", fitted: "Fitted yoke", raglan: "Raglan" };
+const C ={ round: "Round yoke", fitted: "Fitted yoke", raglan: "Raglan" };
 const P = [
   { id: "knitted", n: "A", name: "As knitted", short: "The site's map, laid on the fabric. Settling only changes the drape." },
   { id: "radial", n: "B", name: "Worn, radial", short: "Each stitch's direction from one point inside the settled jumper." },

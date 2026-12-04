@@ -3,7 +3,8 @@
 set -e
 cd "$(dirname "$0")/../.."
 OUT=experiments/settle/page/img; mkdir -p $OUT; TMP=/tmp/claude-0/s/446854119624/scratchpad/shots/all; mkdir -p $TMP
-WHICH=${WHICH:-round,fitted,raglan} STATES=settled npx vitest run --config experiments/settle/vitest.config.ts scenes > /dev/null
+WHICH=${WHICH:-round,fitted,raglan}
+WHICH=$WHICH STATES=settled npx vitest run --config experiments/settle/vitest.config.ts scenes > /dev/null
 for c in ${WHICH//,/ }; do
   for p in knitted radial hybrid; do
     DPR=1.5 node experiments/settle/shoot.mjs $TMP/$c-$p experiments/settle/out/scene-settled-$c-$p.bin experiments/settle/out/body-m 0:6,35:8,90:4,180:6
