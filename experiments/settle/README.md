@@ -47,11 +47,22 @@ between them, the yoke kept out of the whole body, the jumper's body out of
 the trunk and each sleeve out of its arm (so the underarm seam can sit where
 they meet), and friction where it touches. Nothing is pinned: it hangs on
 the shoulders. Six simulated seconds, 10 substeps of 8 passes a frame, about
-two and a half minutes a construction. It settles a little lopsided, its hem
-lower on the wearer's right - about 1cm at M, 2 to 2.5cm from L up - which
-is not yet accounted for (`hem.run.ts` measures it). Not the tethers: made
-stitches tethered from both sides hang the same. Passing over the ropes back
-and forth takes some of it away, but tears some sizes' sleeves apart.
+two and a half minutes a construction.
+
+It used to settle lopsided, its hem 1 to 2.6cm higher on the wearer's left,
+though the body and the jumper are as good as symmetric. Two things in the
+solver did it, between them. The ropes were put right one at a time in the
+order the stitches are knitted, so each correction was handed on round its
+round, always the same way, and the neck turned round the body. And the
+tethers moved only their lower ends, as if the neck were held: nothing
+pulled back on the neck, so once it had turned they dragged the yoke and
+the body round after it - the neck 45 degrees round by the end - and with
+the sleeves held by the arms the turn came out as a tilt. Now the ropes go
+in sets, no two at the same stitch, so nothing is handed on round a round;
+and a taut tether moves its stitch half way and pulls its anchors back the
+other half. The hem is level to about half a centimetre (`hem.run.ts`
+measures it). At XS the neck rib still turns 20 degrees on the body by
+itself, the yoke below it hardly at all.
 
     WHICH=round,fitted,raglan SECONDS=6 npx vitest run --config experiments/settle/vitest.config.ts settle.run
 

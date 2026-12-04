@@ -226,7 +226,6 @@ const inSets = <R extends { a: number; b: number }>(ropes: R[], n: number): R[] 
 export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: DressOptions = {}): Float32Array => {
   const { stitches, roundHeight } = k;
   const start = dressed(k, b, cmPerUnit, options.neckAt);
-  if (process.env.MIRROR === "1") for (let i = 0; i < start.length; i += 3) start[i] = -start[i];
   const n = stitches.length;
   const free: number[] = [];
   for (const s of stitches) if (isFabric(s)) free.push(s.id);
@@ -236,41 +235,37 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
    * The ropes are put right one after another, each from where the last left
    * its stitches. Taken in the order the stitches are knitted, a correction
    * is handed on along each round, always the same way, and every round -
-   * the neck most - is turned round the body that way: the jumper settled
-   * with its neck turned twenty degrees, its yoke twisted after it and its
-   * hem 1 to 2.5cm higher on one side. So they are taken in sets, no two
-   * ropes of a set at the same stitch: within a set the order is nothing,
-   * and nothing is handed on round a round.
+   * the neck most - is turned round the body that way. So they are taken in
+   * sets, no two ropes of a set at the same stitch: within a set the order
+   * is nothing, and nothing is handed on round a round.
    */
-  const knitted = ropesOf(stitches, roundHeight).filter((r) => isFabric(stitches[r.a]) && isFabric(stitches[r.b]));
-  const ropes = process.env.SETS === "0" ? knitted : inSets(knitted, n);
+  const ropes = inSets(
+    ropesOf(stitches, roundHeight).filter((r) => isFabric(stitches[r.a]) && isFabric(stitches[r.b])),
+    n,
+  );
   const ra = Int32Array.from(ropes.map((r) => r.a * 3));
   const rb = Int32Array.from(ropes.map((r) => r.b * 3));
   // Yarn gives a little: a rope may stretch five per cent.
-  const roundOfId = new Int32Array(n).fill(-1);
-  k.rounds.forEach((round, r) => round.forEach((id) => (roundOfId[id] = r)));
-  const rl = Float64Array.from(
-    ropes.map((r) => {
-      const step = process.env.HELIX === "1" && r.kind === "before" && roundOfId[r.a] !== roundOfId[r.b];
-      return (step ? Math.hypot(r.length, stitches[r.a].rise ?? roundHeight) : r.length) * cmPerUnit * 1.05;
-    }),
-  );
-  if (process.env.HELIX) console.log("steps from round to round:", ropes.filter((r) => r.kind === "before" && roundOfId[r.a] !== roundOfId[r.b]).length);
+  const rl = Float64Array.from(ropes.map((r) => r.length * cmPerUnit * 1.05));
 
   /*
    * Each stitch tethered to the cast-on at the top of its column, by the yarn
    * up the column between them: no rope can let it hang further than that,
    * but a few passes over the ropes alone let a long column stretch like
-   * rubber. Only the lower end is moved - as if the neck held - which is the
-   * long-range attachment of cloth simulations.
+   * rubber. This is the long-range attachment of cloth simulations, but
+   * with the pull shared: as only the lower end was moved, as if the neck
+   * were held, nothing pulled back on the neck, and once the neck had turned
+   * a little the tethers dragged the yoke and the body round after it with
+   * nothing to stop them - the neck turned 45 degrees, and with the sleeves
+   * held by the arms the turn became a tilt, the hem 1 to 2.5cm higher on
+   * the wearer's left. So a taut tether moves its stitch half the way, and
+   * the other half pulls its anchors the other way, shared among every
+   * tether on them.
    *
    * A column that begins part way down - at a make-one, or an underarm cast
    * on - has nothing above it, and is drawn from the strand between the
    * stitches either side: it is tethered to the point halfway between their
-   * anchors, by the longer of the two ways up. Tethered by way of the stitch
-   * before it only, as it once was, every increase of a yoke pulled the same
-   * way round: the neck turned 45 degrees, the yoke twisted, and the jumper
-   * hung with its hem 1 to 2.5cm higher on the wearer's left.
+   * anchors, by the longer of the two ways up.
    */
   const unit = (s: Stitch, across: boolean) => (across ? s.width ?? adjacentStitchDistance : s.rise ?? roundHeight) * cmPerUnit * 1.05;
   const anchor = new Int32Array(n).fill(-1);
@@ -283,14 +278,6 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
     if (!up || anchor[up.id] < 0) continue;
     if (!up.across) {
       [anchor[st.id], other[st.id], reach[st.id]] = [anchor[up.id], other[up.id], reach[up.id] + unit(st, false)];
-      // A decrease is worked into two (or more) at once, and hangs from all of them: the first's anchor and the last's.
-      const worked = worksInto(st).filter((w) => anchor[w] >= 0);
-      if (process.env.DEC !== "0" && worked.length > 1) {
-        const [p, q] = [worked[0], worked[worked.length - 1]];
-        anchor[st.id] = anchor[p];
-        other[st.id] = anchor[q] !== anchor[p] ? anchor[q] : other[p];
-        reach[st.id] = Math.max(reach[p], reach[q]) + unit(st, false);
-      }
       continue;
     }
     // The way up by the stitch before it, and by the stitch after it: along the round, over any more worked into nothing, to the first worked into one below.
@@ -317,58 +304,9 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
     reach[st.id] = reach[up.id] + unit(st, true);
     if (after >= 0 && after !== anchor[st.id]) [other[st.id], reach[st.id]] = [after, Math.max(reach[st.id], afterReach)];
   }
-  const tethered = process.env.TETHER === "0" ? [] : free.filter((id) => anchor[id] >= 0 && anchor[id] !== id);
+  const tethered = free.filter((id) => anchor[id] >= 0 && anchor[id] !== id);
 
-  /*
-   * Dressed, the jumper is pulled apart in places - its yoke's rounds and its
-   * sleeves moved onto the body by different amounts - with thousands of
-   * ropes at twice their length or more. Put right a rope at a time, in the
-   * order the stitches are knitted, as the settle does, the corrections run
-   * round each round the way it was knitted, and the first few frames turn
-   * the neck twenty degrees round the body, the yoke after it: the jumper
-   * then hung with one side of its hem 1 to 2.5cm above the other. So first
-   * it is drawn together still - every rope's correction worked out from the
-   * same positions and shared out at once, which favours neither way round -
-   * and kept out of the body, and only then let go.
-   */
   const thick = 0.3;
-  const relax = Number(process.env.RELAX ?? 400);
-  if (relax > 0) {
-    const shift = new Float64Array(n * 3);
-    const count = new Float64Array(n);
-    const grad0 = [0, 0, 0];
-    for (let it = 0; it < relax; it++) {
-      shift.fill(0);
-      count.fill(0);
-      for (let r = 0; r < ra.length; r++) {
-        const a = ra[r], c = rb[r];
-        const dx = start[c] - start[a], dy = start[c + 1] - start[a + 1], dz = start[c + 2] - start[a + 2];
-        const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (l <= rl[r]) continue;
-        const f = (0.5 * (l - rl[r])) / l;
-        shift[a] += f * dx; shift[a + 1] += f * dy; shift[a + 2] += f * dz;
-        shift[c] -= f * dx; shift[c + 1] -= f * dy; shift[c + 2] -= f * dz;
-        count[a / 3]++;
-        count[c / 3]++;
-      }
-      for (const id of free) {
-        if (!count[id]) continue;
-        const i = id * 3;
-        for (let a = 0; a < 3; a++) start[i + a] += shift[i + a] / count[id];
-        const d = distanceAt(b, start[i], start[i + 1], start[i + 2], grad0, fieldById[id]);
-        if (d < thick) for (let a = 0; a < 3; a++) start[i + a] += grad0[a] * (thick - d);
-      }
-    }
-  }
-  if (process.env.TRACE) {
-    let over = 0, worst = 0;
-    for (let r = 0; r < ra.length; r++) {
-      const q = Math.hypot(start[rb[r]] - start[ra[r]], start[rb[r] + 1] - start[ra[r] + 1], start[rb[r] + 2] - start[ra[r] + 2]) / rl[r];
-      if (q > 2) over++;
-      worst = Math.max(worst, q);
-    }
-    console.log(`relaxed ${relax} times: ${over} ropes over twice their length, the worst x${worst.toFixed(2)}`);
-  }
   const x = Float64Array.from(start);
   const prev = Float64Array.from(start);
   const before = new Float64Array(n * 3);
@@ -376,9 +314,6 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
   const fps = 60;
   const substeps = Number(process.env.SUBSTEPS ?? 10);
   const iterations = Number(process.env.ITERATIONS ?? 8);
-  const reverse = process.env.ORDER === "reverse";
-  const twoWay = process.env.TWOWAY === "1";
-  const b2 = process.env.BACK ? Number(process.env.BACK) : undefined;
   const back = new Float64Array(n * 3);
   const backCount = new Float64Array(n);
   const anchors = [...new Set([...anchor, ...other].filter((q) => q >= 0))];
@@ -398,8 +333,7 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
         }
       }
       for (let pass = 0; pass < iterations; pass++) {
-        for (let q = 0; q < ra.length; q++) {
-          const r = reverse ? ra.length - 1 - q : q;
+        for (let r = 0; r < ra.length; r++) {
           const a = ra[r], c = rb[r];
           const dx = x[c] - x[a], dy = x[c + 1] - x[a + 1], dz = x[c + 2] - x[a + 2];
           const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -408,10 +342,8 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
           x[a] += s * dx; x[a + 1] += s * dy; x[a + 2] += s * dz;
           x[c] -= s * dx; x[c + 1] -= s * dy; x[c + 2] -= s * dz;
         }
-        if (twoWay) {
-          back.fill(0);
-          backCount.fill(0);
-        }
+        back.fill(0);
+        backCount.fill(0);
         for (const id of tethered) {
           const i = id * 3, a = anchor[id] * 3, b = other[id] >= 0 ? other[id] * 3 : a;
           const ax = (x[a] + x[b]) / 2, ay = (x[a + 1] + x[b + 1]) / 2, az = (x[a + 2] + x[b + 2]) / 2;
@@ -419,27 +351,14 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
           const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
           if (l <= reach[id]) continue;
           const f = reach[id] / l;
-          // Not round the body: only up, down, in and out.
-          let cx = ax + dx * f - x[i], cz = az + dz * f - x[i + 2];
-          const r = Math.hypot(x[i], x[i + 2]);
-          if (process.env.ROUND !== "1" && r > 1e-6) {
-            const tx = -x[i + 2] / r, tz = x[i] / r;
-            const along = cx * tx + cz * tz;
-            cx -= along * tx; cz -= along * tz;
-          }
-          const cy = ay + dy * f - x[i + 1];
-          if (twoWay) {
-            // Half the pull is the anchor's, the other way: shared out among all its tethers below, after the pass.
-            for (const q of b === a ? [a] : [a, b]) {
-              back[q] -= cx / 2; back[q + 1] -= cy / 2; back[q + 2] -= cz / 2;
-              backCount[q / 3]++;
-            }
-            x[i] += cx / 2; x[i + 1] += cy / 2; x[i + 2] += cz / 2;
-          } else {
-            x[i] += cx; x[i + 1] += cy; x[i + 2] += cz;
+          const cx = (ax + dx * f - x[i]) / 2, cy = (ay + dy * f - x[i + 1]) / 2, cz = (az + dz * f - x[i + 2]) / 2;
+          x[i] += cx; x[i + 1] += cy; x[i + 2] += cz;
+          for (const q of b === a ? [a] : [a, b]) {
+            back[q] -= cx; back[q + 1] -= cy; back[q + 2] -= cz;
+            backCount[q / 3]++;
           }
         }
-        if (twoWay) for (const q of anchors) if (backCount[q]) for (let c = 0; c < 3; c++) x[q * 3 + c] += back[q * 3 + c] / backCount[q] * (b2 ?? 1);
+        for (const q of anchors) if (backCount[q]) for (let c = 0; c < 3; c++) x[q * 3 + c] += back[q * 3 + c] / backCount[q];
         // Out of the body, where any of it has gone in.
         if (pass % 4 === 3 || pass === iterations - 1) {
           for (const id of free) {
@@ -497,25 +416,6 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
       }
       console.log(`frame ${frame}: neck y ${ny.toFixed(2)} inside ${inside} deep ${deep} max stretch ${maxStretch.toFixed(2)}`);
     }
-  }
-  if (process.env.TETHERS) {
-    // Which tethers are taut, and which way round the body they pull, by piece and kind.
-    const pieceOf: string[] = [];
-    k.rounds.forEach((round, r) => round.forEach((id) => (pieceOf[id] = k.roundPieces[r])));
-    const tally: Record<string, { n: number; taut: number; turn: number }> = {};
-    for (const id of tethered) {
-      const i = id * 3, a = anchor[id] * 3, b = other[id] >= 0 ? other[id] * 3 : a;
-      const ax = (x[a] + x[b]) / 2, az = (x[a + 2] + x[b + 2]) / 2;
-      const d = Math.hypot(x[i] - ax, x[i + 1] - (x[a + 1] + x[b + 1]) / 2, x[i + 2] - az);
-      const key = `${pieceOf[id]} ${other[id] >= 0 ? "two" : "one"}`;
-      const t = (tally[key] ??= { n: 0, taut: 0, turn: 0 });
-      t.n++;
-      if (d < reach[id] * 0.999) continue;
-      t.taut++;
-      // The pull's sideways part, round the vertical: positive towards the wearer's left at the front.
-      t.turn += (ax - x[i]) * x[i + 2] - (az - x[i + 2]) * x[i];
-    }
-    console.log(JSON.stringify(tally));
   }
   return Float32Array.from(x);
 };
