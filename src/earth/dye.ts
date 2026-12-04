@@ -8,7 +8,7 @@ import type { Mat3 } from "./rotation";
  * frame of a drag - a hundred thousand stitches in a few milliseconds - so
  * the jumper follows the globe as it turns.
  */
-export const dye = (fabric: Fabric, m: Mat3, cells: Uint8Array, out = new Uint8Array(fabric.ids.length)): Uint8Array => {
+export const dye = (fabric: Pick<Fabric, "dir" | "ids">, m: Mat3, cells: Uint8Array, out = new Uint8Array(fabric.ids.length)): Uint8Array => {
   const d = fabric.dir;
   const toRow = HEIGHT / Math.PI;
   const toCol = WIDTH / (2 * Math.PI);
@@ -41,7 +41,7 @@ const isLand = (y: number) => y !== Yarn.Ocean;
  * round the poles, green through the temperate rounds and sand across the
  * desert belts, a shaded Fair Isle ground for nothing.
  */
-export const twoARound = (fabric: Fabric, yarns: Uint8Array, out = new Uint8Array(yarns.length)): Uint8Array => {
+export const twoARound = (fabric: Pick<Fabric, "round" | "rounds">, yarns: Uint8Array, out = new Uint8Array(yarns.length)): Uint8Array => {
   const R = fabric.rounds;
   const counts = new Int32Array(R * 4);
   for (let i = 0; i < yarns.length; i++) counts[fabric.round[i] * 4 + yarns[i]]++;
@@ -71,7 +71,7 @@ export const twoARound = (fabric: Fabric, yarns: Uint8Array, out = new Uint8Arra
 };
 
 /** How many rounds want more than two yarns, and how many stitches keeping to two changes. */
-export const yarnStats = (fabric: Fabric, raw: Uint8Array, kept?: Uint8Array) => {
+export const yarnStats = (fabric: Pick<Fabric, "round" | "rounds">, raw: Uint8Array, kept?: Uint8Array) => {
   const R = fabric.rounds;
   const seen = new Uint8Array(R);
   const rounds = new Uint8Array(R);

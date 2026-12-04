@@ -1,0 +1,108 @@
+import { type Construction, constructions, defaultTension, sizes } from "../design/grade";
+import { type Mat3, decode, encode, facing } from "../earth/rotation";
+
+/** Everything a design is: what travels in a link, and is kept on the device between visits. */
+export interface Design {
+  construction: Construction;
+  size: string;
+  stitchesPer10cm: number;
+  roundsPer10cm: number;
+  /** The Earth's turn inside the jumper: see earth/rotation. */
+  earth: Mat3;
+  /** The four yarns, by what they knit: ocean, land, ice, desert (the globe's order). */
+  yarns: [string, string, string, string];
+  /** The yarns' names, as chosen. */
+  yarnNames: [string, string, string, string];
+  /** Kept to Fair Isle's two yarns a round. */
+  twoARound: boolean;
+}
+
+/** Jamieson's Spindrift: Clyde Blue, Moss, White and Camel. */
+export const defaultYarns: Design["yarns"] = ["#526b9b", "#515e36", "#f1f1e7", "#bba080"];
+export const defaultYarnNames: Design["yarnNames"] = ["Clyde Blue", "Moss", "White", "Camel"];
+
+export const defaultDesign = (): Design => ({
+  construction: "round",
+  size: "m",
+  stitchesPer10cm: defaultTension.stitchesPer10cm,
+  roundsPer10cm: defaultTension.roundsPer10cm,
+  earth: facing(12, 15),
+  yarns: [...defaultYarns],
+  yarnNames: [...defaultYarnNames],
+  twoARound: false,
+});
+
+const hex = /^#?[0-9a-f]{6}$/i;
+
+/** A design as a link's hash: #round/m/28x32/12,15,0/526b9b.515e36.f1f1e7.bba080/2 */
+export const toHash = (d: Design): string =>
+  "#" +
+  [
+    d.construction,
+    d.size,
+    `${d.stitchesPer10cm}x${d.roundsPer10cm}`,
+    encode(d.earth),
+    d.yarns.map((y) => y.replace("#", "")).join("."),
+    d.twoARound ? "2" : "4",
+  ].join("/");
+
+export const fromHash = (hash: string, base: Design = defaultDesign()): Design => {
+  const parts = decodeURIComponent(hash.replace(/^#/, "")).split("/");
+  const d = { ...base, yarns: [...base.yarns] as Design["yarns"], yarnNames: [...base.yarnNames] as Design["yarnNames"] };
+  const [c, s, g, e, y, two] = parts;
+  if (constructions.some((one) => one.id === c)) d.construction = c as Construction;
+  if (sizes.some((one) => one.id === s)) d.size = s;
+  const gauge = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/.exec(g ?? "");
+  if (gauge) {
+    const st = Number(gauge[1]);
+    const rd = Number(gauge[2]);
+    if (st >= 14 && st <= 40 && rd >= 14 && rd <= 50) {
+      d.stitchesPer10cm = st;
+      d.roundsPer10cm = rd;
+    }
+  }
+  const m = e ? decode(e) : undefined;
+  if (m) d.earth = m;
+  const ys = (y ?? "").split(".");
+  if (ys.length === 4 && ys.every((one) => hex.test(one))) {
+    ys.forEach((one, i) => {
+      const value = `#${one.toLowerCase()}`;
+      if (value !== d.yarns[i]) d.yarnNames[i] = value;
+      d.yarns[i] = value;
+    });
+  }
+  if (two === "2") d.twoARound = true;
+  if (two === "4") d.twoARound = false;
+  return d;
+};
+
+const KEY = "jumpers-which-look-like-earth:design";
+export const saved = (): Design | undefined => {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return undefined;
+    const { hash, names } = JSON.parse(raw) as { hash: string; names?: string[] };
+    const d = fromHash(hash);
+    if (Array.isArray(names) && names.length === 4) d.yarnNames = names.map(String) as Design["yarnNames"];
+    return d;
+  } catch {
+    return undefined;
+  }
+};
+export const save = (d: Design) => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ hash: toHash(d), names: d.yarnNames }));
+  } catch {
+    // Private browsing: the link still has it.
+  }
+};
+
+/** Places to put at the front, to start from. */
+export const places: { label: string; lat: number; lon: number }[] = [
+  { label: "Africa and Europe", lat: 12, lon: 15 },
+  { label: "The Americas", lat: 5, lon: -78 },
+  { label: "Asia", lat: 30, lon: 95 },
+  { label: "Australia", lat: -25, lon: 140 },
+  { label: "The Pacific", lat: 0, lon: -160 },
+  { label: "The North Pole", lat: 90, lon: 0 },
+];
