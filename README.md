@@ -42,7 +42,9 @@ the colours follow a drag at once (`src/earth/dye.ts`).
 
 The jumper on the page is the one settled on a body with physics
 (`experiments/settle`), arms down, as it hangs when worn - for every
-construction and size. Each settled jumper is kept as a surface a piece,
+construction and size. Knitting is springy, so the settle bends each round
+back towards its knitted curve: without it the rounds folded wherever they
+had room to spare, in pleats down the back. Each settled jumper is kept as a surface a piece,
 its place in space by how far down the piece and round it, packed to 86KB
 in `public/worn/` (`src/design/worn.ts`; `experiments/settle/worn.run.ts`
 makes them). The page fetches only the one it shows, and lays every

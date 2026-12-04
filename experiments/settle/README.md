@@ -46,8 +46,11 @@ real gravity, each stitch tethered up its column to the neck by the yarn
 between them, the yoke kept out of the whole body, the jumper's body out of
 the trunk and each sleeve out of its arm (so the underarm seam can sit where
 they meet), and friction where it touches. Nothing is pinned: it hangs on
-the shoulders. Six simulated seconds, 10 substeps of 8 passes a frame, about
-two and a half minutes a construction.
+the shoulders. Knitting bunches only so far - a rope pushed shorter than 0.7
+of a stitch along a round, or 0.85 of a round down a column, pushes back -
+and each round is bent back a little towards its curve as knitted, every
+substep. Six simulated seconds, 10 substeps of 8 passes a frame, about
+four minutes a construction.
 
 It used to settle lopsided, its hem 1 to 2.6cm higher on the wearer's left,
 though the body and the jumper are as good as symmetric. Two things in the
@@ -67,6 +70,29 @@ itself, the yoke below it hardly at all. From L up, where the arms hang
 further out, the tops of the sleeves are still pulled apart under the arms,
 where they are caught between arm and side (`torn.run.ts` finds them) - less
 than they were, but not gone.
+
+It also used to crease down the back. The ropes stop a round stretching
+and nothing else, so a round could fold as it liked; wherever it had more
+room than the body - most of all a round yoke's back - it lay in pleats
+three or four centimetres apart, the rounds sagging between them, and they
+ran on down the body to a wavy hem. The space jumpers' settle
+(jumpers.whichlooklike.space) has two things for it: ropes that push back
+when pushed shorter than most of their length, and soft ties between
+stitches two apart, along the round and down the column. The first changed
+nothing here (the rounds folded, they were not squashed); the second made
+the stitch-to-stitch crumpling less but the pleats fewer and deeper, as a
+tie two stitches long resists a round taking up its slack by shortening as
+much as by folding. What did it is a bending constraint that only bends:
+each stitch moved towards where it lay between the stitches 1, 2 and 4
+either side of it on its round as knitted, and they the other way, all at
+once, so the round keeps its length and takes up its slack by its stitches
+bunching. At M, `creases.run.ts` measures how far the back's stitches stand
+off the line of the stitches four either side: 2.6mm to 0.8mm on the fitted
+yoke's body, 4.3mm to 0.8mm on the round's; the hem moves by 0.2cm at most,
+and the ropes stretched past twice their length under the arms go from 66
+to 38. Stronger (1.0 a substep, not 0.3) it overshoots, and every round
+zigzags from stitch to stitch. `laid.run.ts` lays a jumper off its packed
+surfaces, as the page does, to measure the same.
 
     WHICH=round,fitted,raglan SECONDS=6 npx vitest run --config experiments/settle/vitest.config.ts settle.run
 

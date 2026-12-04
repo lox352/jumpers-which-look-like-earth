@@ -10,6 +10,7 @@ import { isFabric } from "../../src/knitting/pattern/Stitch";
  * column), how far it is from the middle of those two - the second
  * difference, which a smooth curve over the body keeps small and a fold
  * makes large, in mm - and how many bend by more than 30 degrees there.
+ * SPAN stitches (and rounds) either side, for folds wider than a stitch.
  *
  *     AS=settled WHICH=round,fitted SIZE=m npx vitest run --config experiments/settle/vitest.config.ts creases.run
  */
@@ -17,6 +18,7 @@ const out = "experiments/settle/out";
 const which = (process.env.WHICH ?? "round,fitted,raglan").split(",") as Construction[];
 const size = process.env.SIZE ?? "m";
 const as = (process.env.AS ?? "settled").split(",");
+const span = Number(process.env.SPAN ?? 1);
 
 it("measures the creases at the back", () => {
   for (const construction of which) {
@@ -56,8 +58,15 @@ it("measures the creases at the back", () => {
           const i = s.id;
           // The back: behind the body's middle, the trunk's back half.
           if (!isFabric(s) || pieceOf[i] !== piece || x[i * 3 + 2] > -2) continue;
-          if (prev[i] >= 0 && next[i] >= 0) add(sums.along, i, prev[i], next[i]);
-          if (belows[i] === 1 && above[i] >= 0 && belows[above[i]] === 1) add(sums.down, i, below[i], above[i]);
+          const walk = (from: number, step: Int32Array, only?: (j: number) => boolean) => {
+            let j = from;
+            for (let q = 0; q < span && j >= 0; q++) j = only && !only(j) ? -1 : step[j];
+            return j;
+          };
+          const [p, q] = [walk(i, prev), walk(i, next)];
+          if (p >= 0 && q >= 0) add(sums.along, i, p, q);
+          const [d, u] = [walk(i, below, (j) => belows[j] === 1), walk(i, above, (j) => above[j] < 0 || belows[above[j]] === 1)];
+          if (d >= 0 && u >= 0) add(sums.down, i, d, u);
         }
         const fmt = ([sq, bent, count]: number[]) => `${(Math.sqrt(sq / (count || 1)) * 10).toFixed(2)}mm (${((100 * bent) / (count || 1)).toFixed(1)}% bent)`;
         report.push(`${piece} along ${fmt(sums.along)} down ${fmt(sums.down)}`);

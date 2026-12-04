@@ -102,10 +102,11 @@ export interface DressOptions {
   neckAt?: number;
   seconds?: number;
   onFrame?: (frame: number, moved: number) => void;
-  /** How short a rope may be pushed, as a share of its length, along a round and down a column, before it pushes back. 0: as short as it likes. */
+  /** How short a rope may be pushed, as a share of its length, along a round and down a column, before it pushes back. */
   bunch?: [number, number];
-  /** How hard ties two stitches apart resist the fabric folding between them, a share of the way put right a pass. 0: not at all. */
-  bend?: number;
+  /** How far each round is bent back towards its knitted curve a substep, over each of `spans` stitches either side (see the settle). 0: not at all. */
+  smooth?: number;
+  spans?: number[];
 }
 
 /** The jumper as it starts: the blocked pose, in centimetres, each round moved to sit round the part of the body it is for. */
@@ -211,32 +212,41 @@ const upFrom = (stitch: Stitch, byId: Stitch[]): { id: number; across: boolean }
 };
 
 /**
- * Ties two stitches apart - a stitch and the one two before it along its
- * round, and a stitch and the one two below it up its column - as long as
- * the two ropes between them: a soft spring either way, it lets the fabric
- * curve round the body but not fold back on itself between them. Only
- * through stitches with one rope each way, not across a turn, a decrease or
- * a pick-up. In sets, as the ropes along the rounds are.
+ * Each stitch with a stitch `span` before and after it along its round (not
+ * across a turn), for each span: three stitches a straightening, and how far
+ * the middle one is from the line of the other two in the jumper as knitted
+ * (the blocked pose) - its round's own curve, which a round off the body
+ * keeps.
  */
-const bendsOf = (stitches: Stitch[], ropes: Rope[], n: number, cmPerUnit: number) => {
+const straightsOf = (k: Knitting, ropes: Rope[], cmPerUnit: number, spans: number[]) => {
+  const { stitches } = k;
+  const n = stitches.length;
+  const knitted = pose(k, { armAngle: 9 }).positions;
+  const roundOf = new Int32Array(n).fill(-1);
+  const fabric = k.rounds.map((round, r) => round.filter((id) => isFabric(stitches[id]) && ((roundOf[id] = r), true)));
   const prev = new Int32Array(n).fill(-1);
-  const prevLength = new Float64Array(n);
-  const below = new Int32Array(n).fill(-1);
-  const belowLength = new Float64Array(n);
-  const belows = new Int32Array(n);
+  const next = new Int32Array(n).fill(-1);
   for (const r of ropes) {
-    if (r.kind === "before" && Math.abs(r.length - (stitches[r.a].width ?? adjacentStitchDistance)) < 1e-9) [prev[r.a], prevLength[r.a]] = [r.b, r.length];
-    if (r.kind === "below") [below[r.a], belowLength[r.a], belows[r.a]] = [r.b, r.length, belows[r.a] + 1];
+    if (r.kind === "before" && Math.abs(r.length - (stitches[r.a].width ?? adjacentStitchDistance)) < 1e-9) [prev[r.a], next[r.b]] = [r.b, r.a];
   }
-  const ties: { a: number; b: number; rest: number }[] = [];
-  for (let i = 0; i < n; i++) {
-    const j = prev[i];
-    if (j >= 0 && prev[j] >= 0) ties.push({ a: i, b: prev[j], rest: (prevLength[i] + prevLength[j]) * cmPerUnit });
-    const d = below[i];
-    if (belows[i] === 1 && d >= 0 && belows[d] === 1) ties.push({ a: i, b: below[d], rest: (belowLength[i] + belowLength[d]) * cmPerUnit });
+  const walk = (from: number, step: Int32Array, span: number) => {
+    let j = from;
+    for (let s = 0; s < span && j >= 0; s++) j = step[j];
+    return j;
+  };
+  const [a, b, c, rest, round]: number[][] = [[], [], [], [], []];
+  for (const span of spans) {
+    for (let i = 0; i < n; i++) {
+      const [p, q] = [walk(i, prev, span), walk(i, next, span)];
+      if (p < 0 || q < 0 || roundOf[i] < 0) continue;
+      a.push(p * 3);
+      b.push(i * 3);
+      c.push(q * 3);
+      round.push(roundOf[i]);
+      rest.push(Math.hypot(...[0, 1, 2].map((d) => knitted[p * 3 + d] - 2 * knitted[i * 3 + d] + knitted[q * 3 + d])) * cmPerUnit);
+    }
   }
-  const sets = inSets(ties, n);
-  return { a: Int32Array.from(sets.map((t) => t.a * 3)), b: Int32Array.from(sets.map((t) => t.b * 3)), rest: Float64Array.from(sets.map((t) => t.rest)) };
+  return { a: Int32Array.from(a), b: Int32Array.from(b), c: Int32Array.from(c), rest: Float64Array.from(rest), round: Int32Array.from(round), fabric, spans: spans.length };
 };
 
 /** Ropes in sets, each set touching any stitch once at most: each rope in the first set it fits, the sets one after another. */
@@ -282,10 +292,17 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
   const rb = Int32Array.from(ropes.map((r) => r.b * 3));
   // Yarn gives a little: a rope may stretch five per cent.
   const rl = Float64Array.from(ropes.map((r) => r.length * cmPerUnit * 1.05));
-  const [alongBunch, downBunch] = options.bunch ?? [Number(process.env.BUNCH_ALONG ?? 0), Number(process.env.BUNCH_DOWN ?? 0)];
+  /*
+   * Knitting bunches, but only so far: pushed shorter than seven tenths of a
+   * stitch along a round, or most of a round's height down a column, a rope
+   * pushes back (as the space jumpers' settle has it).
+   */
+  const [alongBunch, downBunch] = options.bunch ?? [Number(process.env.BUNCH_ALONG ?? 0.7), Number(process.env.BUNCH_DOWN ?? 0.85)];
   const rmin = Float64Array.from(ropes.map((r) => r.length * cmPerUnit * (r.kind === "before" ? alongBunch : downBunch)));
-  const bends = bendsOf(stitches, ropes, n, cmPerUnit);
-  const bend = options.bend ?? Number(process.env.BEND ?? 0);
+  const smooth = options.smooth ?? Number(process.env.SMOOTH ?? 0.3);
+  const straight = straightsOf(k, ropes, cmPerUnit, options.spans ?? (process.env.SPANS ?? "1,2,4").split(",").map(Number));
+  const shift = new Float64Array(n * 3);
+  const centres = new Float64Array(k.rounds.length * 3);
 
   /*
    * Each stitch tethered to the cast-on at the top of its column, by the yarn
@@ -382,17 +399,6 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
           x[a] += s * dx; x[a + 1] += s * dy; x[a + 2] += s * dz;
           x[c] -= s * dx; x[c + 1] -= s * dy; x[c + 2] -= s * dz;
         }
-        if (bend > 0) {
-          for (let r = 0; r < bends.a.length; r++) {
-            const a = bends.a[r], c = bends.b[r];
-            const dx = x[c] - x[a], dy = x[c + 1] - x[a + 1], dz = x[c + 2] - x[a + 2];
-            const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            if (l < 1e-9) continue;
-            const s = (0.5 * bend * (l - bends.rest[r])) / l;
-            x[a] += s * dx; x[a + 1] += s * dy; x[a + 2] += s * dz;
-            x[c] -= s * dx; x[c + 1] -= s * dy; x[c + 2] -= s * dz;
-          }
-        }
         back.fill(0);
         backCount.fill(0);
         for (const id of tethered) {
@@ -427,6 +433,47 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
             prev[i + 2] = x[i + 2] - (vz - vn * grad[2]) * keep - Math.max(0, vn) * grad[2];
           }
         }
+      }
+      /*
+       * Knitting is springy: it curves round a body, but does not fold. Each
+       * round is bent a little back towards its curve as knitted, all at once
+       * (so nothing is handed on round it): a stitch moved towards where it
+       * lay between the stitches 1, 2 and 4 either side of it, and they the
+       * other way, as much as it moves. That unbends the round, hardly
+       * changing its length, so it takes up its slack by its stitches
+       * bunching, as knitting does, and not by pleating. Only the ropes held
+       * it before - they stop a round stretching, nothing else - and it lay
+       * in pleats down the back, the rounds sagging between them, wherever it
+       * had more room than the body; the bending ties of the space jumpers'
+       * settle (two stitches apart, which resist a round shortening as much
+       * as folding) only made the pleats fewer and deeper.
+       */
+      if (smooth > 0) {
+        shift.fill(0);
+        centres.fill(0);
+        k.rounds.forEach((_, r) => {
+          const ids = straight.fabric[r];
+          for (const id of ids) for (let d = 0; d < 3; d++) centres[r * 3 + d] += x[id * 3 + d] / ids.length;
+        });
+        const { a, b, c, rest, round } = straight;
+        for (let t = 0; t < a.length; t++) {
+          const i = a[t], j = b[t], q = c[t], o = round[t] * 3;
+          // Towards the middle of its round, square to the round there: where the round as knitted curves.
+          const tx = x[q] - x[i], ty = x[q + 1] - x[i + 1], tz = x[q + 2] - x[i + 2];
+          let ix = centres[o] - x[j], iy = centres[o + 1] - x[j + 1], iz = centres[o + 2] - x[j + 2];
+          const along = (ix * tx + iy * ty + iz * tz) / (tx * tx + ty * ty + tz * tz || 1);
+          [ix, iy, iz] = [ix - along * tx, iy - along * ty, iz - along * tz];
+          const l = Math.hypot(ix, iy, iz) || 1;
+          const want = [(rest[t] * ix) / l, (rest[t] * iy) / l, (rest[t] * iz) / l];
+          for (let d = 0; d < 3; d++) {
+            const C = (x[i + d] - 2 * x[j + d] + x[q + d] - want[d]) / 6;
+            shift[i + d] -= C;
+            shift[j + d] += 2 * C;
+            shift[q + d] -= C;
+          }
+        }
+        const pull = smooth / straight.spans;
+        for (const id of free) for (let d = 0; d < 3; d++) x[id * 3 + d] += pull * shift[id * 3 + d];
       }
     }
     let moved = 0;
