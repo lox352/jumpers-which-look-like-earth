@@ -19,6 +19,16 @@ describe("the globe", () => {
     expect(yarnAt(g, -80, 0)).toBe(Yarn.Ice); // Antarctica
     expect(yarnAt(g, 50, 10)).toBe(Yarn.Land); // Germany
   });
+  it("has desert only where the climate is a desert's", () => {
+    const g = globe();
+    for (const [lat, lon, where] of [[23, 10, "the Sahara"], [20, 50, "the Empty Quarter"], [-25, 132, "inner Australia"], [-24, -69.5, "the Atacama"], [40, 83, "the Taklamakan"]] as const)
+      expect(yarnAt(g, lat, lon), where).toBe(Yarn.Desert);
+    // Bare ground the hat site's raster had as desert: mountains, moor, tundra, high plateau.
+    const bare = [[57, -4.5, "the Scottish Highlands"], [61.5, 8.5, "Norway's mountains"], [64.8, -18, "Iceland"], [72, 100, "the Taymyr tundra"], [33, 88, "Tibet"], [75, -100, "the Canadian Arctic"]] as const;
+    for (const [lat, lon, where] of bare) expect(yarnAt(g, lat, lon), where).not.toBe(Yarn.Desert);
+    // Nowhere in Europe north of the Mediterranean.
+    for (let lat = 44; lat < 72; lat += 1 / 3) for (let lon = -25; lon < 40; lon += 1 / 3) expect(yarnAt(g, lat, lon)).not.toBe(Yarn.Desert);
+  });
 });
 
 describe("turning the Earth", () => {

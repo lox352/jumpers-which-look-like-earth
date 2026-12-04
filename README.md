@@ -160,6 +160,12 @@ and where the jumper is tight the skin showed through.
   (salt flats in the Sahara, Tibet's and Patagonia's ice fields) are knitted
   in what is round them, and Antarctica's bare rock in ice (`polar` in
   `src/earth/globe.ts`).
+- **Desert only where it is desert.** The hat site's map, which this one
+  is built from, has any bare or sparse ground as desert - Norway's and
+  Scotland's mountains, Iceland, the Arctic tundra, Tibet - so the desert
+  yarn goes only where the climate is a desert's (Koeppen-Geiger BW, from
+  Kottek et al., 2006), or within half a degree of it, so that a desert's
+  edge follows the map's; elsewhere it is land (`scripts/build-globe.py`).
 - **The map's choices.** The polar sea ice, roughly where it lies at the end
   of summer (on unless taken off), and New Zealand, which can be left off as so many maps do
   (`globeWith` in `src/earth/globe.ts`).
