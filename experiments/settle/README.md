@@ -24,7 +24,10 @@ to draw her by.
 Anny is only so big round the chest: about 110cm at this stature, and no
 smaller than about 84cm. XL to 4XL (116 to 146cm) and XS (76cm) are the
 nearest she can be, made wider and deeper to the chest from the armpits down,
-less of it towards the neck and none at the neck, as Sweat Shop's bodies are.
+less of it towards the neck and none at the neck, as Sweat Shop's bodies are -
+but not her arms, which are carried out with her shoulders whole: a bigger
+chest has no bigger wrists, and a cuff would not pass a forearm made a third
+bigger (4XL's sleeves caught at the elbow).
 Fitted to the 110cm chest she could reach, the big sizes' jumpers had hung
 loose on a body too small for them, her arms pressed to her sides, and come
 out boxy and creased.
@@ -44,7 +47,11 @@ between them, the yoke kept out of the whole body, the jumper's body out of
 the trunk and each sleeve out of its arm (so the underarm seam can sit where
 they meet), and friction where it touches. Nothing is pinned: it hangs on
 the shoulders. Six simulated seconds, 10 substeps of 8 passes a frame, about
-two and a half minutes a construction.
+two and a half minutes a construction. The passes over the ropes go back and
+forth: always the same way round, they pull the jumper round that way and it
+settles lopsided. Back and forth, it still hangs a little lower on the
+wearer's right - about 2cm at the hem from L up, 1cm at M - which is not yet
+accounted for (`hem.run.ts` measures it).
 
     WHICH=round,fitted,raglan SECONDS=6 npx vitest run --config experiments/settle/vitest.config.ts settle.run
 

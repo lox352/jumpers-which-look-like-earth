@@ -41,10 +41,6 @@ its place in space by how far down the piece and round it, packed to 86KB
 in `public/worn/` (`src/design/worn.ts`; `experiments/settle/worn.run.ts`
 makes them). The page fetches only the one it shows, and lays every
 stitch on it, so a jumper at any tension hangs as the settled one did.
-Packed, each piece is made the same on its left as its right, as the body
-and the knitting are: settled, a jumper comes out a little lopsided, its hem
-a centimetre or two higher on one side, because the settle goes round the
-way the knitting does.
 
 ## The knitting
 

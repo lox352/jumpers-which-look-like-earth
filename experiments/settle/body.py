@@ -114,25 +114,39 @@ def in_arm(i, side):
     return False
 idx = model.vertex_bone_indices.numpy(); wts = model.vertex_bone_weights.numpy()
 label = np.zeros(idx.shape[0], dtype=np.int8)
+arm_weight, arm_bone = {}, {}
 for k, side in ((1, "L"), (2, "R")):
-    arm_bones = np.array([in_arm(i, side) for i in range(model.bone_count)])
-    label[(wts * arm_bones[idx]).sum(axis=1) > 0.5] = k
+    arm_bone[side] = np.array([in_arm(i, side) for i in range(model.bone_count)])
+    arm_weight[side] = (wts * arm_bone[side][idx]).sum(axis=1)
+    label[arm_weight[side] > 0.5] = k
 
 # Anny is only so big round the chest - about 110cm at this stature - and only so small. Where she cannot be made the size's chest, the nearest
 # she can be is made wider and deeper (not taller) to it, as Sweat Shop's bodies are: all of her from the armpits down, none of her at the neck,
-# and between them part - a bigger chest does not have as much bigger a neck.
+# and between them part - a bigger chest does not have as much bigger a neck. Her arms are not made bigger - a bigger chest has no bigger wrists,
+# and a cuff knitted to fit a wrist would not go over a forearm made a third bigger - but carried out with her shoulders, whole: each part of
+# her skin as much as its arm moves it, by its bones' weights, so that arm and shoulder still meet.
 WIDEN = CHEST / m["chest"]
-def widened(P, about, mid_z):
-    if abs(WIDEN - 1) <= 0.004: return
+def scaled(P, about, mid_z):
     t = np.clip((about - P[:, 1]) / 12.0, 0.0, 1.0); f = 1 + (WIDEN - 1) * (t * t * (3 - 2 * t))
-    P[:, 0] *= f; P[:, 2] = mid_z + (P[:, 2] - mid_z) * f
+    Q = P.copy(); Q[:, 0] *= f; Q[:, 2] = mid_z + (P[:, 2] - mid_z) * f
+    return Q
+def widened(P, about, mid_z, hs, arm_of):
+    if abs(WIDEN - 1) <= 0.004: return
+    Q = scaled(P, about, mid_z)
+    for side in "LR":
+        joint = hs[labels.index(f"upperarm01.{side}")][None]
+        carry = scaled(joint, about, mid_z)[0] - joint[0]
+        w = arm_of[side][:, None]
+        Q = Q * (1 - w) + (P + carry) * w
+    P[:] = Q
 def made(arm):
     o = posed(sgn * (start - arm), bend)
     V = mine(o["vertices"][0].numpy()); hs = mine(o["bone_poses"][0][:, :3, 3].numpy())
     about = hs[labels.index("clavicle.L")][1] + 6.5  # a little above the notch at the top of the breastbone
     band = V[(label == 0) & (np.abs(V[:, 1] - (about - 25)) < 3) & (np.abs(V[:, 0]) < 10)]
     mid_z = float((band[:, 2].max() + band[:, 2].min()) / 2)  # widened about the middle of her chest, front to back
-    widened(V, about, mid_z); widened(hs, about, mid_z)
+    joints = hs.copy()
+    widened(V, about, mid_z, joints, arm_weight); widened(hs, about, mid_z, joints, {side: arm_bone[side].astype(float) for side in "LR"})
     return o, V, hs
 # Bigger, her arms rest against her sides, and a sleeve and the body beside it have no room between them. They are let down further out,
 # a degree at a time, until the upper arm, below the armpit, clears her side as size M's does at the usual angle. (In the armpit itself arm and
