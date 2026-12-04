@@ -25,9 +25,9 @@ interface Props {
 const pattern = { pieces };
 const undoLimit = 100;
 
-/** Where the knitting has got to on this jumper - its construction, size and tension - kept on the device. */
+/** Where the knitting has got to on this jumper - its construction, neck, size and tension - kept on the device. */
 const progressKey = ({ choice }: Knitted) =>
-  `jwle-progress:${choice.construction}:${choice.size}:${choice.tension.stitchesPer10cm}:${choice.tension.roundsPer10cm}`;
+  `jwle-progress:${choice.construction}${choice.neck === "plain" ? "-plain" : ""}:${choice.size}:${choice.tension.stitchesPer10cm}:${choice.tension.roundsPer10cm}`;
 const readProgress = (key: string) => {
   try {
     return Math.max(0, Number(localStorage.getItem(key)) || 0);

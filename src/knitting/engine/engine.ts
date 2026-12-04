@@ -233,7 +233,7 @@ export const buildSweater = (
       : which === "colour"
         ? (size.colourNeedlesMm ?? size.needlesMm)
         : size.needlesMm;
-  const startingNeedles = needleFor("rib");
+  let startingNeedles = needleFor("rib");
   // Carried on, the needles in hand are the ones the last stitch made was worked on.
   let onNeedles = (start && needles.stitches[needles.stitches.length - 1].needles) ?? startingNeedles;
   // And the changes of needles so far, those made before the round carried on from.
@@ -282,7 +282,7 @@ export const buildSweater = (
           if (needles.rounds.length > 0) {
             needleChanges.push(needles.rounds.length);
             needles.changeNeedles(to);
-          }
+          } else if (!start) startingNeedles = to;
           onNeedles = to;
         }
         break;

@@ -50,10 +50,15 @@ stitch on it, so a jumper at any tension hangs as the settled one did.
   the cap of the globe above the neck, or below the hem - each counting for
   half, so that with the ice caps the neck is ice (`src/earth/ribs.ts`,
   `oneYarnARib` in `src/earth/dye.ts`).
+- **A plain neck**, if chosen: the same rounds knitted plain from the
+  cast-on on the main needles, in the Earth's colours, rolling over a
+  little at the edge as plain knitting does (`neck` in `src/design/grade.ts`).
+  The jumper on the page is still the ribbed one as settled; the roll is not
+  shown.
 - **Raglan lines.** Each is a bar of two plain stitches with its marker down
   the middle, the increases worked just outside it (`src/design/grade.ts`).
 - **The map's choices.** The polar sea ice, roughly where it lies at the end
-  of summer, and New Zealand, which can be left off as so many maps do
+  of summer (on unless taken off), and New Zealand, which can be left off as so many maps do
   (`globeWith` in `src/earth/globe.ts`).
 - **The charts** are Sweat Shop's, ported whole (`src/ui/chart`,
   `src/knitting/reading`): a view from the neck and one each for the body

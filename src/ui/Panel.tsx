@@ -54,6 +54,13 @@ export function Panel({ design, change, knitted, yarnCounts, stats }: Props) {
             </button>
           ))}
         </div>
+        <label className="toggle">
+          <input type="checkbox" checked={design.neck === "plain"} onChange={(e) => change({ neck: e.target.checked ? "plain" : "rib" })} />
+          <span>
+            <strong>Plain neck</strong>
+            <small>No rib: knit from the cast-on, the Earth right up to the edge, which rolls over a little as plain knitting does.</small>
+          </span>
+        </label>
       </section>
 
       <section>
@@ -202,7 +209,9 @@ export function Panel({ design, change, knitted, yarnCounts, stats }: Props) {
           <h2>The knitting</h2>
           <dl>
             <dt>Neck</dt>
-            <dd>Cast on {knitted.counts.neck}, rib {knitted.counts.neckRib} rounds</dd>
+            <dd>
+              Cast on {knitted.counts.neck}, {knitted.choice.neck === "plain" ? "knit" : "rib"} {knitted.counts.neckRib} rounds
+            </dd>
             <dt>Yoke</dt>
             <dd>Short rows at the back, then up to {knitted.counts.yoke} stitches</dd>
             <dt>Body</dt>

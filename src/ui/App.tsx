@@ -44,10 +44,10 @@ export function App() {
   const onTurn = useCallback((turn: Mat3) => setDesign((d) => ({ ...d, earth: turned(d.earth, turn) })), []);
 
   // Knit again only when what is knitted changes: the Earth and the yarns only recolour it.
-  const { construction, size, stitchesPer10cm, roundsPer10cm } = design;
+  const { construction, neck, size, stitchesPer10cm, roundsPer10cm } = design;
   const choice: Choice = useMemo(
-    () => ({ construction, size, tension: { stitchesPer10cm, roundsPer10cm } }),
-    [construction, size, stitchesPer10cm, roundsPer10cm],
+    () => ({ construction, neck, size, tension: { stitchesPer10cm, roundsPer10cm } }),
+    [construction, neck, size, stitchesPer10cm, roundsPer10cm],
   );
   useEffect(() => {
     setBusy(true);

@@ -8,11 +8,22 @@ describe("a design's link", () => {
       const back = fromHash(toHash(d));
       expect([back.iceCaps, back.newZealand]).toEqual([iceCaps, newZealand]);
     }
-    expect(toHash({ ...defaultDesign(), iceCaps: true, newZealand: false })).toMatch(/\/ix$/);
+    expect(toHash({ ...defaultDesign(), iceCaps: true, newZealand: false })).toMatch(/\/ix\/rib$/);
+  });
+
+  it("keeps the neck", () => {
+    for (const neck of ["rib", "plain"] as const) expect(fromHash(toHash({ ...defaultDesign(), neck })).neck).toBe(neck);
+    // A link from before the neck was a choice has a ribbed one, whatever was kept on the device.
+    expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i", { ...defaultDesign(), neck: "plain" }).neck).toBe("rib");
+  });
+
+  it("has the ice caps unless asked not to", () => {
+    expect(defaultDesign().iceCaps).toBe(true);
+    expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/-").iceCaps).toBe(false);
   });
 
   it("reads an older link, without them, as the design it came from", () => {
-    const base = { ...defaultDesign(), iceCaps: true };
-    expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4", base).iceCaps).toBe(true);
+    const base = { ...defaultDesign(), iceCaps: false };
+    expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4", base).iceCaps).toBe(false);
   });
 });

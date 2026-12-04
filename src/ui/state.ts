@@ -1,9 +1,11 @@
-import { type Construction, constructions, defaultTension, sizes } from "../design/grade";
+import { type Construction, type Neck, constructions, defaultTension, sizes } from "../design/grade";
 import { type Mat3, decode, encode, facing } from "../earth/rotation";
 
 /** Everything a design is: what travels in a link, and is kept on the device between visits. */
 export interface Design {
   construction: Construction;
+  /** The neck's edge: ribbed, or plain from the cast-on. */
+  neck: Neck;
   size: string;
   stitchesPer10cm: number;
   roundsPer10cm: number;
@@ -27,6 +29,7 @@ export const defaultYarnNames: Design["yarnNames"] = ["Clyde Blue", "Moss", "Whi
 
 export const defaultDesign = (): Design => ({
   construction: "round",
+  neck: "rib",
   size: "m",
   stitchesPer10cm: defaultTension.stitchesPer10cm,
   roundsPer10cm: defaultTension.roundsPer10cm,
@@ -35,15 +38,16 @@ export const defaultDesign = (): Design => ({
   yarns: [...defaultYarns],
   yarnNames: [...defaultYarnNames],
   twoARound: false,
-  iceCaps: false,
+  iceCaps: true,
   newZealand: true,
 });
 
 const hex = /^#?[0-9a-f]{6}$/i;
 
 /**
- * A design as a link's hash: #round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/2/i -
- * the last part the map's choices: i for the ice caps, x for no New Zealand, - for neither.
+ * A design as a link's hash: #round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/2/i/rib -
+ * then the map's choices: i for the ice caps, x for no New Zealand, - for neither;
+ * and the neck, rib or plain. A link from before the neck was a choice has a ribbed one.
  */
 export const toHash = (d: Design): string =>
   "#" +
@@ -55,12 +59,13 @@ export const toHash = (d: Design): string =>
     d.yarns.map((y) => y.replace("#", "")).join("."),
     d.twoARound ? "2" : "4",
     (d.iceCaps ? "i" : "") + (d.newZealand ? "" : "x") || "-",
+    d.neck,
   ].join("/");
 
 export const fromHash = (hash: string, base: Design = defaultDesign()): Design => {
   const parts = decodeURIComponent(hash.replace(/^#/, "")).split("/");
   const d = { ...base, yarns: [...base.yarns] as Design["yarns"], yarnNames: [...base.yarnNames] as Design["yarnNames"] };
-  const [c, s, g, e, y, two, map] = parts;
+  const [c, s, g, e, y, two, map, neck] = parts;
   if (constructions.some((one) => one.id === c)) d.construction = c as Construction;
   if (sizes.some((one) => one.id === s)) d.size = s;
   const gauge = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/.exec(g ?? "");
@@ -88,6 +93,8 @@ export const fromHash = (hash: string, base: Design = defaultDesign()): Design =
     d.iceCaps = map.includes("i");
     d.newZealand = !map.includes("x");
   }
+  if (neck === "rib" || neck === "plain") d.neck = neck;
+  else if (map !== undefined) d.neck = "rib";
   return d;
 };
 
