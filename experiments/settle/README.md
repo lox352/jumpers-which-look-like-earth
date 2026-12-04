@@ -96,7 +96,18 @@ fewer ropes stretched past twice their length under the arms at every size
 zigzags from stitch to stitch. `laid.run.ts` lays a jumper off its packed
 surfaces, as the page does, to measure the same.
 
+Rib draws in, as the space jumpers' does: a rope along a rib's round, both
+its stitches in the rib, pulls gently (0.15 of the way a substep) towards
+three quarters of its knitted length, and the round's bending rest is drawn
+in as much; it can still stretch to its full length, as a rib does over
+a wrist. `rings.run.ts` measures it: in a medium's cuffs, from 21cm round in
+the middle of the rib to 18; the hem and the neck rib hardly move, held out
+by the hips and the base of the neck. (`RIB_PULL=1` turns it off.)
+
     WHICH=round,fitted,raglan SECONDS=6 npx vitest run --config experiments/settle/vitest.config.ts settle.run
+
+`NECK=plain` settles the plain-necked jumper, written with `-plain` after
+the size; the site does not use it (see the top README).
 
 Every other size, body and all (about an hour): `settle-sizes.sh`. Then the
 site's table:
@@ -119,3 +130,4 @@ Once every size is settled, two runs put it in the site:
 
     npx vitest run --config experiments/settle/vitest.config.ts hang.run   # src/earth/hangs.json: how each hangs, for the map
     npx vitest run --config experiments/settle/vitest.config.ts worn.run   # public/worn/*.bin: each as worn, for the 3D jumper
+    npx vitest run --config experiments/settle/vitest.config.ts bodies.run # public/bodies/*.bin: each size's body, drawn under it

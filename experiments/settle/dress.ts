@@ -4,6 +4,7 @@ import { type Stitch, isFabric, secondLoop, worksInto } from "../../src/knitting
 import { adjacentStitchDistance } from "../../src/knitting/constants";
 import { pose } from "../../src/knitting/physics/pose";
 import { type Rope, ropesOf } from "../../src/knitting/physics/ropes";
+import { ribsOf } from "../../src/earth/ribs";
 
 /**
  * A jumper put on a body and left to settle: Sweat Shop's ropes (no link
@@ -107,6 +108,8 @@ export interface DressOptions {
   /** How far each round is bent back towards its knitted curve a substep, over each of `spans` stitches either side (see the settle). 0: not at all. */
   smooth?: number;
   spans?: number[];
+  /** The width a rib draws in to, as a share of a plain stitch's, and how hard it pulls (see the settle). */
+  ribPull?: number;
 }
 
 /** The jumper as it starts: the blocked pose, in centimetres, each round moved to sit round the part of the body it is for. */
@@ -299,8 +302,23 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
    */
   const [alongBunch, downBunch] = options.bunch ?? [Number(process.env.BUNCH_ALONG ?? 0.7), Number(process.env.BUNCH_DOWN ?? 0.85)];
   const rmin = Float64Array.from(ropes.map((r) => r.length * cmPerUnit * (r.kind === "before" ? alongBunch : downBunch)));
+  /*
+   * A rib pulls in: k1, p1 rib on finer needles lies about a quarter
+   * narrower than the plain knitting it is worked from, as the space
+   * jumpers' settle has it. But it is elastic - it stretches back to the
+   * plain knitting's width, and over a head - so the pull is a soft one,
+   * towards three quarters of a stitch along the round, with the ropes still
+   * stopping it at the full width: a hem and a cuff draw in where nothing
+   * holds them out, a neck rib stretches round the body where it must.
+   */
+  const { rib } = ribsOf(k, Int32Array.from({ length: n }, (_, i) => i), n);
+  const ribPull = options.ribPull ?? Number(process.env.RIB_PULL ?? 0.75);
+  const ribStiffness = Number(process.env.RIB_STIFFNESS ?? 0.15);
+  const rpull = Float64Array.from(ropes.map((r) => (r.kind === "before" && rib[r.a] >= 0 && rib[r.b] >= 0 ? r.length * cmPerUnit * ribPull : 0)));
   const smooth = options.smooth ?? Number(process.env.SMOOTH ?? 0.3);
   const straight = straightsOf(k, ropes, cmPerUnit, options.spans ?? (process.env.SPANS ?? "1,2,4").split(",").map(Number));
+  // A rib's round, drawn in, curves as much less as it is shorter.
+  for (let t = 0; t < straight.b.length; t++) if (rib[straight.b[t] / 3] >= 0) straight.rest[t] *= ribPull;
   const shift = new Float64Array(n * 3);
   const centres = new Float64Array(k.rounds.length * 3);
 
@@ -393,7 +411,7 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
           const a = ra[r], c = rb[r];
           const dx = x[c] - x[a], dy = x[c + 1] - x[a + 1], dz = x[c + 2] - x[a + 2];
           const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-          const over = l > rl[r] ? l - rl[r] : l < rmin[r] ? l - rmin[r] : 0;
+          const over = l > rl[r] ? l - rl[r] : l < rmin[r] ? l - rmin[r] : l > rpull[r] && rpull[r] > 0 ? (l - rpull[r]) * ribStiffness : 0;
           if (over === 0 || l < 1e-9) continue;
           const s = (0.5 * over) / l;
           x[a] += s * dx; x[a + 1] += s * dy; x[a + 2] += s * dz;
