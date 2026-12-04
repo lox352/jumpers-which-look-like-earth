@@ -75,7 +75,10 @@ const hex = /^#?[0-9a-f]{6}$/i;
  * A design as a link's hash: #round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/2/i/rib -
  * then the map's choices: i for the ice caps, x for no New Zealand, - for neither;
  * and the neck, rib or plain. A link from before the neck was a choice has a ribbed one.
- * Last, the projection, left off for the conformal one, which links from before there was a choice have.
+ * Then the projection, left off for the conformal one, which links from before there was a choice have.
+ * Last, the yarns' names, where any is not the one its colour has by default (a yarn of a colour of its own is named
+ * for it unless named otherwise): each name's letters escaped, dot between, left off with the projection before them
+ * written out only where there are names. The link is the only place a design is kept.
  */
 export const toHash = (d: Design): string =>
   "#" +
@@ -88,11 +91,23 @@ export const toHash = (d: Design): string =>
     d.twoARound ? "2" : "4",
     (d.iceCaps ? "i" : "") + (d.newZealand ? "" : "x") || "-",
     d.neck,
-    ...(d.projection === "conformal" ? [] : [d.projection]),
+    ...(d.projection === "conformal" && !named(d) ? [] : [d.projection]),
+    ...(named(d) ? [d.yarnNames.map((name) => encodeURIComponent(name).replace(/\./g, "%2E")).join(".")] : []),
   ].join("/");
 
+/** The name each yarn has without being named: the default's, or its colour. */
+const ownName = (d: Design, i: number) => (d.yarns[i] === defaultYarns[i] ? defaultYarnNames[i] : d.yarns[i]);
+const named = (d: Design) => d.yarnNames.some((name, i) => name !== ownName(d, i));
+
 export const fromHash = (hash: string, base: Design = defaultDesign()): Design => {
-  const parts = decodeURIComponent(hash.replace(/^#/, "")).split("/");
+  const raw = hash.replace(/^#/, "").split("/");
+  const parts = raw.map((part) => {
+    try {
+      return decodeURIComponent(part);
+    } catch {
+      return part;
+    }
+  });
   const d = { ...base, yarns: [...base.yarns] as Design["yarns"], yarnNames: [...base.yarnNames] as Design["yarnNames"] };
   const [c, s, g, e, y, two, map, neck, projection] = parts;
   if (constructions.some((one) => one.id === c)) d.construction = c as Construction;
@@ -112,8 +127,9 @@ export const fromHash = (hash: string, base: Design = defaultDesign()): Design =
   if (ys.length === 4 && ys.every((one) => hex.test(one))) {
     ys.forEach((one, i) => {
       const value = `#${one.toLowerCase()}`;
-      if (value !== d.yarns[i]) d.yarnNames[i] = value;
       d.yarns[i] = value;
+      // Named as its colour is, unless the link names it (below).
+      d.yarnNames[i] = value === defaultYarns[i] ? defaultYarnNames[i] : value;
     });
   }
   if (two === "2") d.twoARound = true;
@@ -126,27 +142,31 @@ export const fromHash = (hash: string, base: Design = defaultDesign()): Design =
   else if (map !== undefined) d.neck = "rib";
   if (projections.some((one) => one.id === projection)) d.projection = projection as Projection;
   else if (map !== undefined) d.projection = "conformal";
+  const names = raw[9]?.split(".");
+  if (names?.length === 4)
+    names.forEach((one, i) => {
+      try {
+        const name = decodeURIComponent(one).trim().slice(0, 60);
+        if (name) d.yarnNames[i] = name;
+      } catch {
+        // A name mangled on the way: the yarn keeps the one it has.
+      }
+    });
   return d;
 };
 
-const KEY = "jumpers-which-look-like-earth:design";
-export const saved = (): Design | undefined => {
+/**
+ * What earlier versions of the page kept on the device - the last design, and
+ * whether "where you are" had been answered - so that a visit picked up where
+ * the last left off. A visit now starts from the link, or fresh: cleared, so
+ * that nothing of it lingers.
+ */
+export const forgetKept = () => {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return undefined;
-    const { hash, names } = JSON.parse(raw) as { hash: string; names?: string[] };
-    const d = fromHash(hash);
-    if (Array.isArray(names) && names.length === 4) d.yarnNames = names.map(String) as Design["yarnNames"];
-    return d;
+    localStorage.removeItem("jumpers-which-look-like-earth:design");
+    localStorage.removeItem("jumpers-which-look-like-earth:where");
   } catch {
-    return undefined;
-  }
-};
-export const save = (d: Design) => {
-  try {
-    localStorage.setItem(KEY, JSON.stringify({ hash: toHash(d), names: d.yarnNames }));
-  } catch {
-    // Private browsing: the link still has it.
+    // Nothing kept, or nowhere to keep it.
   }
 };
 

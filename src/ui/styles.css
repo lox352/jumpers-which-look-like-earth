@@ -126,9 +126,16 @@ button {
   font-weight: 500;
   min-width: 112px;
 }
-.link:hover {
+.link:hover:not(:disabled) {
   background: var(--ink);
   color: var(--paper);
+}
+.link:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.panel .reset {
+  border-bottom: none;
 }
 
 /* The work and the panel beside it. */

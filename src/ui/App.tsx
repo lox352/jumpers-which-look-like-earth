@@ -11,8 +11,8 @@ import { Panel } from "./Panel";
 import { type DragMode, Stage, type View } from "./Stage";
 import { type BodyMesh, loadBody } from "./knitting3d";
 import { isLatest, knitInWorker, type Knitted, spreadInWorker } from "./knitted";
-import { type Design, defaultDesign, fromHash, save, saved, toHash } from "./state";
-import { answered, offerOnLoad, permission, whereYouAre } from "./whereYouAre";
+import { type Design, defaultDesign, forgetKept, fromHash, toHash } from "./state";
+import { permission, whereYouAre } from "./whereYouAre";
 
 type Tab = "jumper" | "charts";
 
@@ -24,17 +24,10 @@ const sides = [
   { label: "Back", yaw: 180 * DEG },
 ];
 
-const firstDesign = (): Design => {
-  const kept = saved() ?? defaultDesign();
-  return location.hash.length > 1 ? fromHash(location.hash, kept) : kept;
-};
-
-// Whether to offer to start with where you are: worked out before the page puts its design in the link.
-const offerWhere = (() => {
-  const kept = saved();
-  const link = location.hash.length > 1;
-  return offerOnLoad(!link && !kept, !link || (kept !== undefined && location.hash === toHash(kept)));
-})();
+// A visit starts from its link, or from the defaults: nothing of an earlier visit is kept.
+forgetKept();
+const byLink = location.hash.length > 1;
+const firstDesign = (): Design => (byLink ? fromHash(location.hash) : defaultDesign());
 
 export function App() {
   const [design, setDesign] = useState<Design>(firstDesign);
@@ -62,7 +55,7 @@ export function App() {
   }, [design.size]);
 
   // Where you are, in the middle of the chest, if you say so.
-  const [offer, setOffer] = useState(offerWhere);
+  const [offer, setOffer] = useState(!byLink);
   const [finding, setFinding] = useState(false);
   const startWhere = useCallback(() => {
     setFinding(true);
@@ -70,28 +63,31 @@ export function App() {
       .then(({ lat, lon }) => setDesign((d) => ({ ...d, earth: facingPlace(lat, lon) })))
       .catch(() => {})
       .finally(() => {
-        answered();
         setOffer(false);
         setFinding(false);
       });
   }, []);
-  const notNow = useCallback(() => {
-    answered();
-    setOffer(false);
-  }, []);
-  // Already allowed, there is nothing to ask; refused, nothing to offer.
+  const notNow = useCallback(() => setOffer(false), []);
+  // Refused, there is nothing to offer. Allowed, the card is still shown, so that every fresh visit starts the same.
   useEffect(() => {
-    if (!offerWhere) return;
+    if (byLink) return;
     void permission().then((state) => {
-      if (state === "granted") startWhere();
-      else if (state === "denied") notNow();
+      if (state === "denied") notNow();
     });
-  }, [startWhere, notNow]);
+  }, [notNow]);
   // The Earth as the design asks for it: with the sea ice at the poles, and with or without New Zealand.
   const { iceCaps, newZealand } = design;
   const cells = useMemo(() => globeWith(globe(), { iceCaps, newZealand }), [iceCaps, newZealand]);
 
   const change = useCallback((next: Partial<Design>) => setDesign((d) => ({ ...d, ...next })), []);
+  // Everything as a fresh visit has it: the design, the view and what is shown.
+  const reset = useCallback(() => {
+    setDesign(defaultDesign());
+    setTestSphere(false);
+    setShowBody(true);
+    setMode("earth");
+    setFacing({ yaw: 0, pitch: 6 * DEG, at: Date.now() });
+  }, []);
   const onTurn = useCallback((turn: Mat3) => setDesign((d) => ({ ...d, earth: turned(d.earth, turn) })), []);
 
   // Knit again only when what is knitted changes: the Earth and the yarns only recolour it.
@@ -170,14 +166,13 @@ export function App() {
     return [meanOf(mapped.round[0], 70), meanOf(knitted.roundPieces.lastIndexOf("yoke"), 0)];
   }, [knitted, mapped]);
 
-  // The design in the link and on the device, a moment after it settles.
+  // The design in the link, a moment after it settles: the only place it is kept.
   const timer = useRef<number>();
   useEffect(() => {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       const hash = toHash(design);
       if (location.hash !== hash) history.replaceState(null, "", hash);
-      save(design);
     }, 350);
   }, [design]);
   useEffect(() => {
@@ -322,7 +317,7 @@ export function App() {
           )}
           {tab === "charts" && !knitted && <p className="status">{error ? `Something went wrong knitting this: ${error}` : "Knitting…"}</p>}
         </section>
-        <Panel design={design} change={change} knitted={knitted} yarnCounts={yarnCounts} stats={stats} testSphere={testSphere} setTestSphere={setTestSphere} />
+        <Panel design={design} change={change} knitted={knitted} yarnCounts={yarnCounts} stats={stats} testSphere={testSphere} setTestSphere={setTestSphere} reset={reset} />
       </main>
     </div>
   );

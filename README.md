@@ -13,11 +13,23 @@ and a pinch zooms; Front, Side and Back bring it back to the middle.
     npm run lint
     npm run build     # into dist/
 
-On a first visit, not by a link, the page offers to start with where you
-are in the middle of the chest. A card of its own says why first, as a
-browser's own question cannot be given the page's words, and only its
-button asks the browser. The place is rounded to the nearest degree, and
-turned down or not given, the Earth stays as it was (`src/ui/whereYouAre.ts`).
+The design is kept in the link and nowhere else - the yarns' names too,
+where they are not their colours' own - so a visit by a link opens that
+design, and any other starts fresh, as anyone's first does: nothing of an
+earlier visit is remembered (`src/ui/state.ts`; what earlier versions kept
+on the device is cleared). Reset to defaults, at the foot of the panel,
+starts afresh without leaving; it asks for a second tap, since the design
+is kept nowhere to get it back from. Only the knitting along - how far each
+chart has been knitted, and its zoom - and the chart's own settings are kept
+on the device.
+
+A visit not by a link offers to start with where you are in the middle of
+the chest. A card of its own says why first, as a browser's own question
+cannot be given the page's words, and only its button asks the browser -
+offered each time, even where the browser has already said yes, so that
+every fresh visit starts the same. The place is rounded to the nearest
+degree, and turned down or not given, the Earth stays as it was
+(`src/ui/whereYouAre.ts`).
 
 ## How the Earth goes on the jumper
 

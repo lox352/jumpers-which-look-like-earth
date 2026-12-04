@@ -1,8 +1,8 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { constructions, sizes, type Construction } from "../design/grade";
 import { describe, facing } from "../earth/rotation";
 import type { Knitted } from "./knitted";
-import { type Design, defaultYarnNames, defaultYarns, places, projections } from "./state";
+import { type Design, defaultDesign, defaultYarnNames, defaultYarns, places, projections, toHash } from "./state";
 
 interface Props {
   design: Design;
@@ -13,6 +13,8 @@ interface Props {
   stats?: { rounds: number; manyYarnRounds: number; changed: number };
   testSphere: boolean;
   setTestSphere: (on: boolean) => void;
+  /** Back to the design, view and showing a fresh visit has. */
+  reset: () => void;
 }
 
 /** What each yarn knits, in the design's order. */
@@ -37,7 +39,15 @@ const Diagram = ({ construction }: { construction: Construction }) => (
 const fmt = (n: number, unit: string) => `${Math.round(Math.abs(n))}°${unit}`;
 const placeName = (lat: number, lon: number) => `${fmt(lat, lat >= 0 ? "N" : "S")} ${fmt(lon, lon >= 0 ? "E" : "W")}`;
 
-export function Panel({ design, change, knitted, yarnCounts, stats, testSphere, setTestSphere }: Props) {
+export function Panel({ design, change, knitted, yarnCounts, stats, testSphere, setTestSphere, reset }: Props) {
+  // A second tap, within a few seconds, to be sure: the design is kept nowhere but the link, so it is not got back.
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!sure) return;
+    const t = window.setTimeout(() => setSure(false), 4000);
+    return () => window.clearTimeout(t);
+  }, [sure]);
+  const fresh = toHash(design) === toHash(defaultDesign()) && !testSphere;
   const front = useMemo(() => describe(design.earth), [design.earth]);
   const total = yarnCounts.reduce((a, b) => a + b, 0) || 1;
   const spec = sizes.find((s) => s.id === design.size)!;
@@ -253,6 +263,22 @@ export function Panel({ design, change, knitted, yarnCounts, stats, testSphere, 
           </dl>
         </section>
       )}
+
+      <section className="reset">
+        <button
+          type="button"
+          className="link"
+          disabled={fresh}
+          onClick={() => {
+            if (!sure) return setSure(true);
+            setSure(false);
+            reset();
+          }}
+        >
+          {sure ? "Tap again to reset" : "Reset to defaults"}
+        </button>
+        <p className="note">Nothing is kept between visits but the link: copy it to come back to this design.</p>
+      </section>
     </aside>
   );
 }

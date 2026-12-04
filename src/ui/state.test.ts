@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultDesign, fromHash, toHash } from "./state";
+import { type Design, defaultDesign, fromHash, toHash } from "./state";
 
 describe("a design's link", () => {
   it("keeps the map's choices", () => {
@@ -36,5 +36,22 @@ describe("a design's link", () => {
     for (const projection of ["conformal", "radial", "even"] as const) expect(fromHash(toHash({ ...defaultDesign(), projection })).projection).toBe(projection);
     expect(toHash(defaultDesign())).toMatch(/\/rib$/);
     expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib", { ...defaultDesign(), projection: "even" }).projection).toBe("conformal");
+  });
+
+  it("keeps the yarns' names, only where they are not the ones their colours have", () => {
+    expect(toHash(defaultDesign())).not.toMatch(/Clyde/);
+    const d = { ...defaultDesign(), yarns: ["#526b9b", "#2e5a1c", "#f1f1e7", "#bba080"] as Design["yarns"] };
+    // A colour of its own, named for it: nothing to add.
+    const own = { ...d, yarnNames: ["Clyde Blue", "#2e5a1c", "White", "Camel"] as Design["yarnNames"] };
+    expect(toHash(own)).toMatch(/\/rib$/);
+    expect(fromHash(toHash(own)).yarnNames).toEqual(own.yarnNames);
+    // Named by the knitter, with letters a link must escape.
+    const mine = { ...d, yarnNames: ["Clyde Blue", "Moss / Lichen 2.0", "White", "Camel"] as Design["yarnNames"] };
+    const back = fromHash(toHash(mine));
+    expect(back.yarnNames).toEqual(mine.yarnNames);
+    expect(back.yarns).toEqual(mine.yarns);
+    expect(back.projection).toBe("conformal");
+    // From a design whose names were its own, a link without names gives each yarn its colour's.
+    expect(fromHash(toHash(defaultDesign()), mine).yarnNames).toEqual(defaultDesign().yarnNames);
   });
 });
