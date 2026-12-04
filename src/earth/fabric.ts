@@ -2,6 +2,7 @@ import type { Knitting } from "../knitting/pattern/knitting";
 import { isFabric, worksInto } from "../knitting/pattern/Stitch";
 import { kinds } from "../knitting/pattern/kinds";
 import { respread, uniform } from "../knitting/fitted/body";
+import { type Hang, latitudes } from "./meridians";
 
 /**
  * Where on a globe each stitch of a jumper lies, before the Earth is turned:
@@ -20,21 +21,14 @@ import { respread, uniform } from "../knitting/fitted/body";
  *   centimetres (Sweat Shop's respread, which places a fitted yoke's
  *   increases), and each round is evened out a little (evenOut). The middle of the front is 0, and longitude grows the way
  *   the rounds run, left to right as the jumper is seen from outside.
- * - **The yoke is the northern hemisphere, projected radially.** The yoke is
- *   a cone; its pole is the cone's apex, above the neck, and a stitch's
- *   distance from the pole is its distance from the apex, straight down the
- *   fabric - an azimuthal equidistant projection laid on the cone. So the
- *   neck opening is a circle of latitude round the pole, and the dividing
- *   round is the equator all the way round, the back's short rows taken up
- *   column by column.
- * - **The body and the sleeves are the southern hemisphere, projected
- *   cylindrically**, as the hat's sides are: each piece runs from the equator
- *   at the underarms to the South Pole at its hem or cuff, the sine of the
- *   latitude falling evenly with each round (a Lambert cylinder, equal in
- *   area). The sleeves take the longitudes that are over the shoulders; the
- *   body the rest. Under each arm the map is cut: the body's underarm
- *   stitches and the sleeve's picked-up ones carry on the longitudes beside
- *   them rather than squeezing the sleeve's into a few stitches.
+ * - **Up and down the jumper, latitude is conformal**, so that a continent
+ *   keeps its shape: the yoke is the northern hemisphere, the dividing round
+ *   its equator, the body and the sleeves the southern, Antarctica round
+ *   every hem and cuff. It is measured as the jumper hangs when worn: see
+ *   meridians.ts. The sleeves take the longitudes that are over the
+ *   shoulders; the body the rest. Under each arm the map is cut: the body's
+ *   underarm stitches and the sleeve's picked-up ones carry on the longitudes
+ *   beside them rather than squeezing the sleeve's into a few stitches.
  */
 
 export const PIECES = ["yoke", "body", "sleeve-right", "sleeve-left"] as const;
@@ -70,13 +64,16 @@ const meanTurn = (us: number[]): number => {
 /** Whether a stitch is made between two, out of nothing on the needle: a make-one, or the second loop of a KFB. */
 const isMade = (type: keyof typeof kinds): boolean => kinds[type].takes === 0 && kinds[type].family === "increase";
 
-export const fabricOf = (knitting: Knitting): Fabric => {
-  const { stitches, rounds, roundPieces, roundKinds, roundHeight } = knitting;
+/**
+ * Where each stitch of a knitting is on the globe, given the centimetres in
+ * one of its units (a stitch is two: see engine) and how this construction and
+ * size hang (hangFor); without one, as the fabric lies flat.
+ */
+export const fabricOf = (knitting: Knitting, cmPerUnit = 10 / 28 / 2, hang?: Hang): Fabric => {
+  const { stitches, rounds, roundPieces, roundKinds } = knitting;
   const N = stitches.length;
   const u = new Float64Array(N).fill(NaN);
-  const depth = new Float64Array(N).fill(NaN);
   const roundOf = new Int32Array(N).fill(-1);
-  const rise = (id: number) => stitches[id].rise ?? roundHeight;
 
   // The yoke's division of the way round, from the cast-on: see body.ts's respread.
   let B: Float64Array | undefined;
@@ -88,14 +85,6 @@ export const fabricOf = (knitting: Knitting): Fabric => {
     if (fab.length === 0) return;
     fab.forEach((id) => (roundOf[id] = r));
     const piece = roundPieces[r];
-
-    // Depth first: below what it is worked into, or - made between two - level with its neighbours.
-    for (const id of fab) {
-      const parents = worksInto(stitches[id]).filter((p) => Number.isFinite(depth[p]));
-      if (parents.length) depth[id] = parents.reduce((a, p) => a + depth[p], 0) / parents.length + rise(id);
-      else if (B === undefined) depth[id] = 0;
-    }
-    fillBetween(fab, depth);
 
     if (piece === "yoke" && roundKinds[r] === "round") {
       // A whole round of the yoke: divided round the neck as respread has it.
@@ -118,36 +107,6 @@ export const fabricOf = (knitting: Knitting): Fabric => {
 
   if (!firstYoke || !lastYoke) throw new Error("a jumper needs a yoke");
 
-  /*
-   * The yoke's cone: its apex is where the neck and the dividing round, laid
-   * out as circles their own sizes the yoke's depth apart, would meet.
-   */
-  const neckCount = firstYoke.length;
-  const yokeCount = lastYoke.length;
-  const yokeDepth = lastYoke.reduce((a, id) => a + depth[id], 0) / yokeCount;
-  const apex = yokeCount > neckCount ? (yokeDepth * neckCount) / (yokeCount - neckCount) : yokeDepth;
-  // How deep the yoke is at each place round it, the back deeper for its short rows.
-  const edge = lastYoke.map((id) => ({ u: u[id], d: depth[id] })).sort((a, b) => a.u - b.u);
-  const deepAt = (at: number): number => {
-    let hi = edge.findIndex((e) => e.u >= at);
-    if (hi < 0) hi = 0;
-    const lo = (hi - 1 + edge.length) % edge.length;
-    const span = wrap(edge[hi].u - edge[lo].u) || 1;
-    const t = wrap(at - edge[lo].u) / span;
-    return edge[lo].d * (1 - Math.min(1, t)) + edge[hi].d * Math.min(1, t);
-  };
-
-  // The rounds of each piece below the yoke, for the cylinder.
-  const pieceRounds = new Map<string, number[]>();
-  rounds.forEach((round, r) => {
-    if (roundPieces[r] === "yoke" || !round.some((id) => isFabric(stitches[id]))) return;
-    const list = pieceRounds.get(roundPieces[r]) ?? [];
-    list.push(r);
-    pieceRounds.set(roundPieces[r], list);
-  });
-  const placeInPiece = new Map<number, number>();
-  pieceRounds.forEach((list) => list.forEach((r, i) => placeInPiece.set(r, (i + 0.5) / list.length)));
-
   const ids: number[] = [];
   for (let id = 0; id < N; id++) if (roundOf[id] >= 0) ids.push(id);
   const n = ids.length;
@@ -161,17 +120,13 @@ export const fabricOf = (knitting: Knitting): Fabric => {
     index: new Int32Array(N).fill(-1),
     rounds: rounds.length,
   };
+  const lonOf = (id: number) => (wrap(u[id]) - 0.5) * 360;
+  const lats = latitudes(knitting, lonOf, cmPerUnit, hang);
   ids.forEach((id, i) => {
     const r = roundOf[id];
     const piece = roundPieces[r];
-    const lon = (wrap(u[id]) - 0.5) * 360;
-    let lat: number;
-    if (piece === "yoke") {
-      lat = 90 - (90 * (apex + depth[id])) / (apex + deepAt(u[id]));
-    } else {
-      lat = (-Math.asin(Math.min(1, placeInPiece.get(r) ?? 1)) * 180) / Math.PI;
-    }
-    lat = Math.max(-90, Math.min(90, lat));
+    const lon = lonOf(id);
+    const lat = Math.max(-90, Math.min(90, lats[id]));
     fabric.index[id] = i;
     fabric.lat[i] = lat;
     fabric.lon[i] = lon;
@@ -244,39 +199,5 @@ const fillRound = (fab: number[], u: Float64Array) => {
     }
     for (let m = 0; m < len; m++) knownAt[(i + m) % n] = true;
     k += len - 1;
-  }
-};
-
-/**
- * A round's stitches worked into nothing - a yoke's increases, an underarm
- * cast on - given the value of the stitches either side of them, so a new
- * column starts level with its neighbours. (Level with the round's mean, a new
- * stitch on the back, where the short rows make the yoke deeper, would start
- * a column out of step with the ones beside it all the way down.)
- */
-export const fillBetween = (fab: number[], v: Float64Array) => {
-  const n = fab.length;
-  const known = fab.map((id) => Number.isFinite(v[id]));
-  if (!known.some(Boolean)) {
-    for (const id of fab) v[id] = 0;
-    return;
-  }
-  const before = new Float64Array(n).fill(NaN);
-  const after = new Float64Array(n).fill(NaN);
-  const dBefore = new Int32Array(n);
-  const dAfter = new Int32Array(n);
-  const start = known.indexOf(true);
-  for (let k = 0, last = NaN, d = 0; k < 2 * n; k++) {
-    const i = (start + k) % n;
-    if (known[i]) { last = v[fab[i]]; d = 0; } else { d++; before[i] = last; dBefore[i] = d; }
-  }
-  for (let k = 0, last = NaN, d = 0; k < 2 * n; k++) {
-    const i = (start - k + 2 * n) % n;
-    if (known[i]) { last = v[fab[i]]; d = 0; } else { d++; after[i] = last; dAfter[i] = d; }
-  }
-  for (let i = 0; i < n; i++) {
-    if (known[i]) continue;
-    const t = dBefore[i] / (dBefore[i] + dAfter[i]);
-    v[fab[i]] = before[i] * (1 - t) + after[i] * t;
   }
 };

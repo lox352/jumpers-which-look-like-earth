@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { knit, defaultTension, constructions } from "../design/grade";
 import { fabricOf, PIECES } from "./fabric";
+import { hangFor } from "./meridians";
+import { isFabric } from "../knitting/pattern/Stitch";
 import { dye, twoARound, yarnStats } from "./dye";
 import { globe, yarnAt, Yarn } from "./globe";
 import { describe as describeM, decode, encode, facing, identity, apply, axisAngle, turned } from "./rotation";
@@ -38,18 +40,38 @@ describe("turning the Earth", () => {
 describe("each construction on the globe", () => {
   for (const { id: construction } of constructions) {
     const { knitted } = knit({ construction, size: "m", tension: defaultTension });
-    const f = fabricOf(knitted.knitting);
+    const f = fabricOf(knitted.knitting, 10 / 28 / 2, hangFor(construction, "m"));
     const of = (piece: string) => [...f.ids.keys()].filter((i) => f.piece[i] === PIECES.indexOf(piece as never));
 
     it(`${construction}: the yoke is the north, its divide the equator, the hem and cuffs the south pole`, () => {
       const yoke = of("yoke").map((i) => f.lat[i]);
       expect(Math.min(...yoke)).toBeGreaterThan(-3);
       expect(Math.max(...yoke)).toBeLessThan(85);
-      expect(Math.max(...yoke)).toBeGreaterThan(40);
+      expect(Math.max(...yoke)).toBeGreaterThan(60);
       for (const piece of ["body", "sleeve-right", "sleeve-left"]) {
         const lats = of(piece).map((i) => f.lat[i]);
         expect(Math.max(...lats)).toBeLessThan(0);
-        expect(Math.min(...lats)).toBeLessThan(-75);
+        expect(Math.min(...lats)).toBeLessThan(-88);
+      }
+    });
+
+    it(`${construction}: each column of the yoke is in step with the next`, () => {
+      const { stitches, rounds, roundPieces } = knitted.knitting;
+      let worst = 0;
+      rounds.forEach((round, r) => {
+        if (roundPieces[r] !== "yoke") return;
+        const lats = round.filter((id) => isFabric(stitches[id])).map((id) => f.lat[f.index[id]]);
+        for (let i = 1; i < lats.length; i++) worst = Math.max(worst, Math.abs(lats[i] - lats[i - 1]));
+      });
+      expect(worst).toBeLessThan(2);
+    });
+
+    it(`${construction}: Antarctica is round the hem and the cuffs`, () => {
+      const { stitches, rounds, roundPieces } = knitted.knitting;
+      const sea = dye(f, facing(0, 15), globe());
+      for (const piece of ["body", "sleeve-right", "sleeve-left"]) {
+        const last = rounds[roundPieces.lastIndexOf(piece)].filter((id) => isFabric(stitches[id]));
+        expect(last.every((id) => sea[f.index[id]] === Yarn.Ice)).toBe(true);
       }
     });
 

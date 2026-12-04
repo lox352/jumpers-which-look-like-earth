@@ -17,6 +17,7 @@ it("writes the scenes", () => {
   for (const construction of which) {
     const { knitted } = knit({ construction, size: "m", tension: defaultTension });
     const k = knitted.knitting;
+    process.env.CONSTRUCTION = construction;
     for (const state of states) {
       const path = `${out}/${state}-${construction}.f32`;
       if (!existsSync(path)) continue;

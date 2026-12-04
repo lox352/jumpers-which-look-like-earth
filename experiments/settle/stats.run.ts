@@ -10,7 +10,8 @@ it("reports each projection's latitudes at the neck, the divide, the hem and the
     const k = knitted.knitting;
     const b = readFileSync(`experiments/settle/out/settled-${c}.f32`);
     const worn = new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4);
-    for (const how of ["knitted", "conformal", "conformal-worn", "equidistant"] as Projection[]) {
+    for (const how of ["conformal-worn", "hung"] as Projection[]) {
+      process.env.CONSTRUCTION = c;
       const d = directions(k, worn, how);
       const latOf = (r: number) => {
         const ids = k.rounds[r].filter((id) => isFabric(k.stitches[id]));

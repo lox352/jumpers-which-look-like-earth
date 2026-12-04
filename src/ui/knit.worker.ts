@@ -1,6 +1,8 @@
 /// <reference lib="webworker" />
 import { knit, type Choice } from "../design/grade";
 import { fabricOf } from "../earth/fabric";
+import { hangFor } from "../earth/meridians";
+import { adjacentStitchDistance } from "../knitting/constants";
 import { pose } from "../knitting/physics/pose";
 import { isFabric } from "../knitting/pattern/Stitch";
 import type { Knitted } from "./knitted";
@@ -16,7 +18,9 @@ self.onmessage = (event: MessageEvent<{ id: number; choice: Choice }>) => {
   try {
     const { knitted, counts } = knit(choice);
     const { knitting } = knitted;
-    const fabric = fabricOf(knitting);
+    // Laid on the globe as the jumper hangs when worn: see earth/meridians.
+    const cmPerUnit = 10 / choice.tension.stitchesPer10cm / adjacentStitchDistance;
+    const fabric = fabricOf(knitting, cmPerUnit, hangFor(choice.construction, choice.size));
     const { positions } = pose(knitting, { armAngle: 8 });
     const n = fabric.ids.length;
     const { stitches, rounds, roundPieces } = knitting;

@@ -1,6 +1,8 @@
 import type { Knitting } from "../../src/knitting/pattern/knitting";
 import { isFabric, worksInto } from "../../src/knitting/pattern/Stitch";
-import { fabricOf, fillBetween } from "../../src/earth/fabric";
+import { fabricOf } from "../../src/earth/fabric";
+import { fillBetween, latitudes, type Hang } from "../../src/earth/meridians";
+import hangs from "../../src/earth/hangs.json";
 import { adjacentStitchDistance } from "../../src/knitting/constants";
 
 /**
@@ -18,12 +20,24 @@ import { adjacentStitchDistance } from "../../src/knitting/constants";
  *   from the underarms to the hem (a Lambert cylinder), the cuffs that hang
  *   lower than the hem kept at the pole.
  */
-export type Projection = "knitted" | "radial" | "hybrid" | "conformal" | "conformal-worn" | "equidistant";
-export const projections: Projection[] = ["knitted", "radial", "hybrid", "conformal", "conformal-worn", "equidistant"];
+export type Projection = "knitted" | "radial" | "hybrid" | "conformal" | "conformal-worn" | "equidistant" | "hung";
+export const projections: Projection[] = (process.env.PROJ ?? "knitted,radial,hybrid,conformal,conformal-worn,equidistant,hung").split(",") as Projection[];
 
 export const directions = (k: Knitting, worn: Float32Array, how: Projection): Float32Array => {
   const { stitches, rounds, roundPieces } = k;
   const out = new Float32Array(stitches.length * 3);
+  if (how === "hung") {
+    // The site's: conformal, from the fabric and how this construction hangs at size M (src/earth/hangs.json).
+    const f = fabricOf(k);
+    const construction = (process.env.CONSTRUCTION ?? "round") as keyof typeof hangs;
+    const lat = latitudes(k, (id) => f.lon[f.index[id]], 10 / 28 / adjacentStitchDistance, hangs[construction].m as Hang);
+    for (const id of f.ids) {
+      const la = lat[id] * D;
+      const lo = f.lon[f.index[id]] * D;
+      out.set([Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)], id * 3);
+    }
+    return out;
+  }
   if (how === "conformal" || how === "conformal-worn" || how === "equidistant") return meridians(k, how === "conformal-worn" ? worn : undefined, how === "equidistant" ? "equidistant" : "conformal");
   if (how === "knitted") {
     const f = fabricOf(k);
