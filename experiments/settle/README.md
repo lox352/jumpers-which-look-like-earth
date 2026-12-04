@@ -47,11 +47,11 @@ between them, the yoke kept out of the whole body, the jumper's body out of
 the trunk and each sleeve out of its arm (so the underarm seam can sit where
 they meet), and friction where it touches. Nothing is pinned: it hangs on
 the shoulders. Six simulated seconds, 10 substeps of 8 passes a frame, about
-two and a half minutes a construction. The passes over the ropes go back and
-forth: always the same way round, they pull the jumper round that way and it
-settles lopsided. Back and forth, it still hangs a little lower on the
-wearer's right - about 2cm at the hem from L up, 1cm at M - which is not yet
-accounted for (`hem.run.ts` measures it).
+two and a half minutes a construction. It settles a little lopsided, its hem
+lower on the wearer's right - about 1cm at M, 2 to 2.5cm from L up - which
+is not yet accounted for (`hem.run.ts` measures it). Not the tethers: made
+stitches tethered from both sides hang the same. Passing over the ropes back
+and forth takes some of it away, but tears some sizes' sleeves apart.
 
     WHICH=round,fitted,raglan SECONDS=6 npx vitest run --config experiments/settle/vitest.config.ts settle.run
 

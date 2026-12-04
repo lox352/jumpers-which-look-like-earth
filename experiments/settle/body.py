@@ -122,7 +122,7 @@ for k, side in ((1, "L"), (2, "R")):
 
 # Anny is only so big round the chest - about 110cm at this stature - and only so small. Where she cannot be made the size's chest, the nearest
 # she can be is made wider and deeper (not taller) to it, as Sweat Shop's bodies are: all of her from the armpits down, none of her at the neck,
-# and between them part - a bigger chest does not have as much bigger a neck. Her arms are not made bigger - a bigger chest has no bigger wrists,
+# and between them part - a bigger chest does not have as much bigger a neck. Her arms are not made bigger, where she is widened - a bigger chest has no bigger wrists,
 # and a cuff knitted to fit a wrist would not go over a forearm made a third bigger - but carried out with her shoulders, whole: each part of
 # her skin as much as its arm moves it, by its bones' weights, so that arm and shoulder still meet.
 WIDEN = CHEST / m["chest"]
@@ -133,6 +133,8 @@ def scaled(P, about, mid_z):
 def widened(P, about, mid_z, hs, arm_of):
     if abs(WIDEN - 1) <= 0.004: return
     Q = scaled(P, about, mid_z)
+    if WIDEN < 1:  # made narrower, her arms too: a thinner body has thinner arms, and carried in whole they crowd her shoulders
+        P[:] = Q; return
     for side in "LR":
         joint = hs[labels.index(f"upperarm01.{side}")][None]
         carry = scaled(joint, about, mid_z)[0] - joint[0]
