@@ -38,7 +38,7 @@ p{margin:0 0 12px;max-width:68ch}
 .tabs button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
 .tabs button:focus-visible,.shot:focus-visible{outline:3px solid var(--camel);outline-offset:2px}
 .bar small{color:var(--soft);font-size:14px}
-.grid{display:grid;grid-template-columns:5.5em repeat(3,minmax(0,1fr));gap:10px 12px;align-items:start}
+.grid{display:grid;grid-template-columns:5.5em repeat(4,minmax(0,1fr));gap:10px 12px;align-items:start}
 .head{position:sticky;top:65px;z-index:4;background:var(--bg);padding:10px 0 8px;border-bottom:1px solid var(--rule)}
 .head h3{display:flex;gap:8px;align-items:baseline}
 .head h3 b{font-family:"Instrument Serif",Georgia,serif;font-weight:400;font-size:26px;color:var(--blue)}
@@ -46,7 +46,7 @@ p{margin:0 0 12px;max-width:68ch}
 .angle{font-size:14px;color:var(--soft);padding-top:8px}
 .shot{display:block;width:100%;padding:0;border:0;background:var(--tile);border-radius:6px;overflow:hidden;cursor:zoom-in;aspect-ratio:640/860}
 .shot img{display:block;width:100%;height:100%;object-fit:cover}
-.notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:6px}
+.notes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:6px}
 .note{background:var(--tile);border-radius:6px;padding:14px 16px;font-size:15px}
 .note ul{margin:6px 0 0;padding-left:18px}
 .note li{margin-bottom:4px}
@@ -63,7 +63,7 @@ p{margin:0 0 12px;max-width:68ch}
 .box p{text-align:center;margin:10px auto 0;color:var(--soft)}
 @media(max-width:820px){.top,.two{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){
-.grid{grid-template-columns:repeat(3,minmax(68%,1fr));overflow-x:auto;scroll-snap-type:x mandatory;gap:10px}
+.grid{grid-template-columns:repeat(4,minmax(68%,1fr));overflow-x:auto;scroll-snap-type:x mandatory;gap:10px}
 .grid>*{scroll-snap-align:start}
 .angle{grid-column:1/-1;position:sticky;left:0;padding-top:4px}
 .head{position:static}
@@ -80,7 +80,7 @@ p{margin:0 0 12px;max-width:68ch}
 <header class="band">
   <div class="wrap top">
     <div>
-      <h1>Settle first, then project? Three maps on a worn jumper</h1>
+      <h1>Less stretch, Antarctica at the edges: four maps on a worn jumper</h1>
       <p class="lede" id="lede"></p>
     </div>
     <div class="verdict" id="verdict"></div>
@@ -113,7 +113,7 @@ p{margin:0 0 12px;max-width:68ch}
       <dl class="facts" id="facts"></dl>
     </div>
     <div>
-      <h2>What the three maps are</h2>
+      <h2>What the four maps are</h2>
       <div id="defs"></div>
     </div>
   </div>
@@ -122,22 +122,26 @@ p{margin:0 0 12px;max-width:68ch}
 <div class="box" id="box" role="dialog" aria-modal="true" aria-label="Enlarged picture"><div><img id="boxImg" alt=""><p id="boxCap"></p></div></div>
 
 <script>
-window.LEDE = "Each jumper was put on a body and left to settle under gravity, then coloured three ways with the Earth turned the same way. A is the site's map today; B and C use where the stitches came to rest. Updated: the Earth's axis now runs along the jumper's, and the yoke no longer sinks into the tops of the shoulders.";
-window.VERDICT = `<p><strong>C reads most like a globe.</strong> From the front, Europe, the Mediterranean and the North Atlantic keep their shapes across the yoke, where A squeezes them up against the neckline. Below the underarms, C keeps A's whole, upright continents.</p>
-<p><strong>B is the weakest:</strong> it shrinks the southern half, smears the sleeves and reaches Antarctica only in patches.</p>
-<p><strong>A needs no body at all</strong> and keeps Africa the largest. The catch with C is that it depends on the settle. If C wins, I would settle each construction and size offline and store where each part of the fabric lands, so it still works at any tension.</p>`;
+window.LEDE = "A, the site's map, against three new ones that keep its longitudes and change only how latitude runs down the fabric. All four are drawn on the same settled jumpers, with 0°N 15°E at the front. B and C from last time are gone: they read less well than A.";
+window.VERDICT = `<p><strong>Why A looks stretched:</strong> its body is an equal-area cylinder, which stretches the tropics about twice as tall as they are wide, while its yoke fits the whole of 0 to 60°N into 21cm. So Africa comes out long and Europe flat.</p>
+<p><strong>D, E and F share three changes.</strong> Latitude runs evenly enough that a continent keeps its shape. The map runs to 65°S 5–6cm above each edge. The rib and the last few rounds then go from there to the pole, so every hem and cuff ends in a band of ice.</p>
+<p><strong>My pick is D.</strong> It is conformal, so small shapes keep their angles everywhere. Like A it needs no body, so it works at any size or tension. E is D measured on the settled jumper; F spaces latitudes evenly instead.</p>`;
 window.NOTES = {
   knitted: {
-    good: ["The same map for every wearer: it doesn't depend on a body or on how the jumper hangs", "Africa and the southern continents are the largest and least distorted of the three"],
-    bad: ["The yoke fits 0 to about 60°N into its 21cm, so Europe is squashed and Scandinavia meets the neckline", "The front and back of the yoke run through the same latitudes, although the back is deeper for its short rows"],
+    good: ["The same map for every wearer", "Africa is the largest of the four"],
+    bad: ["Africa is about twice as tall as it should be for its width", "The yoke squashes Europe and runs Scandinavia into the neckline", "The cuffs and hem reach only about 85°S, so the ice is thin and broken"],
   },
-  radial: {
-    good: ["The yoke looks like a globe seen from the front: Europe, Greenland and the Mediterranean are in proportion", "One rule for the whole jumper, as on the hat"],
-    bad: ["Below the underarms the front is close to the centre point, so the southern half is squashed and Africa comes out smaller", "Directions to the sleeves sweep round near the elbows and leave streaks", "The hem reaches the pole only where the jumper comes closest to the centre, so Antarctica shows in patches, not right round"],
+  conformal: {
+    good: ["Continents keep their shapes: Africa is the right width for its height, and Europe and the Mediterranean are no longer flattened", "Antarctica is a solid band right round the hem and both cuffs", "Needs no body, as A doesn't"],
+    bad: ["Africa is a little smaller than in A", "The far north is enlarged as it nears the neck, as on any conformal map; the neck sits at about 64–70°N"],
   },
-  hybrid: {
-    good: ["The top looks the same as B's", "Below the underarms it's a clean cylinder: Africa stays whole, and each sleeve lines up with the body's side at the same height", "The hem is Antarctic all the way round, as on the hat"],
-    bad: ["The southern continents come out a little taller and narrower than A's", "It depends on the settle: every construction and size has to be settled offline first, and a different tension changes the stitches"],
+  "conformal-worn": {
+    good: ["The yoke reaches furthest north: Scandinavia and Greenland clear the neckline", "Takes in how the yoke actually spreads over the shoulders"],
+    bad: ["Africa sits higher and is smaller than in D", "Depends on the settle: every construction and size would need settling offline"],
+  },
+  equidistant: {
+    good: ["The simplest rule: a centimetre down the fabric is the same number of degrees everywhere on a piece", "No body needed"],
+    bad: ["Africa comes out a little taller than in D", "Europe and the far north spread wider over the shoulders"],
   },
 };
 window.HOW = "The body is Anny, NAVER Labs' parametric body model, made as Sweat Shop already makes its bodies. The jumper starts in Sweat Shop's blocked pose, moved to sit round the trunk and arms, and is then left to hang. Nothing is pinned: it rests on the shoulders and neck.";
@@ -150,9 +154,10 @@ window.FACTS = [
   ["In the pictures", "The pale vertical streaks on the backs are gaps where the drawn stitches pull apart, not part of the map"],
 ];
 window.DEFS = [
-  ["A · As knitted", "The projection the site uses now. Longitude is where a stitch's column starts round the neck. On the yoke, latitude comes from the stitch's distance down the fabric from the yoke's cone apex (radial); on the body and sleeves, from its round within the piece (an equal-area cylinder). Colours are fixed before settling, so settling only changes the drape."],
-  ["B · Worn, radial", "The hat's way, used on the whole jumper: each stitch takes the direction from one point inside the settled jumper, on the trunk's middle level with the underarms."],
-  ["C · Worn, radial and cylinder", "Above the underarms, the same as B. Below them, longitude is the way round an upright line through that point, and latitude comes from height: its sine falls evenly from the underarms to the hem, which makes the cylinder equal in area. The cuffs hang lower than the hem, so they stay at the pole."],
+  ["A · As knitted", "The site's map now. Longitude is where a stitch's column starts round the neck. On the yoke, latitude falls evenly with distance down from the yoke's cone apex. On the body and sleeves it falls by round, as an equal-area cylinder."],
+  ["D · Conformal", "Longitude as A. Latitude follows Mercator's rule along each column: each round moves the stitch by its height over the radius of its round. On the yoke, the circle shrinks as the neck nears, so the map runs out at about 70°N, as a polar map does. On the body and sleeves, the scale is set so that 65°S falls 6cm above the hem and 5cm above the cuff. From there to the pole the rest is even."],
+  ["E · Conformal, as worn", "The same as D, but rounds and their heights measured on the settled jumper rather than the knitted fabric."],
+  ["F · Even latitudes", "Longitude as A. Latitude falls evenly with distance: from the neck to the underarms, and from the underarms to 65°S, then evenly to the pole on the rib."],
 ];
 </script>
 <script>
@@ -160,8 +165,9 @@ window.DEFS = [
 const C ={ round: "Round yoke", fitted: "Fitted yoke", raglan: "Raglan" };
 const P = [
   { id: "knitted", n: "A", name: "As knitted", short: "The site's map, laid on the fabric. Settling only changes the drape." },
-  { id: "radial", n: "B", name: "Worn, radial", short: "Each stitch's direction from one point inside the settled jumper." },
-  { id: "hybrid", n: "C", name: "Worn, radial and cylinder", short: "Radial above the underarms; a cylinder by height below." },
+  { id: "conformal", n: "D", name: "Conformal", short: "Shapes kept true; ice on the hem and cuffs." },
+  { id: "conformal-worn", n: "E", name: "Conformal, as worn", short: "D, measured on the settled jumper." },
+  { id: "equidistant", n: "F", name: "Even latitudes", short: "Latitudes evenly spaced; ice on the hem and cuffs." },
 ];
 const ANGLES = [{ y: 0, name: "Front" }, { y: 35, name: "Three-quarter" }, { y: 90, name: "Side" }, { y: 180, name: "Back" }];
 const NOTES = window.NOTES || {};
