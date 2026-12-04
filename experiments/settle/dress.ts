@@ -377,6 +377,11 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
   const substeps = Number(process.env.SUBSTEPS ?? 10);
   const iterations = Number(process.env.ITERATIONS ?? 8);
   const reverse = process.env.ORDER === "reverse";
+  const twoWay = process.env.TWOWAY === "1";
+  const b2 = process.env.BACK ? Number(process.env.BACK) : undefined;
+  const back = new Float64Array(n * 3);
+  const backCount = new Float64Array(n);
+  const anchors = [...new Set([...anchor, ...other].filter((q) => q >= 0))];
   const h = 1 / fps / substeps;
   const grad = [0, 0, 0];
   const frames = Math.round((options.seconds ?? 6) * fps);
@@ -403,6 +408,10 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
           x[a] += s * dx; x[a + 1] += s * dy; x[a + 2] += s * dz;
           x[c] -= s * dx; x[c + 1] -= s * dy; x[c + 2] -= s * dz;
         }
+        if (twoWay) {
+          back.fill(0);
+          backCount.fill(0);
+        }
         for (const id of tethered) {
           const i = id * 3, a = anchor[id] * 3, b = other[id] >= 0 ? other[id] * 3 : a;
           const ax = (x[a] + x[b]) / 2, ay = (x[a + 1] + x[b + 1]) / 2, az = (x[a + 2] + x[b + 2]) / 2;
@@ -418,8 +427,19 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
             const along = cx * tx + cz * tz;
             cx -= along * tx; cz -= along * tz;
           }
-          x[i] += cx; x[i + 1] = ay + dy * f; x[i + 2] += cz;
+          const cy = ay + dy * f - x[i + 1];
+          if (twoWay) {
+            // Half the pull is the anchor's, the other way: shared out among all its tethers below, after the pass.
+            for (const q of b === a ? [a] : [a, b]) {
+              back[q] -= cx / 2; back[q + 1] -= cy / 2; back[q + 2] -= cz / 2;
+              backCount[q / 3]++;
+            }
+            x[i] += cx / 2; x[i + 1] += cy / 2; x[i + 2] += cz / 2;
+          } else {
+            x[i] += cx; x[i + 1] += cy; x[i + 2] += cz;
+          }
         }
+        if (twoWay) for (const q of anchors) if (backCount[q]) for (let c = 0; c < 3; c++) x[q * 3 + c] += back[q * 3 + c] / backCount[q] * (b2 ?? 1);
         // Out of the body, where any of it has gone in.
         if (pass % 4 === 3 || pass === iterations - 1) {
           for (const id of free) {
