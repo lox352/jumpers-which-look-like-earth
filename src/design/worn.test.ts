@@ -70,15 +70,14 @@ describe("the jumpers as worn", () => {
       return most / Math.max(10 / tension.stitchesPer10cm, 10 / tension.roundsPer10cm);
     };
     const tensions = [defaultTension, { stitchesPer10cm: 16, roundsPer10cm: 18 }, { stitchesPer10cm: 36, roundsPer10cm: 44 }];
-    // Smoothed over the rounds either side, the rise had stood the last of the rib 0.9cm off the short rows, the yoke 1.2cm off them.
-    for (const construction of ["round", "raglan"] as const) {
+    // Smoothed over the rounds either side, the rise had stood the last of the rib 0.9cm off the short rows, the yoke 1.2cm off them;
+    // and placed round by its share of its round alone, a fitted yoke's stitch at another tension stood up to six stitches off.
+    for (const construction of ["round", "fitted", "raglan"] as const) {
       for (const tension of tensions) {
         for (const neck of ["rib", "plain"] as const) {
           expect(worst(construction, tension, neck), `${construction} ${neck} at ${tension.stitchesPer10cm}x${tension.roundsPer10cm}`).toBeLessThan(2.5);
         }
       }
     }
-    // The fitted yoke at its own tension; at another its increases fall elsewhere, and a stitch and the one it is worked into can be laid apart.
-    expect(worst("fitted", defaultTension, "rib")).toBeLessThan(2.5);
   });
 });

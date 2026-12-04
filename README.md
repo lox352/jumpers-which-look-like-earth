@@ -62,7 +62,12 @@ yoke; the body and sleeves above their ribs, and the ribs - since a rib's
 share of the rounds changes with the tension: read as one, a loose
 tension's neck rib stood a couple of centimetres off its yoke. A neck with
 no rib is laid round for round at the foot of the rib, as its short rows
-come straight after it.
+come straight after it. Round a piece, a stitch is placed where the stitch
+it is worked into was, drifting back to its even share of the round over
+the next twelfth or so of the piece's rounds (stitches made by an increase
+go between their neighbours): placed by its index, each increase shifted
+every stitch after it, and a fitted yoke's stitches at a loose tension
+landed five or six stitches round from the ones they were worked into.
 
 ## The knitting
 

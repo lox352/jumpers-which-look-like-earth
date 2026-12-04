@@ -35,15 +35,17 @@ const GRID: Record<(typeof WORN_PIECES)[number], [number, number]> = {
   "sleeve-right": [56, 48],
   "sleeve-left": [56, 48],
 };
+/** How far down a piece, as a share of its rounds, a stitch's place round it comes to its share of its round, from where the stitch it is worked into is. */
+const LAG = 0.08;
 const MAGIC = 0x4e524f57; // "WORN": the surfaces only, read as one
-const MAGIC_PARTS = 0x3452574e; // "NWR4": in whole rounds, the yoke a row a round, with where each piece's parts meet
+const MAGIC_PARTS = 0x3552574e; // "NWR5": round each piece by where each stitch's column comes from; in whole rounds, the yoke a row a round, with where each piece's parts meet
 
 /**
  * Where each fabric stitch is on its piece, by stitch id: `t` down it, from
  * 0 at its first round to 1 at its last, counted in whole rounds - the short
- * rows between two whole rounds evenly between them - and `u` round it, from
- * 0 to 1 from the start of the round, a short row's stitch at the place of
- * the stitch it is worked into. `whole` marks the rounds that go all the way
+ * rows between two whole rounds evenly up each column - and `u` round it,
+ * from 0 to 1 from the start of the round, by where the stitch it is worked
+ * into is (see below), a short row's stitch at that place. `whole` marks the rounds that go all the way
  * round; `rowOf` is each round's place in whole rounds, of `rowsOf` its
  * piece's.
  */
@@ -52,7 +54,6 @@ export const placesOf = (k: Pick<Knitting, "stitches" | "rounds" | "roundPieces"
   const n = stitches.length;
   const t = new Float32Array(n).fill(NaN);
   const u = new Float32Array(n).fill(NaN);
-  const column = new Int32Array(n).fill(-1);
   const fab = rounds.map((round) => round.filter((id) => isFabric(stitches[id])));
   const whole = rounds.map((_, r) => (roundKinds[r] ?? "round") === "round");
   const rowsOf: Record<string, number> = {};
@@ -89,17 +90,57 @@ export const placesOf = (k: Pick<Knitting, "stitches" | "rounds" | "roundPieces"
     }
     r = end - 1;
   }
-  let width = 1;
+  /*
+   * Round the piece: where the stitch it is worked into is, eased towards its
+   * own share of the way round its round over the next LAG of the piece's
+   * rounds. Taken straight from its place in its round, a round that made
+   * its increases bunched together - as a fitted yoke does, where the body
+   * needs the room - moved every stitch after them round at once, and laid
+   * on a surface whose rounds made theirs elsewhere (another tension's), a
+   * stitch stood apart from the stitch it is worked into. A stitch worked
+   * into nothing - a make-one, an underarm cast on - goes between its
+   * neighbours; a piece's first round, by its share.
+   */
+  const ease = (piece: string) => Math.min(1, 1 / (LAG * Math.max(1, rowsOf[piece] ?? 1)));
+  const wrap = (d: number) => d - Math.round(d);
+  const fromBelow = (id: number, piece: string) => {
+    let sx = 0, sy = 0, any = false;
+    for (const q of worksInto(stitches[id])) {
+      if (Number.isNaN(u[q]) || roundPieces[roundOf[q]] !== piece) continue;
+      sx += Math.cos(2 * Math.PI * u[q]);
+      sy += Math.sin(2 * Math.PI * u[q]);
+      any = true;
+    }
+    return any ? (Math.atan2(sy, sx) / (2 * Math.PI) + 1) % 1 : NaN;
+  };
   fab.forEach((ids, r) => {
     if (!ids.length) return;
-    if (whole[r]) width = ids.length;
-    const rows = rowsOf[roundPieces[r]];
-    ids.forEach((id, c) => {
-      const below = worksInto(stitches[id]).find((p) => column[p] >= 0);
-      column[id] = whole[r] || below === undefined ? c : column[below];
-      u[id] = (column[id] + 0.5) / width;
-      t[id] = rows > 1 ? (Number.isNaN(rowAt[id]) ? rowOf[r] : rowAt[id]) / (rows - 1) : 0;
-    });
+    const piece = roundPieces[r];
+    const rows = rowsOf[piece];
+    const below = ids.map((id) => fromBelow(id, piece));
+    if (!whole[r]) {
+      // A short row: where the stitch below it is, or the stitch before it.
+      ids.forEach((id, c) => (u[id] = Number.isNaN(below[c]) ? (c ? u[ids[c - 1]] : 0) : below[c]));
+    } else if (below.every(Number.isNaN)) {
+      ids.forEach((id, c) => (u[id] = (c + 0.5) / ids.length));
+    } else {
+      // Unwrapped round the round, the gaps filled in between the stitches either side.
+      const known = below.map((v, c) => [c, v] as const).filter(([, v]) => !Number.isNaN(v));
+      const line = new Float64Array(ids.length).fill(NaN);
+      let last = known[0][1];
+      for (const [c, v] of known) last = line[c] = last + wrap(v - last);
+      const n = ids.length;
+      known.forEach(([c], i) => {
+        const [c2, v2] = i + 1 < known.length ? [known[i + 1][0], line[known[i + 1][0]]] : [known[0][0] + n, line[known[0][0]] + 1];
+        for (let q = c + 1; q < c2; q++) line[q % n] = line[c] + ((q - c) / (c2 - c)) * (v2 - line[c]) - (q >= n ? 1 : 0);
+      });
+      const k = ease(piece);
+      ids.forEach((id, c) => {
+        const share = (c + 0.5) / n;
+        u[id] = (((line[c] + k * wrap(share - line[c])) % 1) + 1) % 1;
+      });
+    }
+    ids.forEach((id) => (t[id] = rows > 1 ? (Number.isNaN(rowAt[id]) ? rowOf[r] : rowAt[id]) / (rows - 1) : 0));
   });
   return { t, u, fab, whole, rowOf, rowsOf };
 };
@@ -162,7 +203,7 @@ export const packWorn = (k: Knitting, cm: Float32Array): ArrayBuffer => {
     if (!list.length) return out;
     // Each whole round, read round at C evenly spaced places.
     const around = (r: number) => {
-      const ids = fab[r];
+      const ids = [...fab[r]].sort((a, b) => u[a] - u[b]);
       const at = new Float32Array(C * 3);
       for (let j = 0; j < C; j++) {
         const want = (j + 0.5) / C;
