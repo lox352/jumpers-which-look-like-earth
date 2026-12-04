@@ -49,7 +49,7 @@ export const knitInWorker = (choice: Choice): Promise<Knitted> => {
       else resolve(event.data);
     };
     worker!.addEventListener("message", listen);
-    worker!.postMessage({ id, choice });
+    worker!.postMessage({ id, choice, base: new URL("./", document.baseURI).href });
   });
 };
 

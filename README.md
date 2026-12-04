@@ -32,6 +32,16 @@ the colours follow a drag at once (`src/earth/dye.ts`).
   rounds, at sixteen places down each piece. The map uses the fabric's own
   lengths times those, so it works at any tension.
 
+## The jumper as worn
+
+The jumper on the page is the one settled on a body with physics
+(`experiments/settle`), arms down, as it hangs when worn - for every
+construction and size. Each settled jumper is kept as a surface a piece,
+its place in space by how far down the piece and round it, packed to 86KB
+in `public/worn/` (`src/design/worn.ts`; `experiments/settle/worn.run.ts`
+makes them). The page fetches only the one it shows, and lays every
+stitch on it, so a jumper at any tension hangs as the settled one did.
+
 ## The knitting
 
 - **Ribs.** The neck, the hem and the cuffs are k1, p1 rib, each knitted in

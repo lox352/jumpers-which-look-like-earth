@@ -4,6 +4,7 @@ import { fabricOf } from "../earth/fabric";
 import { hangFor } from "../earth/meridians";
 import { adjacentStitchDistance } from "../knitting/constants";
 import { pose } from "../knitting/physics/pose";
+import { unpackWorn, wornPositions, type Worn } from "../design/worn";
 import { isFabric, worksInto } from "../knitting/pattern/Stitch";
 import { ribsOf } from "../earth/ribs";
 import type { Knitted } from "./knitted";
@@ -14,15 +15,33 @@ import type { Knitted } from "./knitted";
  * and the jumper blocked out in space with its arms held out (the pose). Half
  * a second for a medium; done again only when the counts change.
  */
-self.onmessage = (event: MessageEvent<{ id: number; choice: Choice }>) => {
-  const { id, choice } = event.data;
+/** The surfaces of each jumper as worn, fetched once each. */
+const worns = new Map<string, Promise<Worn | undefined>>();
+const wornFor = (base: string, choice: Choice) => {
+  const name = `${choice.construction}-${choice.size}`;
+  let one = worns.get(name);
+  if (!one) {
+    one = fetch(new URL(`worn/${name}.bin`, base))
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then(unpackWorn)
+      .catch(() => undefined);
+    worns.set(name, one);
+  }
+  return one;
+};
+
+self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: string }>) => {
+  const { id, choice, base } = event.data;
   try {
+    const worn = await wornFor(base, choice);
     const { knitted, counts } = knit(choice);
     const { knitting } = knitted;
     // Laid on the globe as the jumper hangs when worn: see earth/meridians.
     const cmPerUnit = 10 / choice.tension.stitchesPer10cm / adjacentStitchDistance;
     const fabric = fabricOf(knitting, cmPerUnit, hangFor(choice.construction, choice.size));
-    const { positions } = pose(knitting, { armAngle: 8 });
+    // As it hangs on a body, where the jumper has been settled on one: else blocked flat, its arms out.
+    const posed = pose(knitting, { armAngle: 8 }).positions;
+    const positions = worn ? wornPositions(knitting, worn, cmPerUnit, posed) : posed;
     const n = fabric.ids.length;
     const { stitches, rounds, roundPieces, roundKinds } = knitting;
 

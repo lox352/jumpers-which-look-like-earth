@@ -53,3 +53,10 @@ from hangs.json, to check it against the one measured directly. `scenes.run.ts` 
 scene for each, `render.html` draws one with three.js and `shoot.mjs` takes
 pictures of it in headless Chromium; `shoot-all.sh` does all of it for the
 comparison page in `page/`.
+
+## For the site
+
+Once every size is settled, two runs put it in the site:
+
+    npx vitest run --config experiments/settle/vitest.config.ts hang.run   # src/earth/hangs.json: how each hangs, for the map
+    npx vitest run --config experiments/settle/vitest.config.ts worn.run   # public/worn/*.bin: each as worn, for the 3D jumper
