@@ -82,13 +82,22 @@ piece is read part by part - the neck, the short rows and the rest of the
 yoke; the body and sleeves above their ribs, and the ribs - since a rib's
 share of the rounds changes with the tension: read as one, a loose
 tension's neck rib stood a couple of centimetres off its yoke. A neck with
-no rib is laid round for round at the foot of the rib, as its short rows
-come straight after it. Round a piece, a stitch is placed where the stitch
-it is worked into was, drifting back to its even share of the round over
+no rib is as deep a yoke - the rib's rounds are the yoke's - so its cast-on
+is laid where the top of the rib was, and every stitch as far down its
+column from there, counted in rows, as on the ribbed yoke: its short rows,
+straight after the cast-on, come at the top of the back, where the ribbed
+one's rib was. (Laid round for round from the foot of the rib, as it was,
+the neck hole came out nine centimetres longer round, and lower.)
+
+Round a piece, a stitch is placed where the stitch it is worked into was, drifting back to its even share of the round over
 the next twelfth or so of the piece's rounds (stitches made by an increase
 go between their neighbours): placed by its index, each increase shifted
 every stitch after it, and a fitted yoke's stitches at a loose tension
 landed five or six stitches round from the ones they were worked into.
+Each stitch is drawn as a square along its round and up to what it is worked
+into; a short row worked back, wrong side facing, runs the other way, so its
+squares are turned to run as the round below does - else every other short
+row faced into the jumper and was drawn as dark as its inside.
 
 ## The knitting
 

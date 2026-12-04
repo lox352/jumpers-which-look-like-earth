@@ -128,6 +128,14 @@ self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: 
           across[i * 3 + k] =
             fab.length <= 2 ? 0 : gp < near && gn < near ? positions[next * 3 + k] - positions[prev * 3 + k] : 2 * (gn <= gp ? positions[next * 3 + k] - p : p - positions[prev * 3 + k]);
         }
+        // A short row worked back, wrong side facing, runs the other way round: turned to run as the round below does, so
+        // that the stitch faces out of the jumper, not into it, and is not drawn dark as the inside is.
+        const j = below === undefined ? -1 : fabric.index[below];
+        if (!isWhole && j >= 0) {
+          let dot = 0;
+          for (let k = 0; k < 3; k++) dot += across[i * 3 + k] * across[j * 3 + k];
+          if (dot < 0) for (let k = 0; k < 3; k++) across[i * 3 + k] = -across[i * 3 + k];
+        }
         // Up the fabric: from this stitch to what it is worked into, or the stitch before it.
         const parent = stitches[s].links.find((l) => fabric.index[l] >= 0);
         if (parent !== undefined) for (let k = 0; k < 3; k++) up[i * 3 + k] = positions[parent * 3 + k] - positions[s * 3 + k];
