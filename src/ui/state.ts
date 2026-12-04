@@ -28,7 +28,9 @@ export const defaultYarns: Design["yarns"] = ["#526b9b", "#515e36", "#f1f1e7", "
 export const defaultYarnNames: Design["yarnNames"] = ["Clyde Blue", "Moss", "White", "Camel"];
 
 export const defaultDesign = (): Design => ({
-  construction: "round",
+  // Of the three, the one whose rounds come nearest the room a body needs at
+  // each depth of the yoke - its stitches the least stretched or bunched.
+  construction: "fitted",
   neck: "rib",
   size: "m",
   stitchesPer10cm: defaultTension.stitchesPer10cm,

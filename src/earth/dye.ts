@@ -33,18 +33,21 @@ const isLand = (y: number) => y !== Yarn.Ocean;
 /**
  * The same, kept to Fair Isle's two yarns a round.
  *
+ * The desert is knitted as land: with four yarns to choose two from, the
+ * sand took the desert belts' rounds from the green and broke up the
+ * continents, so it is left out, and the choice is among sea, land and ice.
  * Each round's ground is its commonest yarn. Its pattern yarn is the
  * commonest of the others over that round and the three either side of it, so
  * that it changes in bands rather than flickering from round to round; and
  * every stitch in neither takes whichever of the two is its own kind - land
- * for land, sea for sea. On the Earth that comes out as climate bands: ice
- * round the poles, green through the temperate rounds and sand across the
- * desert belts, a shaded Fair Isle ground for nothing.
+ * for land, sea for sea. On the Earth that comes out as bands: ice round the
+ * poles, and land and sea between.
  */
 export const twoARound = (fabric: Pick<Fabric, "round" | "rounds">, yarns: Uint8Array, out = new Uint8Array(yarns.length)): Uint8Array => {
   const R = fabric.rounds;
+  const as = (y: number) => (y === Yarn.Desert ? Yarn.Land : y);
   const counts = new Int32Array(R * 4);
-  for (let i = 0; i < yarns.length; i++) counts[fabric.round[i] * 4 + yarns[i]]++;
+  for (let i = 0; i < yarns.length; i++) counts[fabric.round[i] * 4 + as(yarns[i])]++;
   const ground = new Int8Array(R).fill(-1);
   const figure = new Int8Array(R).fill(-1);
   for (let r = 0; r < R; r++) {
@@ -62,7 +65,7 @@ export const twoARound = (fabric: Pick<Fabric, "round" | "rounds">, yarns: Uint8
   }
   for (let i = 0; i < yarns.length; i++) {
     const r = fabric.round[i];
-    const y = yarns[i];
+    const y = as(yarns[i]);
     const g = ground[r];
     const f = figure[r];
     out[i] = y === g || y === f ? y : f >= 0 && isLand(y) === isLand(f) ? f : g;

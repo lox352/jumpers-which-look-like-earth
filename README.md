@@ -46,11 +46,15 @@ construction and size. Each settled jumper is kept as a surface a piece,
 its place in space by how far down the piece and round it, packed to 86KB
 in `public/worn/` (`src/design/worn.ts`; `experiments/settle/worn.run.ts`
 makes them). The page fetches only the one it shows, and lays every
-stitch on it, so a jumper at any tension hangs as the settled one did. Each
-piece is read part by part - the neck, the short rows and the rest of the
-yoke; the body and sleeves above their ribs, and the ribs - since a rib's
-and the short rows' shares of the rounds change with the tension: read as
-one, a loose tension's neck rib stood a couple of centimetres off its yoke.
+stitch on it, so a jumper at any tension hangs as the settled one did. A
+place down a piece is counted in whole rounds, the short rows between the
+whole rounds either side of them: counted in rows, the short rows at the
+back pushed the front's next round as far down as they are, a gap at the
+front between it and the round it is worked into. Each piece is read part
+by part - the neck's rib and the rest of the yoke; the body and sleeves
+above their ribs, and the ribs - since a rib's share of the rounds changes
+with the tension: read as one, a loose tension's neck rib stood a couple of
+centimetres off its yoke. A neck with no rib is read as one with its yoke.
 
 ## The knitting
 
@@ -60,11 +64,30 @@ one, a loose tension's neck rib stood a couple of centimetres off its yoke.
   the cap of the globe above the neck, or below the hem - each counting for
   half, so that with the ice caps the neck is ice (`src/earth/ribs.ts`,
   `oneYarnARib` in `src/earth/dye.ts`).
-- **A plain neck**, if chosen: the same rounds knitted plain from the
-  cast-on on the main needles, in the Earth's colours, rolling over a
-  little at the edge as plain knitting does (`neck` in `src/design/grade.ts`).
-  The jumper on the page is still the ribbed one as settled; the roll is not
-  shown.
+- **A plain neck**, if chosen: no rib - from the cast-on, on the main
+  needles, straight into the short rows (a raglan knits one round first, to
+  place its markers), the rib's rounds given to the yoke so it is as deep,
+  the Earth right up to the edge, which rolls over a little as plain
+  knitting does (`neck` in `src/design/grade.ts`). The jumper on the page is
+  still the ribbed one as settled; the roll is not shown.
+- **The fitted yoke is the default**: of the three, its rounds come nearest
+  the room a body needs at each depth of the yoke - the root mean square of
+  the log of each sector's room over its stitches (`Shaper.unevenness` in
+  `src/knitting/fitted/body.ts`) at 28 x 32, the mean over the yoke's
+  rounds:
+
+  | Size | Round | Fitted | Raglan |
+  | ---- | ----- | ------ | ------ |
+  | XS   | 0.159 | 0.050  | 0.348  |
+  | M    | 0.141 | 0.046  | 0.452  |
+  | 4XL  | 0.142 | 0.062  | 0.796  |
+
+  It takes the columns as running straight down from the neck, which is
+  hardest on the raglan, whose columns turn at its lines.
+- **Two yarns a round**, if chosen, knits the desert as land and chooses
+  each round's two from sea, land and ice: with the desert among them, the
+  sand took the desert belts' rounds from the green and broke up the
+  continents (`twoARound` in `src/earth/dye.ts`).
 - **Raglan lines.** Each is a bar of two plain stitches with its marker down
   the middle, the increases worked just outside it (`src/design/grade.ts`).
 - **The poles.** Ice only beyond 60 degrees north or south, and nothing but

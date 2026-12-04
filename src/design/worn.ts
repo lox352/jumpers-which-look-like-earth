@@ -9,14 +9,17 @@ import { isFabric, seen, worksInto } from "../knitting/pattern/Stitch";
  * construction and size at another tension has the same pieces with more
  * or fewer stitches, and takes its shape from the same surfaces.
  *
- * Read part by part: a piece's place down it is measured within its parts -
- * the yoke's neck, its short rows and the rest; the body's and each
- * sleeve's plain rounds and their rib - and each part is read off the same
+ * A piece's place down it is counted in whole rounds, a short row's between
+ * the whole rounds either side of it: counted in rows, the short rows at the
+ * back pushed the front's rounds after them as far down, leaving a gap at the
+ * front between those rounds and the ones they are worked into.
+ *
+ * And read part by part: the yoke's neck rib and the rest; the body's and
+ * each sleeve's plain rounds and their rib - each part read off the same
  * part of the surface. Their shares of a piece's rounds change with the
- * tension: a rib has six rounds at least and the short rows are three pairs
- * at any, so read as one, a loose tension's neck rib was read off the top of
- * its yoke, and the yoke below the short rows off further down, leaving a
- * gap between them at the front.
+ * tension: a rib has six rounds at least, so read as one, a loose tension's
+ * neck rib was read off the top of its yoke, and the yoke below it off
+ * further down. A neck with no rib is read as one with the yoke.
  */
 
 export const WORN_PIECES = ["yoke", "body", "sleeve-right", "sleeve-left"] as const;
@@ -28,13 +31,16 @@ const GRID: Record<(typeof WORN_PIECES)[number], [number, number]> = {
   "sleeve-left": [56, 48],
 };
 const MAGIC = 0x4e524f57; // "WORN": the surfaces only, read as one
-const MAGIC_PARTS = 0x3252574e; // "NWR2": with where each piece's parts meet
+const MAGIC_PARTS = 0x3352574e; // "NWR3": in whole rounds, with where each piece's parts meet
 
 /**
  * Where each fabric stitch is on its piece, by stitch id: `t` down it, from
- * 0 at its first round to 1 at its last, and `u` round it, from 0 to 1 from
- * the start of the round - a short row's stitch at the place of the stitch
- * it is worked into. `whole` marks the rounds that go all the way round.
+ * 0 at its first round to 1 at its last, counted in whole rounds - the short
+ * rows between two whole rounds evenly between them - and `u` round it, from
+ * 0 to 1 from the start of the round, a short row's stitch at the place of
+ * the stitch it is worked into. `whole` marks the rounds that go all the way
+ * round; `rowOf` is each round's place in whole rounds, of `rowsOf` its
+ * piece's.
  */
 export const placesOf = (k: Pick<Knitting, "stitches" | "rounds" | "roundPieces" | "roundKinds">) => {
   const { stitches, rounds, roundPieces, roundKinds } = k;
@@ -43,9 +49,20 @@ export const placesOf = (k: Pick<Knitting, "stitches" | "rounds" | "roundPieces"
   const u = new Float32Array(n).fill(NaN);
   const column = new Int32Array(n).fill(-1);
   const fab = rounds.map((round) => round.filter((id) => isFabric(stitches[id])));
-  const rowsOf: Record<string, number> = {};
-  const rowOf = fab.map((ids, r) => (ids.length ? (rowsOf[roundPieces[r]] = (rowsOf[roundPieces[r]] ?? 0) + 1) - 1 : -1));
   const whole = rounds.map((_, r) => (roundKinds[r] ?? "round") === "round");
+  const rowsOf: Record<string, number> = {};
+  const rowOf = fab.map((ids, r) => (ids.length && whole[r] ? (rowsOf[roundPieces[r]] = (rowsOf[roundPieces[r]] ?? 0) + 1) - 1 : -1));
+  // Short rows evenly between the whole rounds either side of them.
+  for (let r = 0; r < fab.length; r++) {
+    if (!fab[r].length || whole[r]) continue;
+    let end = r;
+    while (end < fab.length && fab[end].length && !whole[end] && roundPieces[end] === roundPieces[r]) end++;
+    let above = r - 1;
+    while (above >= 0 && !(rowOf[above] >= 0 && whole[above] && roundPieces[above] === roundPieces[r])) above--;
+    const from = above < 0 ? -1 : rowOf[above];
+    for (let q = r; q < end; q++) rowOf[q] = from + (q - r + 1) / (end - r + 1);
+    r = end - 1;
+  }
   let width = 1;
   fab.forEach((ids, r) => {
     if (!ids.length) return;
@@ -63,9 +80,10 @@ export const placesOf = (k: Pick<Knitting, "stitches" | "rounds" | "roundPieces"
 
 /**
  * Where each piece's parts meet, as places down it (as `t` in placesOf): two
- * a piece, at the half rows between parts. The yoke's are above and below its
- * short rows; the body's and the sleeves' both where their rib begins.
- * NaN where a piece has no such parts.
+ * a piece, at the half rounds between parts - both the same, as each piece
+ * now has two parts. The yoke's where its neck rib ends; the body's and the
+ * sleeves' where their rib begins. NaN where a piece has no such parts, as a
+ * yoke with no rib at its neck.
  */
 export const partsOf = (k: Pick<Knitting, "stitches" | "rounds" | "roundPieces" | "roundKinds">, places = placesOf(k)): Float32Array => {
   const { fab, whole, rowOf, rowsOf } = places;
@@ -76,10 +94,10 @@ export const partsOf = (k: Pick<Knitting, "stitches" | "rounds" | "roundPieces" 
     const at = (row: number) => (row - 0.5) / (rows - 1);
     const mine = fab.map((_, r) => r).filter((r) => k.roundPieces[r] === piece && fab[r].length);
     if (piece === "yoke") {
-      const short = mine.filter((r) => !whole[r]);
-      if (!short.length) return;
-      out[p * 2] = at(rowOf[short[0]]);
-      out[p * 2 + 1] = at(rowOf[short[short.length - 1]] + 1);
+      const neck = mine.slice(0, Math.max(0, mine.findIndex((r) => !whole[r])));
+      const rib = neck.filter((r) => fab[r].some((id) => seen(k.stitches[id]) === "p1"));
+      if (!rib.length) return;
+      out[p * 2] = out[p * 2 + 1] = at(rowOf[rib[rib.length - 1]] + 1);
     } else {
       const rib = mine.find((r) => fab[r].some((id) => seen(k.stitches[id]) === "p1"));
       if (rib === undefined) return;

@@ -99,6 +99,9 @@ describe("each construction on the globe", () => {
       const kept = twoARound(f, raw);
       expect(yarnStats(f, raw).manyYarnRounds).toBeGreaterThan(0);
       expect(yarnStats(f, kept).manyYarnRounds).toBe(0);
+      // No desert: the Sahara's sand knitted as land.
+      expect(raw.includes(Yarn.Desert)).toBe(true);
+      expect(kept.includes(Yarn.Desert)).toBe(false);
       // At the identity the front of the divide is the Gulf of Guinea.
       const atDivide = of("body").filter((i) => Math.abs(f.lon[i]) < 2 && f.lat[i] > -3);
       const sea = dye(f, identity(), globe());

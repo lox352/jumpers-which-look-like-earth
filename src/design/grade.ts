@@ -15,7 +15,7 @@ import { Shaper, bodyFor } from "../knitting/fitted/body";
  * again only when one of those changes.
  *
  * All three are knitted top down in one piece, from the neck: a ribbed
- * neck (or a plain one, rolling over at its edge), German short rows to raise the back of it, the yoke, a dividing
+ * neck (or none, the cast-on its edge), German short rows to raise the back of it, the yoke, a dividing
  * round that puts the sleeves on hold and casts on the underarms, the body
  * to a ribbed hem, then each sleeve picked up round its underarm and
  * decreased to a ribbed cuff. They differ only in where the yoke grows:
@@ -68,7 +68,12 @@ export const sizes: SizeSpec[] = [
 /** Shetland jumper weight, the yarn of Fair Isle: 28 stitches and 32 rounds to 10cm on 3.25mm needles. */
 export const defaultTension: Tension = { stitchesPer10cm: 28, roundsPer10cm: 32 };
 
-/** The neck's edge: k1, p1 rib, or plain knitting from the cast-on, which rolls over at the edge. */
+/**
+ * The neck's edge: k1, p1 rib, or none - from the cast-on straight into the
+ * short rows (a raglan knitting one round first, to place its markers), the
+ * yoke as deep as ever, so the rounds the rib had are the yoke's. The edge
+ * rolls over a little, as plain knitting does.
+ */
 export type Neck = "rib" | "plain";
 
 export interface Choice {
@@ -91,6 +96,7 @@ export interface Counts {
   top: number;
   cuff: number;
   yoke: number;
+  /** Rounds of the neck's rib - with no rib, the one round placing a raglan's markers, or none. */
   neckRib: number;
   /** Yoke rounds after the short rows, before the dividing round. */
   yokeRounds: number;
@@ -187,19 +193,27 @@ export const roundYokeCounts = (c: Counts): number[] => {
 };
 
 /**
- * The cast-on and the neck's edge, as many rounds either way: k1, p1 rib on
- * the finer needles, or plain on the main ones from the start, the Earth
- * knitted into it from the cast-on - a rolled neck.
+ * The cast-on and the neck's edge: k1, p1 rib on the finer needles; or with
+ * no rib, on the main ones from the start, straight into the short rows -
+ * after the round that places a raglan's markers, if there is one.
  */
-const neckAndRib = (c: Counts, neck: Neck, markers: RoundSpec[]): RoundSpec[] => [
-  ...(neck === "plain" ? [{ type: "needles", to: "main" } as RoundSpec] : []),
-  { type: "castOn", count: c.neck, slot: "A", check: "neck" },
-  { type: "join" },
-  ...markers,
-  { type: "rounds", count: markers.length ? c.neckRib - 1 : c.neckRib, slot: "A", ...(neck === "plain" ? {} : { sequence: ["k", "p"] }) },
-  ...(neck === "plain" ? [] : [{ type: "needles", to: "main" } as RoundSpec]),
-  { type: "shortRows", ...shortRowsFor(c.neck), slot: "A" },
-];
+const neckAndRib = (c: Counts, neck: Neck, markers: RoundSpec[]): RoundSpec[] =>
+  neck === "plain"
+    ? [
+        { type: "needles", to: "main" },
+        { type: "castOn", count: c.neck, slot: "A", check: "neck" },
+        { type: "join" },
+        ...markers,
+        { type: "shortRows", ...shortRowsFor(c.neck), slot: "A" },
+      ]
+    : [
+        { type: "castOn", count: c.neck, slot: "A", check: "neck" },
+        { type: "join" },
+        ...markers,
+        { type: "rounds", count: markers.length ? c.neckRib - 1 : c.neckRib, slot: "A", sequence: ["k", "p"] },
+        { type: "needles", to: "main" },
+        { type: "shortRows", ...shortRowsFor(c.neck), slot: "A" },
+      ];
 
 /** The yoke of a round or a fitted sweater: the same counts, the increases placed evenly or where a body needs them. */
 const roundYoke = (c: Counts, spec: SizeSpec, tension: Tension, fitted: boolean): RoundSpec[] => {
@@ -382,6 +396,12 @@ export const specOf = (id: string): SizeSpec => {
 export const scriptFor = ({ construction, size: sizeId, tension, neck = "rib" }: Choice): { size: Size; counts: Counts } => {
   const spec = specOf(sizeId);
   const c = countsFor(spec, tension);
+  // No rib: the rounds it had go to the yoke, but for a raglan's round placing its markers.
+  if (neck === "plain") {
+    const kept = construction === "raglan" ? 1 : 0;
+    c.yokeRounds += c.neckRib - kept;
+    c.neckRib = kept;
+  }
   let yoke: RoundSpec[];
   let start: RoundSpec[];
   if (construction === "raglan") {
@@ -389,7 +409,7 @@ export const scriptFor = ({ construction, size: sizeId, tension, neck = "rib" }:
     const yokeOf = raglanYoke(c, r);
     c.neck = yokeOf.neck;
     const at = [r.back / 2, r.back / 2 + r.sleeve, r.back / 2 + r.sleeve + r.back, r.back / 2 + 2 * r.sleeve + r.back];
-    start = neckAndRib(c, neck, [{ type: "rounds", count: 1, slot: "A", ...(neck === "plain" ? {} : { sequence: ["k", "p"] }), markers: at.map((after, i) => ({ after, place: lines[i] })) }]);
+    start = neckAndRib(c, neck, [{ type: "rounds", count: 1, slot: "A", ...(neck === "plain" ? {} : { sequence: ["k", "p"] as ("k" | "p")[] }), markers: at.map((after, i) => ({ after, place: lines[i] })) }]);
     yoke = yokeOf.rounds;
   } else {
     start = neckAndRib(c, neck, []);

@@ -58,7 +58,7 @@ export function Panel({ design, change, knitted, yarnCounts, stats }: Props) {
           <input type="checkbox" checked={design.neck === "plain"} onChange={(e) => change({ neck: e.target.checked ? "plain" : "rib" })} />
           <span>
             <strong>Plain neck</strong>
-            <small>No rib: knit from the cast-on, the Earth right up to the edge, which rolls over a little as plain knitting does.</small>
+            <small>No rib: from the cast-on straight into the short rows, the Earth right up to the edge, which rolls over a little as plain knitting does.</small>
           </span>
         </label>
       </section>
@@ -196,7 +196,7 @@ export function Panel({ design, change, knitted, yarnCounts, stats }: Props) {
             <small>
               {stats
                 ? design.twoARound
-                  ? `As Fair Isle is knitted: ${stats.changed.toLocaleString()} stitches change to keep ${stats.manyYarnRounds} rounds to two yarns.`
+                  ? `As Fair Isle is knitted, the desert as land: ${stats.changed.toLocaleString()} stitches change to keep ${stats.manyYarnRounds} rounds to two yarns.`
                   : `${stats.manyYarnRounds} of ${stats.rounds} rounds use three or four yarns. Keep them to two, as Fair Isle is knitted.`
                 : "As Fair Isle is knitted."}
             </small>
@@ -210,7 +210,8 @@ export function Panel({ design, change, knitted, yarnCounts, stats }: Props) {
           <dl>
             <dt>Neck</dt>
             <dd>
-              Cast on {knitted.counts.neck}, {knitted.choice.neck === "plain" ? "knit" : "rib"} {knitted.counts.neckRib} rounds
+              Cast on {knitted.counts.neck},{" "}
+              {knitted.choice.neck !== "plain" ? `rib ${knitted.counts.neckRib} rounds` : knitted.counts.neckRib ? "knit a round, then the short rows" : "then the short rows"}
             </dd>
             <dt>Yoke</dt>
             <dd>Short rows at the back, then up to {knitted.counts.yoke} stitches</dd>

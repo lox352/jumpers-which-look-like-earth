@@ -17,6 +17,11 @@ describe("a design's link", () => {
     expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i", { ...defaultDesign(), neck: "plain" }).neck).toBe("rib");
   });
 
+  it("starts fitted, as the yoke nearest a body's shape", () => {
+    expect(defaultDesign().construction).toBe("fitted");
+    expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4").construction).toBe("round");
+  });
+
   it("has the ice caps unless asked not to", () => {
     expect(defaultDesign().iceCaps).toBe(true);
     expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/-").iceCaps).toBe(false);
