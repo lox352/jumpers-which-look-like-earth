@@ -96,3 +96,23 @@ export const yarnStats = (fabric: Pick<Fabric, "round" | "rounds">, raw: Uint8Ar
   if (kept) for (let i = 0; i < raw.length; i++) if (kept[i] !== raw[i]) changed++;
   return { rounds: total, manyYarnRounds: many, changed };
 };
+
+/**
+ * Each rib - the neck's, the hem's, each cuff's - in one yarn: the one the
+ * Earth puts under most of it. `groups` gives each stitch's rib, or -1 for a
+ * stitch in none, which keeps its own.
+ */
+export const oneYarnARib = (yarns: Uint8Array, groups: Int32Array, out = new Uint8Array(yarns.length)): Uint8Array => {
+  let n = 0;
+  for (let i = 0; i < groups.length; i++) n = Math.max(n, groups[i] + 1);
+  const counts = new Int32Array(n * 4);
+  for (let i = 0; i < yarns.length; i++) if (groups[i] >= 0) counts[groups[i] * 4 + yarns[i]]++;
+  const modal = new Uint8Array(n);
+  for (let g = 0; g < n; g++) {
+    let best = 0;
+    for (let y = 1; y < 4; y++) if (counts[g * 4 + y] > counts[g * 4 + best]) best = y;
+    modal[g] = best;
+  }
+  for (let i = 0; i < yarns.length; i++) out[i] = groups[i] >= 0 ? modal[groups[i]] : yarns[i];
+  return out;
+};

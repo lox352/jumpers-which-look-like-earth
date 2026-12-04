@@ -1,5 +1,6 @@
 import type { Choice, Counts } from "../design/grade";
 import type { Fabric } from "../earth/fabric";
+import type { SweaterStitches } from "../knitting/pattern/knitted";
 
 /** A jumper knitted and laid out, as the worker sends it back. */
 export interface Knitted {
@@ -25,6 +26,12 @@ export interface Knitted {
   /** How many chart rows each piece has. */
   rows: Record<string, number>;
   stitchCount: number;
+  /** Per fabric stitch: 1 for a purl, as seen from outside. */
+  purl: Uint8Array;
+  /** Per fabric stitch: which rib it is in - the neck's, the hem's, a cuff's - or -1. */
+  rib: Int32Array;
+  /** The knitting itself, every stitch and step, for the chart. */
+  built: SweaterStitches;
 }
 
 let worker: Worker | undefined;

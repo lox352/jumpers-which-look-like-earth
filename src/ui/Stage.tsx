@@ -91,6 +91,7 @@ const stitchesOf = (k: Knitted, material: THREE.Material): THREE.InstancedMesh =
 };
 
 const DEG = Math.PI / 180;
+const PURL = 0.5;
 
 export function Stage({ knitted, yarnOf, palette, mode, onTurn, onView, facing }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -282,11 +283,13 @@ export function Stage({ knitted, yarnOf, palette, mode, onTurn, onView, facing }
     if (!state || !mesh || !yarnOf || !knitted || yarnOf.length !== knitted.stitchCount) return;
     const rgb = palette.map((hex) => new THREE.Color(hex));
     const out = mesh.instanceColor!.array as Float32Array;
+    // A purl, in the ribs, is the back of a stitch: its bump in shadow, so the rib reads as ribs.
     for (let i = 0; i < yarnOf.length; i++) {
       const c = rgb[yarnOf[i]];
-      out[i * 3] = c.r;
-      out[i * 3 + 1] = c.g;
-      out[i * 3 + 2] = c.b;
+      const shade = knitted.purl[i] ? PURL : 1;
+      out[i * 3] = c.r * shade;
+      out[i * 3 + 1] = c.g * shade;
+      out[i * 3 + 2] = c.b * shade;
     }
     mesh.instanceColor!.needsUpdate = true;
     state.dirty = true;

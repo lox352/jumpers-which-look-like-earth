@@ -1,0 +1,177 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { countedAt, viewChart } from "../knitting/reading/counted";
+import { holdRegions } from "../knitting/reading/holds";
+import { makeOnesAtMarkers } from "../knitting/reading/marker-routes";
+import { currentRun, positionOf, roundNames, roundWhats, totals, whereYouAre } from "../knitting/reading/progress";
+import { keyEntryAt } from "../knitting/reading/stitch-key";
+import { type ChartView, chartViews, viewFollowedAt } from "../knitting/reading/views";
+import Chart from "./chart/Chart";
+import { faceAfter, holdsIn, needleChangesIn, turnsIn } from "./chart/chart-marks";
+import ViewTabs from "./chart/ViewTabs";
+import { dyed, paletteOf, pieces } from "./charting";
+import { KeySheet } from "./components/KnitKey";
+import KnittingPanel from "./components/KnittingPanel";
+import Button from "./components/ui/Button";
+import type { Knitted } from "./knitted";
+
+interface Props {
+  knitted: Knitted;
+  /** Each fabric stitch's yarn, in the fabric's order. */
+  yarnOf: Uint8Array;
+  yarns: readonly string[];
+  names: readonly string[];
+}
+
+const pattern = { pieces };
+const undoLimit = 100;
+
+/** Where the knitting has got to on this jumper - its construction, size and tension - kept on the device. */
+const progressKey = ({ choice }: Knitted) =>
+  `jwle-progress:${choice.construction}:${choice.size}:${choice.tension.stitchesPer10cm}:${choice.tension.roundsPer10cm}`;
+const readProgress = (key: string) => {
+  try {
+    return Math.max(0, Number(localStorage.getItem(key)) || 0);
+  } catch {
+    return 0;
+  }
+};
+
+const percentKnitted = (worked: number, percent: number) => `${worked > 0 && percent < 1 ? "Under 1" : Math.floor(percent)}%`;
+
+/**
+ * The charts, as Sweat Shop has them: every stitch of the jumper in the yarn
+ * the Earth puts under it, a tab a view - from the neck, then the body and
+ * each sleeve as they are taken up - and, knitting, the panel that says what
+ * the next stitches are, with the chart following the needle.
+ */
+export function ChartPage({ knitted, yarnOf, yarns, names: yarnNames }: Props) {
+  const { built } = knitted;
+  const key = progressKey(knitted);
+  const last = built.stitches.length - 1;
+  const [progress, setStored] = useState(() => Math.min(readProgress(key), last));
+  const [history, setHistory] = useState<number[]>([]);
+  const [knitting, setKnitting] = useState(false);
+  const [chosenView, setChosenView] = useState<string>();
+  const [keyOpen, setKeyOpen] = useState(false);
+  const closeKey = useCallback(() => setKeyOpen(false), []);
+
+  const moveTo = useCallback(
+    (next: number) => {
+      const to = Math.max(0, Math.min(next, last));
+      setStored(to);
+      try {
+        localStorage.setItem(key, String(to));
+      } catch {
+        // Not kept, where the device will not keep it.
+      }
+    },
+    [key, last],
+  );
+  const setProgress = useCallback(
+    (next: number) => {
+      setHistory((past) => [...past.slice(-(undoLimit - 1)), progress]);
+      moveTo(next);
+    },
+    [moveTo, progress],
+  );
+  const undo = useCallback(() => {
+    const previous = history.at(-1);
+    if (previous === undefined) return;
+    moveTo(previous);
+    setHistory((past) => past.slice(0, -1));
+  }, [history, moveTo]);
+  useEffect(() => {
+    if (knitting) setChosenView(undefined);
+    setKeyOpen(false);
+  }, [knitting]);
+
+  // The yarns: a slot each, and the stitches in them. The shape of the chart is read off the knitting, which only changes with the size.
+  const palette = useMemo(() => paletteOf(yarns, yarnNames), [yarns, yarnNames]);
+  const stitches = useMemo(() => dyed(built.stitches, knitted.fabric.ids, yarnOf), [built, knitted.fabric.ids, yarnOf]);
+
+  const { view: counted, index } = countedAt(pattern, built, progress);
+  const holds = useMemo(() => holdRegions(built.stitches, built.holds), [built]);
+  const views = useMemo(() => chartViews(built, pieces), [built]);
+  const knittingIn = views[viewFollowedAt(views, built, progress)];
+  const finished = useMemo(() => views.filter((one) => !one.stageOf), [views]);
+  const tabOf = (view?: ChartView) => view?.stageOf ?? view?.id;
+  const chosen = !knitting ? views.find((one) => one.id === chosenView) : undefined;
+  const shownView = chosen && chosen.id !== tabOf(knittingIn) ? chosen : knittingIn;
+  const chart = shownView ? viewChart(built, counted, shownView) : { layout: counted.layout, markers: counted.markers };
+  const makeOnes = useMemo(() => makeOnesAtMarkers({ stitches: built.stitches, knitting: built.knitting }), [built]);
+
+  const names = useMemo(() => roundNames(index), [index]);
+  const whats = useMemo(() => roundWhats(index), [index]);
+  const counts = totals(index, progress);
+  const position = positionOf(stitches, progress, index);
+  const turnIds = useMemo(() => built.stitches.filter((stitch) => stitch.type === "turn").map((stitch) => stitch.id), [built]);
+  const face = faceAfter(turnIds, progress);
+  const run = currentRun(stitches, progress, index);
+  const currentStitch = run ? keyEntryAt(stitches, run.startId)?.id : undefined;
+
+  return (
+    <div className={knitting ? "chart-screen knit-screen" : "chart-screen knit-screen is-looking"}>
+      <section className="section chart-page" data-view={shownView?.id} aria-label="Chart">
+        {!knitting && finished.length > 1 && shownView && (
+          <ViewTabs views={finished} shown={tabOf(shownView)!} current={tabOf(knittingIn)} onShow={setChosenView} />
+        )}
+        <Chart
+          key={shownView?.id}
+          stitches={stitches}
+          rounds={counted.rounds}
+          layout={chart.layout}
+          markers={chart.markers}
+          palette={palette}
+          progress={progress}
+          follow={knitting}
+          onJump={knitting ? setProgress : undefined}
+          labels={whats}
+          names={names}
+          pieces={pieces}
+          kinds={counted.kinds}
+          roundPieces={counted.pieces}
+          holdRegions={holds}
+        />
+      </section>
+      {knitting ? (
+        <KnittingPanel
+          stitches={stitches}
+          index={index}
+          palette={palette}
+          progress={progress}
+          setProgress={setProgress}
+          onStop={() => setKnitting(false)}
+          canUndo={history.length > 0}
+          onUndo={undo}
+          onOpenKey={() => setKeyOpen(true)}
+          makeOnesAtMarkers={makeOnes}
+        />
+      ) : (
+        <section className="stage-bar look-bar" aria-label="Your progress">
+          <div className="stage-bar-text">
+            <strong>{position.finished ? "Finished" : whereYouAre(position)}</strong>
+            <span className="quiet">{position.finished ? "100%" : percentKnitted(counts.worked, counts.percent)} knitted</span>
+          </div>
+          <Button variant="quiet" onClick={() => setKeyOpen(true)}>
+            Key
+          </Button>
+          <Button variant="primary" onClick={() => setKnitting(true)}>
+            {position.finished ? "See the last stitch" : counts.worked > 0 ? "Keep knitting" : "Start knitting"}
+          </Button>
+        </section>
+      )}
+      {keyOpen && (
+        <KeySheet
+          stitches={stitches}
+          palette={palette}
+          current={currentStitch}
+          needles={needleChangesIn(stitches, built.rounds, names)}
+          holds={holdsIn(stitches, built.rounds, pieces)}
+          turns={turnsIn(stitches, built.rounds)}
+          face={face}
+          onClose={closeKey}
+        />
+      )}
+    </div>
+  );
+}

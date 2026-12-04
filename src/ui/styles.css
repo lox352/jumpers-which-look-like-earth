@@ -15,6 +15,24 @@
   --serif: "Instrument Serif", Georgia, serif;
   --sans: "Instrument Sans Variable", "Instrument Sans", system-ui, sans-serif;
   --panel: 384px;
+  /* Sweat Shop's names for them, which its chart and knitting panel are drawn in. */
+  --paper-raised: var(--card);
+  --paper-sunk: var(--paper-2);
+  --ink-soft: var(--ink-2);
+  --ink-faint: #66605a;
+  --crimson: #b8402c;
+  --crimson-dark: #8f2e1f;
+  --display: var(--sans);
+  --body: var(--sans);
+  --text-xs: 0.8rem;
+  --text-s: 0.9rem;
+  --text-m: 1rem;
+  --text-l: 1.15rem;
+  --text-xl: 1.45rem;
+  --text-display: 2.1rem;
+  --radius: 4px;
+  --radius-small: 2px;
+  --radius-sheet: 12px;
   color-scheme: light;
 }
 
@@ -467,81 +485,223 @@ button {
   margin: 0;
 }
 
-/* The charts. */
-.charts {
+/*
+ * The charts: Sweat Shop's, filling the work's room. Its knitting screen is
+ * the whole of a phone; here it is the space beside the panel.
+ */
+.chart-screen {
   position: absolute;
   inset: 0;
-  overflow: auto;
-  padding: 18px 24px 48px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--paper);
+  --gutter: 0.75rem;
+  --foot: 0rem;
 }
-.chart-bar {
-  position: sticky;
-  left: 0;
+
+.chart-screen > .status {
+  margin: auto;
+}
+
+
+/* All but the chart and panel is put away; a warning that progress is not
+   being saved is not something to put away. */
+.knit-screen > :not(.chart-page, .knitting-panel, .look-bar, .key-sheet, .storage-notice) {
+  display: none;
+}
+
+.knit-screen > .storage-notice {
+  margin: 0;
+  border-radius: 0;
+}
+
+.knit-screen .chart-page,
+.chart-fills .chart-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.knit-screen .chart-frame,
+.chart-fills .chart-frame {
+  /* For the way back to the stitch, over the foot of the chart: see .chart-back. */
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+
+.knit-screen .chart-frame > :not(.chart-scroll, .chart-yarn-numbers, .chart-back),
+.chart-fills .chart-frame > :not(.chart-scroll, .chart-yarn-numbers, .chart-back) {
+  display: none;
+}
+
+/* Over a chart that fills the screen: clear of the way out in the corner, and no taller than a few lines, scrolling where a design has many yarns. */
+.knit-screen .chart-yarn-numbers,
+.chart-fills .chart-yarn-numbers {
+  flex: none;
+  max-height: 5.6rem;
+  margin: 0;
+  padding: 0.5rem 4rem 0.4rem 0.75rem;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--rule);
+}
+
+/* Looking around, the way out is beside the views above it. */
+.is-looking .chart-yarn-numbers {
+  padding-right: 0.75rem;
+}
+
+.knit-screen .chart-scroll,
+.chart-fills .chart-scroll {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  padding: 0.5rem;
+}
+
+.knit-screen .knitting-panel {
+  position: relative;
+  margin: 0;
+}
+
+/*
+ * The chart's views, each its own chart: tabs above it, the one
+ * being shown filled in, the one the knitting is in saying so.
+ */
+.view-tabs {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
-  max-width: min(100%, 920px);
-  margin-bottom: 18px;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
 }
-.chart-bar p {
-  flex: 1 1 320px;
-  margin: 0;
-  font-size: 13px;
-  color: var(--ink-2);
-}
-.piece {
-  margin: 0 0 28px;
-}
-.piece figcaption {
-  position: sticky;
-  left: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  max-width: calc(100vw - var(--panel) - 48px);
-  margin-bottom: 8px;
-}
-.piece h3 {
-  margin: 0;
-  font: 26px/1 var(--serif);
-}
-.piece figcaption span {
-  font-size: 13px;
-  color: var(--muted);
-}
-.quiet {
-  margin-left: auto;
+
+.view-tab {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.05rem;
+  padding: 0.45rem 0.8rem;
+  font: inherit;
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: var(--text-s);
+  line-height: 1.1;
+  color: var(--ink);
+  background: var(--paper-raised);
   border: 1px solid var(--rule);
-  background: var(--card);
-  border-radius: 999px;
-  padding: 3px 12px;
-  font-size: 12.5px;
+  border-radius: var(--radius);
+  cursor: pointer;
 }
-.quiet:hover {
-  border-color: var(--ink-2);
+
+.view-tab .quiet {
+  font-family: var(--body);
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--text-xs);
 }
-.canvas-wrap {
-  position: relative;
+
+.view-tab.is-shown {
+  border-color: var(--crimson);
+  box-shadow: inset 0 -3px 0 var(--crimson);
 }
-.canvas-wrap canvas {
+
+@media (hover: hover) {
+  .view-tab:hover {
+    border-color: var(--ink-faint);
+  }
+}
+
+/* Looking around, not knitting: the views in one row beside the way out, and the bar in the panel's place. */
+.is-looking .view-tabs {
+  flex: none;
+  flex-wrap: nowrap;
+  /* The row ends where the way out begins: a view scrolled to is never under it. */
+  margin: 0 3.75rem 0 0;
+  padding: 0.5rem 0.5rem 0.4rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.is-looking .view-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.is-looking .view-tab {
+  flex: none;
+  min-height: 44px;
+  justify-content: center;
+}
+
+/* The rounds written out, where a knitter has asked for them, stay to hand under the chart; its symbols are in the key, a button away. */
+.is-looking .chart-frame > .chart-help {
   display: block;
-  border-radius: 4px;
-  box-shadow: 0 0 0 1px rgba(28, 27, 24, 0.1);
-  image-rendering: pixelated;
-  cursor: crosshair;
+  flex: none;
+  max-height: 40%;
+  margin: 0;
+  overflow-y: auto;
+  padding: 0 0.75rem;
+  border-top: 1px solid var(--rule);
 }
-.tip {
-  position: absolute;
-  transform: translate(12px, -130%);
-  padding: 5px 9px;
-  border-radius: 8px;
-  background: var(--ink);
-  color: var(--paper);
-  font-size: 12px;
+
+.is-looking .chart-frame > .chart-help > summary {
+  padding: 0.6rem 0;
+}
+
+.is-looking .chart-frame > .chart-help:has(.stitch-key) {
+  display: none;
+}
+
+/* Looking back at the time it took, the panel under the chart is about that, and the chart has what room is left: its rounds in words are put away. */
+.is-timing .chart-frame > .chart-help {
+  display: none;
+}
+
+.look-bar {
+  margin: 0;
+  gap: 0.9rem;
+}
+
+/* The bar under the chart: where the knitting is, and the way back to it. */
+.stage-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem var(--gutter) calc(0.6rem + env(safe-area-inset-bottom, 0px));
+  background: var(--paper-raised);
+  border-top: 2px solid var(--crimson);
+}
+
+.stage-bar-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.stage-bar-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  pointer-events: none;
-  z-index: 2;
+}
+
+.stage-bar-text .quiet {
+  font-size: var(--text-s);
+  color: var(--ink-soft);
+}
+
+.stage-bar .btn {
+  flex: none;
 }
 
 /* A phone, or a narrow window: the jumper above, the panel below. */
@@ -593,10 +753,27 @@ button {
     right: 12px;
     bottom: 12px;
   }
-  .charts {
-    padding: 14px;
-  }
-  .piece figcaption {
-    max-width: calc(100vw - 28px);
-  }
+}
+
+/* No way out in the corner here: the tabs above have it. */
+.chart-screen.is-looking .view-tabs {
+  margin-right: 0;
+}
+.chart-screen .chart-yarn-numbers {
+  padding-right: 0.75rem;
+}
+
+/* Read by a screen reader, not seen. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Said quietly, as Sweat Shop's chart and knitting panel say it. */
+.chart-screen .quiet {
+  color: var(--ink-faint);
 }

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Choice } from "../design/grade";
-import { dye, twoARound, yarnStats } from "../earth/dye";
+import { dye, oneYarnARib, twoARound, yarnStats } from "../earth/dye";
 import { globe } from "../earth/globe";
 import { type Mat3, turned } from "../earth/rotation";
-import { Chart } from "./Chart";
+import { ChartPage } from "./ChartPage";
 import { Globe } from "./Globe";
 import { Panel } from "./Panel";
 import { type DragMode, Stage, type View } from "./Stage";
@@ -61,8 +61,8 @@ export function App() {
       });
   }, [choice]);
 
-  // Each stitch's yarn: the Earth under it, and kept to two a round if asked.
-  const raw = useMemo(() => (knitted ? dye(knitted.fabric, design.earth, cells) : undefined), [knitted, design.earth, cells]);
+  // Each stitch's yarn: the Earth under it, each rib in the yarn under most of it, and kept to two a round if asked.
+  const raw = useMemo(() => (knitted ? oneYarnARib(dye(knitted.fabric, design.earth, cells), knitted.rib) : undefined), [knitted, design.earth, cells]);
   const yarnOf = useMemo(() => (knitted && raw && design.twoARound ? twoARound(knitted.fabric, raw) : raw), [knitted, raw, design.twoARound]);
   const stats = useMemo(() => (knitted && raw ? yarnStats(knitted.fabric, raw, yarnOf) : undefined), [knitted, raw, yarnOf]);
   const yarnCounts = useMemo(() => {
@@ -164,7 +164,10 @@ export function App() {
             </div>
             {(busy || error) && <p className={error ? "status error" : "status"}>{error ? `Something went wrong knitting this: ${error}` : "Knitting…"}</p>}
           </div>
-          {tab === "charts" && <Chart knitted={knitted} yarnOf={yarnOf} palette={design.yarns} names={design.yarnNames} tension={choice.tension} />}
+          {tab === "charts" && knitted && yarnOf && (
+            <ChartPage key={`${knitted.id}`} knitted={knitted} yarnOf={yarnOf} yarns={design.yarns} names={design.yarnNames} />
+          )}
+          {tab === "charts" && !knitted && <p className="status">{error ? `Something went wrong knitting this: ${error}` : "Knitting…"}</p>}
         </section>
         <Panel design={design} change={change} knitted={knitted} yarnCounts={yarnCounts} stats={stats} />
       </main>

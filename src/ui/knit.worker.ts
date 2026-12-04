@@ -5,6 +5,7 @@ import { hangFor } from "../earth/meridians";
 import { adjacentStitchDistance } from "../knitting/constants";
 import { pose } from "../knitting/physics/pose";
 import { isFabric, worksInto } from "../knitting/pattern/Stitch";
+import { ribsOf } from "../earth/ribs";
 import type { Knitted } from "./knitted";
 
 /**
@@ -70,6 +71,7 @@ self.onmessage = (event: MessageEvent<{ id: number; choice: Choice }>) => {
         if (parent !== undefined) for (let k = 0; k < 3; k++) up[i * 3 + k] = positions[parent * 3 + k] - positions[s * 3 + k];
       });
     });
+    const { purl, rib } = ribsOf(knitting, fabric.index, n);
     const result: Knitted = {
       id,
       choice,
@@ -88,8 +90,11 @@ self.onmessage = (event: MessageEvent<{ id: number; choice: Choice }>) => {
       roundPieces,
       rows: rowsOf,
       stitchCount: n,
+      purl,
+      rib,
+      built: knitted,
     };
-    (self as unknown as Worker).postMessage(result, [at.buffer, across.buffer, up.buffer, row.buffer, column.buffer, place.buffer]);
+    (self as unknown as Worker).postMessage(result, [at.buffer, across.buffer, up.buffer, row.buffer, column.buffer, place.buffer, purl.buffer, rib.buffer]);
   } catch (error) {
     (self as unknown as Worker).postMessage({ id, error: String(error) });
   }

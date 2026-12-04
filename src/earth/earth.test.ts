@@ -3,7 +3,8 @@ import { knit, defaultTension, constructions } from "../design/grade";
 import { fabricOf, PIECES } from "./fabric";
 import { hangFor } from "./meridians";
 import { isFabric } from "../knitting/pattern/Stitch";
-import { dye, twoARound, yarnStats } from "./dye";
+import { dye, oneYarnARib, twoARound, yarnStats } from "./dye";
+import { ribsOf } from "./ribs";
 import { globe, yarnAt, Yarn } from "./globe";
 import { describe as describeM, decode, encode, facing, identity, apply, axisAngle, turned } from "./rotation";
 
@@ -121,3 +122,32 @@ describe("at another tension", () => {
   });
 });
 
+
+describe("the ribs", () => {
+  it.each(constructions.map((c) => c.id))("finds the %s jumper's neck, hem and two cuffs, each in one yarn", (construction) => {
+    const { knitted } = knit({ construction, size: "m", tension: defaultTension });
+    const fabric = fabricOf(knitted.knitting);
+    const { purl, rib } = ribsOf(knitted.knitting, fabric.index, fabric.ids.length);
+    const groups = new Set(rib.filter((g) => g >= 0));
+    expect(groups.size).toBe(4);
+    // Each rib: about half purls, and its stitches on one piece; the neck's is the first round, cast on.
+    for (const g of groups) {
+      const at = [...rib.keys()].filter((i) => rib[i] === g);
+      const purls = at.filter((i) => purl[i]).length;
+      expect(purls / at.length).toBeGreaterThan(0.3);
+      expect(new Set(at.map((i) => fabric.piece[i])).size).toBe(1);
+    }
+    expect(rib[0]).toBe(0);
+    // Nothing but the ribs is purled.
+    for (let i = 0; i < purl.length; i++) if (purl[i]) expect(rib[i]).toBeGreaterThanOrEqual(0);
+    const raw = dye(fabric, facing(20, 0, 0), globe());
+    const one = oneYarnARib(raw, rib);
+    for (const g of groups) {
+      const yarns = [...rib.keys()].filter((i) => rib[i] === g).map((i) => one[i]);
+      expect(new Set(yarns).size).toBe(1);
+      const counts = [0, 1, 2, 3].map((y) => [...rib.keys()].filter((i) => rib[i] === g && raw[i] === y).length);
+      expect(counts[yarns[0]]).toBe(Math.max(...counts));
+    }
+    for (let i = 0; i < raw.length; i++) if (rib[i] < 0) expect(one[i]).toBe(raw[i]);
+  });
+});
