@@ -3,7 +3,7 @@ import { readFileSync } from "fs";
 import { constructions, defaultTension, knit, sizes } from "./grade";
 import { packWorn, unpackWorn, WORN_PIECES, wornPositions } from "./worn";
 import { pose } from "../knitting/physics/pose";
-import { isFabric } from "../knitting/pattern/Stitch";
+import { isFabric, worksInto } from "../knitting/pattern/Stitch";
 
 describe("the jumpers as worn", () => {
   it("are there for every construction and size the site offers", () => {
@@ -45,5 +45,37 @@ describe("the jumpers as worn", () => {
     for (const id of fabricIds(other)) expect(Number.isFinite(laid[id * 3])).toBe(true);
     const was = height(shape, 1, fabricIds(knitted.knitting));
     expect(Math.abs(height(laid, cmOther, fabricIds(other)) - was) / was).toBeLessThan(0.03);
+  });
+
+  it("lay a loose tension's neck, short rows and yoke each on their own part, with no gap between them", () => {
+    for (const construction of ["round", "fitted", "raglan"] as const) {
+      const cmAt = 10 / defaultTension.stitchesPer10cm / 2;
+      const { knitted } = knit({ construction, size: "m", tension: defaultTension });
+      const shape = Float32Array.from(pose(knitted.knitting, { armAngle: 8 }).positions, (v) => v * cmAt);
+      const worn = unpackWorn(packWorn(knitted.knitting, shape));
+      // The worst a stitch is from the stitch it is worked into, up the yoke: a short row's turn, a make-one, are a little apart already.
+      const worstOf = (tension: typeof defaultTension, neck: "rib" | "plain") => {
+        const k = knit({ construction, size: "m", tension, neck }).knitted.knitting;
+        const cm = 10 / tension.stitchesPer10cm / 2;
+        const laid = wornPositions(k, worn, cm, new Float32Array(k.stitches.length * 3).fill(NaN));
+        let worst = 0;
+        k.rounds.forEach((round, r) => {
+          if (k.roundPieces[r] !== "yoke") return;
+          for (const id of round) {
+            if (!isFabric(k.stitches[id])) continue;
+            for (const below of worksInto(k.stitches[id])) {
+              if (!isFabric(k.stitches[below])) continue;
+              worst = Math.max(worst, Math.hypot(...[0, 1, 2].map((a) => (laid[id * 3 + a] - laid[below * 3 + a]) * cm)));
+            }
+          }
+        });
+        return worst;
+      };
+      const standard = worstOf(defaultTension, "rib");
+      // Read as one, a loose tension's ribbed neck stood 2.5cm off its yoke at the front.
+      for (const [tension, neck] of [[{ stitchesPer10cm: 16, roundsPer10cm: 18 }, "rib"], [{ stitchesPer10cm: 36, roundsPer10cm: 44 }, "plain"]] as const) {
+        expect(worstOf(tension, neck), `${construction} at ${tension.stitchesPer10cm}x${tension.roundsPer10cm}`).toBeLessThan(standard + (2 * 10) / tension.roundsPer10cm);
+      }
+    }
   });
 });

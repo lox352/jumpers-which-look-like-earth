@@ -1,5 +1,5 @@
 import type { Knitting } from "../knitting/pattern/knitting";
-import { isFabric, worksInto } from "../knitting/pattern/Stitch";
+import { isFabric, seen, worksInto } from "../knitting/pattern/Stitch";
 
 /**
  * A jumper as it hangs when worn, settled on a body by experiments/settle,
@@ -8,6 +8,15 @@ import { isFabric, worksInto } from "../knitting/pattern/Stitch";
  * of points, in centimetres, read between them. A jumper of the same
  * construction and size at another tension has the same pieces with more
  * or fewer stitches, and takes its shape from the same surfaces.
+ *
+ * Read part by part: a piece's place down it is measured within its parts -
+ * the yoke's neck, its short rows and the rest; the body's and each
+ * sleeve's plain rounds and their rib - and each part is read off the same
+ * part of the surface. Their shares of a piece's rounds change with the
+ * tension: a rib has six rounds at least and the short rows are three pairs
+ * at any, so read as one, a loose tension's neck rib was read off the top of
+ * its yoke, and the yoke below the short rows off further down, leaving a
+ * gap between them at the front.
  */
 
 export const WORN_PIECES = ["yoke", "body", "sleeve-right", "sleeve-left"] as const;
@@ -18,7 +27,8 @@ const GRID: Record<(typeof WORN_PIECES)[number], [number, number]> = {
   "sleeve-right": [56, 48],
   "sleeve-left": [56, 48],
 };
-const MAGIC = 0x4e524f57; // "WORN"
+const MAGIC = 0x4e524f57; // "WORN": the surfaces only, read as one
+const MAGIC_PARTS = 0x3252574e; // "NWR2": with where each piece's parts meet
 
 /**
  * Where each fabric stitch is on its piece, by stitch id: `t` down it, from
@@ -51,9 +61,51 @@ export const placesOf = (k: Pick<Knitting, "stitches" | "rounds" | "roundPieces"
   return { t, u, fab, whole, rowOf, rowsOf };
 };
 
+/**
+ * Where each piece's parts meet, as places down it (as `t` in placesOf): two
+ * a piece, at the half rows between parts. The yoke's are above and below its
+ * short rows; the body's and the sleeves' both where their rib begins.
+ * NaN where a piece has no such parts.
+ */
+export const partsOf = (k: Pick<Knitting, "stitches" | "rounds" | "roundPieces" | "roundKinds">, places = placesOf(k)): Float32Array => {
+  const { fab, whole, rowOf, rowsOf } = places;
+  const out = new Float32Array(WORN_PIECES.length * 2).fill(NaN);
+  WORN_PIECES.forEach((piece, p) => {
+    const rows = rowsOf[piece];
+    if (!rows || rows < 2) return;
+    const at = (row: number) => (row - 0.5) / (rows - 1);
+    const mine = fab.map((_, r) => r).filter((r) => k.roundPieces[r] === piece && fab[r].length);
+    if (piece === "yoke") {
+      const short = mine.filter((r) => !whole[r]);
+      if (!short.length) return;
+      out[p * 2] = at(rowOf[short[0]]);
+      out[p * 2 + 1] = at(rowOf[short[short.length - 1]] + 1);
+    } else {
+      const rib = mine.find((r) => fab[r].some((id) => seen(k.stitches[id]) === "p1"));
+      if (rib === undefined) return;
+      out[p * 2] = out[p * 2 + 1] = at(rowOf[rib]);
+    }
+  });
+  return out;
+};
+
+/** A place down a piece, from its parts as one knitting has them (`from`) to its parts as another has them (`to`): linear within each part. */
+const throughParts = (t: number, from: [number, number], to: [number, number]): number => {
+  if (![...from, ...to].every(Number.isFinite)) return t;
+  const knots = [[0, 0], [from[0], to[0]], [from[1], to[1]], [1, 1]];
+  for (let i = 1; i < knots.length; i++) {
+    const [a, A] = knots[i - 1];
+    const [b, B] = knots[i];
+    if (t > b && i < knots.length - 1) continue;
+    return b > a ? A + ((t - a) / (b - a)) * (B - A) : B;
+  }
+  return t;
+};
+
 /** The surfaces of a jumper settled at `cm` (three numbers a stitch, by id), packed to send. */
 export const packWorn = (k: Knitting, cm: Float32Array): ArrayBuffer => {
-  const { t, u, fab, whole } = placesOf(k);
+  const places = placesOf(k);
+  const { t, u, fab, whole } = places;
   const grids = WORN_PIECES.map((piece) => {
     const [R, C] = GRID[piece];
     const list = fab.map((_, r) => r).filter((r) => k.roundPieces[r] === piece && whole[r] && fab[r].length > 2);
@@ -86,14 +138,15 @@ export const packWorn = (k: Knitting, cm: Float32Array): ArrayBuffer => {
     }
     return out;
   });
-  // A header, then each grid as millimetres in sixteen bits.
-  const header = 2 + WORN_PIECES.length * 2;
+  // A header - each grid's size, then where each piece's parts meet - then each grid as millimetres in sixteen bits.
+  const header = 2 + WORN_PIECES.length * 4;
   const points = grids.reduce((a, g) => a + g.length, 0);
   const buffer = new ArrayBuffer(header * 4 + points * 2);
-  const head = new Uint32Array(buffer, 0, header);
-  head[0] = MAGIC;
+  const head = new Uint32Array(buffer, 0, 2 + WORN_PIECES.length * 2);
+  head[0] = MAGIC_PARTS;
   head[1] = WORN_PIECES.length;
   WORN_PIECES.forEach((piece, p) => [head[2 + p * 2], head[3 + p * 2]] = GRID[piece]);
+  new Float32Array(buffer, (2 + WORN_PIECES.length * 2) * 4, WORN_PIECES.length * 2).set(partsOf(k, places));
   const body = new Int16Array(buffer, header * 4, points);
   let o = 0;
   for (const g of grids) for (let v = 0; v < g.length; v++) body[o++] = Math.round(g[v] * 10);
@@ -101,20 +154,23 @@ export const packWorn = (k: Knitting, cm: Float32Array): ArrayBuffer => {
 };
 
 export interface Worn {
-  pieces: Record<string, { rows: number; cols: number; at: Float32Array }>;
+  /** Each piece's surface, and where its parts meet down it (see partsOf), if the file says. */
+  pieces: Record<string, { rows: number; cols: number; at: Float32Array; parts?: [number, number] }>;
 }
 
 export const unpackWorn = (buffer: ArrayBuffer): Worn => {
   const head = new Uint32Array(buffer, 0, 2);
-  if (head[0] !== MAGIC) throw new Error("not a worn jumper");
+  if (head[0] !== MAGIC && head[0] !== MAGIC_PARTS) throw new Error("not a worn jumper");
   const count = head[1];
   const sizes = new Uint32Array(buffer, 8, count * 2);
   let offset = 8 + count * 8;
+  const parts = head[0] === MAGIC_PARTS ? new Float32Array(buffer, offset, count * 2) : undefined;
+  if (parts) offset += count * 8;
   const pieces: Worn["pieces"] = {};
   for (let p = 0; p < count; p++) {
     const [rows, cols] = [sizes[p * 2], sizes[p * 2 + 1]];
     const raw = new Int16Array(buffer, offset, rows * cols * 3);
-    pieces[WORN_PIECES[p]] = { rows, cols, at: Float32Array.from(raw, (v) => v / 10) };
+    pieces[WORN_PIECES[p]] = { rows, cols, at: Float32Array.from(raw, (v) => v / 10), parts: parts && [parts[p * 2], parts[p * 2 + 1]] };
     offset += rows * cols * 3 * 2;
   }
   return { pieces };
@@ -127,13 +183,18 @@ export const unpackWorn = (buffer: ArrayBuffer): Worn => {
  * left at `fallback`'s place.
  */
 export const wornPositions = (k: Knitting, worn: Worn, cmPerUnit: number, fallback: Float32Array): Float32Array => {
-  const { t, u } = placesOf(k);
+  const places = placesOf(k);
+  const { t, u } = places;
+  const mine = partsOf(k, places);
   const out = Float32Array.from(fallback);
   k.stitches.forEach((_, id) => {
-    const grid = worn.pieces[k.roundPieces[roundOfStitch(k, id)] ?? ""];
+    const piece = k.roundPieces[roundOfStitch(k, id)] ?? "";
+    const grid = worn.pieces[piece];
     if (!grid || !Number.isFinite(t[id])) return;
-    const { rows, cols, at } = grid;
-    const y = Math.max(0, Math.min(1, t[id])) * (rows - 1);
+    const { rows, cols, at, parts } = grid;
+    const p = WORN_PIECES.indexOf(piece as (typeof WORN_PIECES)[number]);
+    const down = parts ? throughParts(t[id], [mine[p * 2], mine[p * 2 + 1]], parts) : t[id];
+    const y = Math.max(0, Math.min(1, down)) * (rows - 1);
     const i = Math.min(rows - 2, Math.floor(y));
     const fy = y - i;
     const x = u[id] * cols - 0.5;

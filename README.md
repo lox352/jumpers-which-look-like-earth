@@ -40,7 +40,11 @@ construction and size. Each settled jumper is kept as a surface a piece,
 its place in space by how far down the piece and round it, packed to 86KB
 in `public/worn/` (`src/design/worn.ts`; `experiments/settle/worn.run.ts`
 makes them). The page fetches only the one it shows, and lays every
-stitch on it, so a jumper at any tension hangs as the settled one did.
+stitch on it, so a jumper at any tension hangs as the settled one did. Each
+piece is read part by part - the neck, the short rows and the rest of the
+yoke; the body and sleeves above their ribs, and the ribs - since a rib's
+and the short rows' shares of the rounds change with the tension: read as
+one, a loose tension's neck rib stood a couple of centimetres off its yoke.
 
 ## The knitting
 
