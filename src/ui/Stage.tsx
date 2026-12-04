@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import type { Knitted } from "./knitted";
-import { type Mat3, type Vec3, axisAngle, fromWorld, multiply } from "../earth/rotation";
+import { type Mat3, type Vec3, aboutPoles, axisAngle, fromWorld, multiply } from "../earth/rotation";
 
 /** Which way the jumper is seen from, in its own frame: see earth/rotation. */
 export interface View {
@@ -18,6 +18,8 @@ interface Props {
   yarnOf?: Uint8Array;
   palette: string[];
   mode: DragMode;
+  /** The Earth's turn inside the jumper, for turning it about its own poles. */
+  earth: Mat3;
   /** Turn the Earth by this, in the jumper's frame. */
   onTurn: (turn: Mat3) => void;
   onView: (view: View) => void;
@@ -93,7 +95,7 @@ const stitchesOf = (k: Knitted, material: THREE.Material): THREE.InstancedMesh =
 const DEG = Math.PI / 180;
 const PURL = 0.5;
 
-export function Stage({ knitted, yarnOf, palette, mode, onTurn, onView, facing }: Props) {
+export function Stage({ knitted, yarnOf, palette, mode, earth, onTurn, onView, facing }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const three = useRef<{
     renderer: THREE.WebGLRenderer;
@@ -109,8 +111,8 @@ export function Stage({ knitted, yarnOf, palette, mode, onTurn, onView, facing }
     dirty: boolean;
     place: () => void;
   }>();
-  const props = useRef({ mode, onTurn, onView });
-  props.current = { mode, onTurn, onView };
+  const props = useRef({ mode, earth, onTurn, onView });
+  props.current = { mode, earth, onTurn, onView };
 
   // The scene, once.
   useEffect(() => {
@@ -175,37 +177,87 @@ export function Stage({ knitted, yarnOf, palette, mode, onTurn, onView, facing }
     };
     loop();
 
-    // Dragging: turn the Earth, or walk round the jumper.
+    /*
+     * Dragging: turn the Earth, or walk round the jumper. One finger turns
+     * the Earth only about its own poles; two turn it any way - their twist
+     * about the line of sight, their moving together about the axis square
+     * to it - and never zoom, as a pinch does walking round. With a mouse,
+     * alt-drag turns it any way.
+     */
     let last: { x: number; y: number } | undefined;
     const pointers = new Map<number, { x: number; y: number }>();
-    let pinch = 0;
+    let two: { d: number; angle: number; x: number; y: number } | undefined;
+    const twoOf = () => {
+      const [a, b] = [...pointers.values()];
+      return { d: Math.hypot(a.x - b.x, a.y - b.y), angle: Math.atan2(b.y - a.y, b.x - a.x), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    };
     let pending: Mat3 | undefined;
     const flush = () => {
       if (pending) props.current.onTurn(pending);
       pending = undefined;
     };
+    const turnEarth = (turn: Mat3) => {
+      pending = pending ? multiply(turn, pending) : turn;
+      requestAnimationFrame(flush);
+    };
+    // One finger: about the poles, the drag's turn about the middle of the view counting where a pole faces us.
+    const spinEarth = (from: { x: number; y: number }, to: { x: number; y: number }) => {
+      const box = el.getBoundingClientRect();
+      const [cx, cy] = [box.left + box.width / 2, box.top + box.height / 2];
+      let around = Math.atan2(to.y - cy, to.x - cx) - Math.atan2(from.y - cy, from.x - cx);
+      if (around > Math.PI) around -= 2 * Math.PI;
+      if (around < -Math.PI) around += 2 * Math.PI;
+      const e2 = camera.matrixWorld.elements;
+      const view = { right: fromWorld([e2[0], e2[1], e2[2]]), up: fromWorld([e2[4], e2[5], e2[6]]), toward: fromWorld([e2[8], e2[9], e2[10]]) };
+      turnEarth(aboutPoles(props.current.earth, view, to.x - from.x, to.y - from.y, 0.006, around));
+    };
+    // Any way: about the axis square to a drag, on screen - the Earth's face follows the pointer.
+    const dragEarth = (dx: number, dy: number) => {
+      const length = Math.hypot(dx, dy);
+      if (!length) return;
+      const e2 = camera.matrixWorld.elements;
+      const axisWorld: Vec3 = [
+        (dy * e2[0] + dx * e2[4]) / length,
+        (dy * e2[1] + dx * e2[5]) / length,
+        (dy * e2[2] + dx * e2[6]) / length,
+      ];
+      turnEarth(axisAngle(fromWorld(axisWorld), length * 0.006));
+    };
+    // About the line of sight, the way the fingers twist: clockwise on screen, clockwise as seen.
+    const twistEarth = (angle: number) => {
+      if (!angle) return;
+      const e2 = camera.matrixWorld.elements;
+      turnEarth(axisAngle(fromWorld([e2[8], e2[9], e2[10]]), -angle));
+    };
     const down = (e: PointerEvent) => {
       el.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       last = { x: e.clientX, y: e.clientY };
-      if (pointers.size === 2) {
-        const [a, b] = [...pointers.values()];
-        pinch = Math.hypot(a.x - b.x, a.y - b.y);
-      }
+      two = pointers.size === 2 ? twoOf() : undefined;
     };
     const move = (e: PointerEvent) => {
       if (!pointers.has(e.pointerId) || !last) return;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 2) {
-        const [a, b] = [...pointers.values()];
-        const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (pinch) state.zoom = Math.max(0.35, Math.min(1.6, (state.zoom * pinch) / d));
-        pinch = d;
-        place();
+        const now = twoOf();
+        if (two) {
+          if (props.current.mode === "jumper") {
+            if (two.d && now.d) state.zoom = Math.max(0.35, Math.min(1.6, (state.zoom * two.d) / now.d));
+            place();
+          } else {
+            let turned = now.angle - two.angle;
+            if (turned > Math.PI) turned -= 2 * Math.PI;
+            if (turned < -Math.PI) turned += 2 * Math.PI;
+            twistEarth(turned);
+            dragEarth(now.x - two.x, now.y - two.y);
+          }
+        }
+        two = now;
         return;
       }
-      const dx = e.clientX - last.x;
-      const dy = e.clientY - last.y;
+      const from = last;
+      const dx = e.clientX - from.x;
+      const dy = e.clientY - from.y;
       last = { x: e.clientX, y: e.clientY };
       const jumper = props.current.mode === "jumper" ? !e.shiftKey : e.shiftKey;
       if (jumper) {
@@ -214,27 +266,19 @@ export function Stage({ knitted, yarnOf, palette, mode, onTurn, onView, facing }
         place();
         return;
       }
-      const length = Math.hypot(dx, dy);
-      if (!length) return;
-      // About the axis square to the drag, on screen: the Earth's face follows the pointer.
-      const e2 = camera.matrixWorld.elements;
-      const axisWorld: Vec3 = [
-        (dy * e2[0] + dx * e2[4]) / length,
-        (dy * e2[1] + dx * e2[5]) / length,
-        (dy * e2[2] + dx * e2[6]) / length,
-      ];
-      const turn = axisAngle(fromWorld(axisWorld), length * 0.006);
-      pending = pending ? multiply(turn, pending) : turn;
-      requestAnimationFrame(flush);
+      if (e.altKey) dragEarth(dx, dy);
+      else spinEarth(from, last);
     };
     const up = (e: PointerEvent) => {
       pointers.delete(e.pointerId);
-      if (pointers.size < 2) pinch = 0;
+      two = pointers.size === 2 ? twoOf() : undefined;
       if (!pointers.size) last = undefined;
       else last = [...pointers.values()][0];
     };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
+      // A trackpad's pinch comes as the wheel with control held: turning the Earth, it does not zoom either.
+      if (e.ctrlKey && props.current.mode === "earth") return;
       state.zoom = Math.max(0.35, Math.min(1.6, state.zoom * Math.exp(e.deltaY * 0.0012)));
       place();
     };

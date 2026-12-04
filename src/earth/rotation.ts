@@ -40,6 +40,32 @@ export const axisAngle = (axis: Vec3, angle: number): Mat3 => {
   return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c];
 };
 
+/**
+ * A one-finger turn, in the jumper's frame: the Earth spun about its own
+ * axis, its poles kept where they are. `right`, `up` and `toward` are the
+ * screen's directions in the jumper's frame, `dx` and `dy` a drag in pixels
+ * (down the screen positive) at `perPixel` radians each - turned freely,
+ * about the axis square to the drag - and only the part of that about the
+ * poles is kept. With a pole facing the viewer, a drag across the screen
+ * hardly turns the Earth about it, so `around`, the drag's own turn about the
+ * middle of the view (clockwise positive), turns it as far as the pole faces
+ * the viewer.
+ */
+export const aboutPoles = (
+  earth: Mat3,
+  view: { right: Vec3; up: Vec3; toward: Vec3 },
+  dx: number,
+  dy: number,
+  perPixel: number,
+  around: number,
+): Mat3 => {
+  const pole: Vec3 = [earth[6], earth[7], earth[8]];
+  const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const facing = dot(pole, view.toward);
+  const angle = perPixel * (dy * dot(view.right, pole) + dx * dot(view.up, pole)) - around * facing * Math.abs(facing);
+  return axisAngle(pole, angle);
+};
+
 export const toVector = (latDeg: number, lonDeg: number): Vec3 => {
   const lat = latDeg * D;
   const lon = lonDeg * D;

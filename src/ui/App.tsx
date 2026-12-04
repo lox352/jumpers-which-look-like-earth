@@ -30,6 +30,8 @@ export function App() {
   const [design, setDesign] = useState<Design>(firstDesign);
   const [tab, setTab] = useState<Tab>("jumper");
   const [mode, setMode] = useState<DragMode>("earth");
+  // A touch screen: two fingers to turn the Earth any way, where a mouse has alt-drag.
+  const touch = useMemo(() => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches, []);
   const [view, setView] = useState<View>(FRONT_VIEW);
   const [facing, setFacing] = useState({ yaw: 0, pitch: 6 * DEG, at: 0 });
   const [knitted, setKnitted] = useState<Knitted>();
@@ -143,10 +145,13 @@ export function App() {
       <main className="main">
         <section className="work" aria-label={tab === "jumper" ? "The jumper" : "The charts"}>
           <div className="stage" hidden={tab !== "jumper"}>
-            <Stage knitted={knitted} yarnOf={yarnOf} palette={design.yarns} mode={mode} onTurn={onTurn} onView={setView} facing={facing} />
+            <Stage knitted={knitted} yarnOf={yarnOf} palette={design.yarns} mode={mode} earth={design.earth} onTurn={onTurn} onView={setView} facing={facing} />
             <p className="hint">
-              {mode === "earth" ? "Drag the jumper to turn the Earth inside it" : "Drag to walk round the jumper"}
-              <span> · shift-drag to {mode === "earth" ? "walk round" : "turn the Earth"} · scroll to zoom</span>
+              {mode === "earth" ? `Drag the jumper to spin the Earth about its poles${touch ? "; two fingers turn it any way" : ""}` : "Drag to walk round the jumper"}
+              <span>
+                {" "}
+                · {mode === "earth" ? "alt-drag to turn it any way · shift-drag to walk round" : "shift-drag to spin the Earth"} · scroll to zoom
+              </span>
             </p>
             <div className="globe-card">
               <Globe cells={cells} earth={design.earth} view={view} palette={design.yarns} neckLat={neckLat} onTurn={onTurn} size={132} />

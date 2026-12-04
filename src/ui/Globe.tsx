@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { HEIGHT, WIDTH } from "../earth/globe";
-import { type Mat3, type Vec3, apply, axisAngle, multiply, toVector } from "../earth/rotation";
+import { type Mat3, type Vec3, aboutPoles, apply, axisAngle, multiply, toVector } from "../earth/rotation";
 import type { View } from "./Stage";
 
 interface Props {
@@ -28,8 +28,8 @@ const rgbOf = (hex: string): [number, number, number] => {
  */
 export function Globe({ cells, earth, view, palette, neckLat, onTurn, size = 168 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const props = useRef({ onTurn, view });
-  props.current = { onTurn, view };
+  const props = useRef({ onTurn, view, earth });
+  props.current = { onTurn, view, earth };
 
   useEffect(() => {
     const el = canvas.current;
@@ -111,7 +111,7 @@ export function Globe({ cells, earth, view, palette, neckLat, onTurn, size = 168
     }
   }, [cells, earth, view, palette, neckLat, size]);
 
-  // Dragging the globe turns the Earth, as dragging the jumper does.
+  // Dragging the globe turns the Earth, as dragging the jumper does: about its poles, or with alt held any way.
   useEffect(() => {
     const el = canvas.current!;
     let last: { x: number; y: number } | undefined;
@@ -126,14 +126,25 @@ export function Globe({ cells, earth, view, palette, neckLat, onTurn, size = 168
     };
     const move = (e: PointerEvent) => {
       if (!last) return;
-      const dx = e.clientX - last.x;
-      const dy = e.clientY - last.y;
+      const from = last;
+      const dx = e.clientX - from.x;
+      const dy = e.clientY - from.y;
       last = { x: e.clientX, y: e.clientY };
       const length = Math.hypot(dx, dy);
       if (!length) return;
       const { right, up } = props.current.view;
-      const axis: Vec3 = [0, 1, 2].map((k) => (dy * right[k] + dx * up[k]) / length) as Vec3;
-      const turn = axisAngle(axis, (length / (size / 2)) * 1.0);
+      let turn: Mat3;
+      if (e.altKey) {
+        const axis: Vec3 = [0, 1, 2].map((k) => (dy * right[k] + dx * up[k]) / length) as Vec3;
+        turn = axisAngle(axis, (length / (size / 2)) * 1.0);
+      } else {
+        const box = el.getBoundingClientRect();
+        const [cx, cy] = [box.left + box.width / 2, box.top + box.height / 2];
+        let around = Math.atan2(last.y - cy, last.x - cx) - Math.atan2(from.y - cy, from.x - cx);
+        if (around > Math.PI) around -= 2 * Math.PI;
+        if (around < -Math.PI) around += 2 * Math.PI;
+        turn = aboutPoles(props.current.earth, props.current.view, dx, dy, 2 / size, around);
+      }
       pending = pending ? multiply(turn, pending) : turn;
       requestAnimationFrame(flush);
     };

@@ -7,7 +7,7 @@ import { dye, oneYarnARib, twoARound, yarnStats } from "./dye";
 import { ribHoles, ribsOf } from "./ribs";
 import { decodeGlobe, globe, globeWith, HEIGHT, POLAR, WIDTH, yarnAt, Yarn } from "./globe";
 import raw from "./globe.txt?raw";
-import { describe as describeM, decode, encode, facing, identity, apply, axisAngle, turned } from "./rotation";
+import { aboutPoles, describe as describeM, decode, encode, facing, identity, apply, axisAngle, turned } from "./rotation";
 
 const close = (a: number, b: number, tol = 1e-6) => expect(Math.abs(a - b)).toBeLessThan(tol);
 
@@ -231,5 +231,39 @@ describe("the map's choices", () => {
     for (let i = 0; i < plain.length; i++) if (without[i] !== plain[i]) changed++;
     expect(changed).toBeGreaterThan(100);
     expect(changed).toBeLessThan(2000);
+  });
+});
+
+describe("one finger's turn", () => {
+  // Looking at the front: right is the wearer's right (-y), up the jumper (z), towards us the front (x).
+  const view = { right: [0, -1, 0] as [number, number, number], up: [0, 0, 1] as [number, number, number], toward: [1, 0, 0] as [number, number, number] };
+  const pole = (m: number[]) => [m[6], m[7], m[8]];
+
+  it("spins the Earth about its poles, the poles kept where they are, whichever way it is dragged", () => {
+    for (const start of [facing(0, 15), facing(20, 40, 30)]) {
+      for (const [dx, dy] of [[80, 0], [0, 80], [50, -30]]) {
+        const after = turned(start, aboutPoles(start, view, dx, dy, 0.006, 0));
+        pole(after).forEach((v, k) => expect(v).toBeCloseTo(pole(start)[k], 9));
+      }
+    }
+  });
+
+  it("with the poles up the jumper, takes a drag across to a turn of longitude, the face following the finger", () => {
+    const start = facing(0, 15);
+    const after = describeM(turned(start, aboutPoles(start, view, 100, 0, 0.006, 0)));
+    expect(after.lat).toBeCloseTo(0, 6);
+    expect(after.tilt).toBeCloseTo(0, 6);
+    // Dragged right, the front carried off to the right: what comes to the front is from further west.
+    expect(after.lon).toBeCloseTo(15 - (100 * 0.006 * 180) / Math.PI, 6);
+  });
+
+  it("with a pole facing us, turns it by the drag's turn round the middle", () => {
+    const start = facing(90, 0);
+    const turn = aboutPoles(start, view, 0, 0, 0.006, 0.3);
+    const after = turned(start, turn);
+    pole(after).forEach((v, k) => expect(v).toBeCloseTo(pole(start)[k], 9));
+    // A real turn, of the drag's own angle.
+    const cos = (turn[0] + turn[4] + turn[8] - 1) / 2;
+    expect(Math.acos(Math.min(1, cos))).toBeCloseTo(0.3, 6);
   });
 });
