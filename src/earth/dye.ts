@@ -1,0 +1,98 @@
+import type { Fabric } from "./fabric";
+import { HEIGHT, WIDTH, Yarn } from "./globe";
+import type { Mat3 } from "./rotation";
+
+/**
+ * Each stitch's yarn, for the Earth turned by M: the point of the Earth under
+ * each stitch's direction, looked up in the globe. Fast enough to run every
+ * frame of a drag - a hundred thousand stitches in a few milliseconds - so
+ * the jumper follows the globe as it turns.
+ */
+export const dye = (fabric: Fabric, m: Mat3, cells: Uint8Array, out = new Uint8Array(fabric.ids.length)): Uint8Array => {
+  const d = fabric.dir;
+  const toRow = HEIGHT / Math.PI;
+  const toCol = WIDTH / (2 * Math.PI);
+  for (let i = 0, n = fabric.ids.length; i < n; i++) {
+    const x = d[i * 3];
+    const y = d[i * 3 + 1];
+    const z = d[i * 3 + 2];
+    const ex = m[0] * x + m[1] * y + m[2] * z;
+    const ey = m[3] * x + m[4] * y + m[5] * z;
+    const ez = m[6] * x + m[7] * y + m[8] * z;
+    let row = Math.floor((Math.PI / 2 - Math.asin(ez > 1 ? 1 : ez < -1 ? -1 : ez)) * toRow);
+    if (row >= HEIGHT) row = HEIGHT - 1;
+    let col = Math.floor((Math.atan2(ey, ex) + Math.PI) * toCol);
+    if (col >= WIDTH) col -= WIDTH;
+    out[i] = cells[row * WIDTH + col];
+  }
+  return out;
+};
+
+const isLand = (y: number) => y !== Yarn.Ocean;
+
+/**
+ * The same, kept to Fair Isle's two yarns a round.
+ *
+ * Each round's ground is its commonest yarn. Its pattern yarn is the
+ * commonest of the others over that round and the three either side of it, so
+ * that it changes in bands rather than flickering from round to round; and
+ * every stitch in neither takes whichever of the two is its own kind - land
+ * for land, sea for sea. On the Earth that comes out as climate bands: ice
+ * round the poles, green through the temperate rounds and sand across the
+ * desert belts, a shaded Fair Isle ground for nothing.
+ */
+export const twoARound = (fabric: Fabric, yarns: Uint8Array, out = new Uint8Array(yarns.length)): Uint8Array => {
+  const R = fabric.rounds;
+  const counts = new Int32Array(R * 4);
+  for (let i = 0; i < yarns.length; i++) counts[fabric.round[i] * 4 + yarns[i]]++;
+  const ground = new Int8Array(R).fill(-1);
+  const figure = new Int8Array(R).fill(-1);
+  for (let r = 0; r < R; r++) {
+    let best = -1;
+    for (let c = 0; c < 4; c++) if (counts[r * 4 + c] > 0 && (best < 0 || counts[r * 4 + c] > counts[r * 4 + best])) best = c;
+    ground[r] = best;
+  }
+  for (let r = 0; r < R; r++) {
+    if (ground[r] < 0) continue;
+    const near = [0, 0, 0, 0];
+    for (let q = Math.max(0, r - 3); q <= Math.min(R - 1, r + 3); q++) for (let c = 0; c < 4; c++) near[c] += counts[q * 4 + c] * (q === r ? 4 : 1);
+    let best = -1;
+    for (let c = 0; c < 4; c++) if (c !== ground[r] && counts[r * 4 + c] > 0 && (best < 0 || near[c] > near[best])) best = c;
+    figure[r] = best;
+  }
+  for (let i = 0; i < yarns.length; i++) {
+    const r = fabric.round[i];
+    const y = yarns[i];
+    const g = ground[r];
+    const f = figure[r];
+    out[i] = y === g || y === f ? y : f >= 0 && isLand(y) === isLand(f) ? f : g;
+  }
+  return out;
+};
+
+/** How many rounds want more than two yarns, and how many stitches keeping to two changes. */
+export const yarnStats = (fabric: Fabric, raw: Uint8Array, kept?: Uint8Array) => {
+  const R = fabric.rounds;
+  const seen = new Uint8Array(R);
+  const rounds = new Uint8Array(R);
+  for (let i = 0; i < raw.length; i++) {
+    seen[fabric.round[i]] |= 1 << raw[i];
+    rounds[fabric.round[i]] = 1;
+  }
+  let many = 0;
+  let total = 0;
+  for (let r = 0; r < R; r++) {
+    if (!rounds[r]) continue;
+    total++;
+    let bits = seen[r];
+    let k = 0;
+    while (bits) {
+      k += bits & 1;
+      bits >>= 1;
+    }
+    if (k > 2) many++;
+  }
+  let changed = 0;
+  if (kept) for (let i = 0; i < raw.length; i++) if (kept[i] !== raw[i]) changed++;
+  return { rounds: total, manyYarnRounds: many, changed };
+};

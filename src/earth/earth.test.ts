@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { knit, defaultTension, constructions } from "../design/grade";
+import { fabricOf, PIECES } from "./fabric";
+import { dye, twoARound, yarnStats } from "./dye";
+import { globe, yarnAt, Yarn } from "./globe";
+import { describe as describeM, decode, encode, facing, identity, apply, axisAngle, turned } from "./rotation";
+
+const close = (a: number, b: number, tol = 1e-6) => expect(Math.abs(a - b)).toBeLessThan(tol);
+
+describe("the globe", () => {
+  it("has its continents where they are", () => {
+    const g = globe();
+    expect(yarnAt(g, 0, -30)).toBe(Yarn.Ocean); // mid-Atlantic
+    expect(yarnAt(g, 23, 10)).toBe(Yarn.Desert); // Sahara
+    expect(yarnAt(g, -80, 0)).toBe(Yarn.Ice); // Antarctica
+    expect(yarnAt(g, 50, 10)).toBe(Yarn.Land); // Germany
+  });
+});
+
+describe("turning the Earth", () => {
+  it("puts the place asked for at the front, north up", () => {
+    for (const [lat, lon, tilt] of [[10, 15, 0], [-33, 151, 0], [51.5, -0.1, 30], [0, 180, -45]]) {
+      const d = describeM(facing(lat, lon, tilt));
+      close(d.lat, lat, 1e-9);
+      close(((d.lon - lon + 540) % 360) - 180, 0, 1e-9);
+      close(d.tilt, tilt, 1e-9);
+      const front = apply(facing(lat, lon, tilt), [1, 0, 0]);
+      close(Math.asin(front[2]) * 180 / Math.PI, lat, 1e-9);
+    }
+  });
+  it("survives a link", () => {
+    const m = turned(facing(20, 30), axisAngle([0, 0, 1], 0.3));
+    const back = decode(encode(m))!;
+    m.forEach((v, i) => close(v, back[i], 1e-3));
+  });
+});
+
+describe("each construction on the globe", () => {
+  for (const { id: construction } of constructions) {
+    const { knitted } = knit({ construction, size: "m", tension: defaultTension });
+    const f = fabricOf(knitted.knitting);
+    const of = (piece: string) => [...f.ids.keys()].filter((i) => f.piece[i] === PIECES.indexOf(piece as never));
+
+    it(`${construction}: the yoke is the north, its divide the equator, the hem and cuffs the south pole`, () => {
+      const yoke = of("yoke").map((i) => f.lat[i]);
+      expect(Math.min(...yoke)).toBeGreaterThan(-3);
+      expect(Math.max(...yoke)).toBeLessThan(85);
+      expect(Math.max(...yoke)).toBeGreaterThan(40);
+      for (const piece of ["body", "sleeve-right", "sleeve-left"]) {
+        const lats = of(piece).map((i) => f.lat[i]);
+        expect(Math.max(...lats)).toBeLessThan(0);
+        expect(Math.min(...lats)).toBeLessThan(-75);
+      }
+    });
+
+    it(`${construction}: the middle of the front is longitude 0, and the sleeves are over the shoulders`, () => {
+      const body = of("body");
+      const front = body.filter((i) => Math.abs(f.lon[i]) < 3);
+      expect(front.length).toBeGreaterThan(0);
+      const meanLon = (piece: string) => {
+        const is = of(piece);
+        const x = is.reduce((a, i) => a + Math.cos((f.lon[i] * Math.PI) / 180), 0);
+        const y = is.reduce((a, i) => a + Math.sin((f.lon[i] * Math.PI) / 180), 0);
+        return (Math.atan2(y, x) * 180) / Math.PI;
+      };
+      // The wearer's right is reached first from the middle of the back: west of the front.
+      expect(meanLon("sleeve-right")).toBeLessThan(-60);
+      expect(meanLon("sleeve-right")).toBeGreaterThan(-120);
+      expect(meanLon("sleeve-left")).toBeGreaterThan(60);
+      expect(meanLon("sleeve-left")).toBeLessThan(120);
+    });
+
+    it(`${construction}: two a round keeps every round to two yarns`, () => {
+      const raw = dye(f, facing(10, 15), globe());
+      const kept = twoARound(f, raw);
+      expect(yarnStats(f, raw).manyYarnRounds).toBeGreaterThan(0);
+      expect(yarnStats(f, kept).manyYarnRounds).toBe(0);
+      // At the identity the front of the divide is the Gulf of Guinea.
+      const atDivide = of("body").filter((i) => Math.abs(f.lon[i]) < 2 && f.lat[i] > -3);
+      const sea = dye(f, identity(), globe());
+      expect(atDivide.every((i) => sea[i] === Yarn.Ocean)).toBe(true);
+    });
+  }
+});
