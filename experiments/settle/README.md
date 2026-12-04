@@ -86,11 +86,13 @@ much as by folding. What did it is a bending constraint that only bends:
 each stitch moved towards where it lay between the stitches 1, 2 and 4
 either side of it on its round as knitted, and they the other way, all at
 once, so the round keeps its length and takes up its slack by its stitches
-bunching. At M, `creases.run.ts` measures how far the back's stitches stand
-off the line of the stitches four either side: 2.6mm to 0.8mm on the fitted
-yoke's body, 4.3mm to 0.8mm on the round's; the hem moves by 0.2cm at most,
-and the ropes stretched past twice their length under the arms go from 66
-to 38. Stronger (1.0 a substep, not 0.3) it overshoots, and every round
+bunching. `creases.run.ts` measures how far the back's stitches stand off
+the line of the stitches four either side: on the back of the body, from
+1.7 to 4.6mm before to 0.8 to 1.2mm, in every construction and size; on the
+back of the yoke, about halved on the round yoke and a third less on the
+fitted. The hems move by a centimetre at most and stay level, and there are
+fewer ropes stretched past twice their length under the arms at every size
+(M's fitted 66 to 38, 4XL's 750 to 579). Stronger (1.0 a substep, not 0.3) it overshoots, and every round
 zigzags from stitch to stitch. `laid.run.ts` lays a jumper off its packed
 surfaces, as the page does, to measure the same.
 
