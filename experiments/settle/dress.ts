@@ -234,15 +234,17 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
   /*
    * The ropes are put right one after another, each from where the last left
    * its stitches. Taken in the order the stitches are knitted, a correction
-   * is handed on along each round, always the same way, and every round -
-   * the neck most - is turned round the body that way. So they are taken in
-   * sets, no two ropes of a set at the same stitch: within a set the order
-   * is nothing, and nothing is handed on round a round.
+   * is handed on along each round by the ropes between neighbours, always the
+   * same way, and every round - the neck most - is turned round the body
+   * that way. So those go in sets, no two ropes of a set at the same stitch:
+   * within a set the order is nothing, and nothing is handed on round a
+   * round. The ropes up the columns stay in the order they were knitted,
+   * which hands a pull all the way down a column in one pass: in sets they
+   * too took a pass a stitch, and the small sizes' sleeves tore apart under
+   * their arms.
    */
-  const ropes = inSets(
-    ropesOf(stitches, roundHeight).filter((r) => isFabric(stitches[r.a]) && isFabric(stitches[r.b])),
-    n,
-  );
+  const knitted = ropesOf(stitches, roundHeight).filter((r) => isFabric(stitches[r.a]) && isFabric(stitches[r.b]));
+  const ropes = [...inSets(knitted.filter((r) => r.kind !== "below"), n), ...knitted.filter((r) => r.kind === "below")];
   const ra = Int32Array.from(ropes.map((r) => r.a * 3));
   const rb = Int32Array.from(ropes.map((r) => r.b * 3));
   // Yarn gives a little: a rope may stretch five per cent.

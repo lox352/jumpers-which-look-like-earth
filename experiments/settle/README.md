@@ -57,12 +57,16 @@ round, always the same way, and the neck turned round the body. And the
 tethers moved only their lower ends, as if the neck were held: nothing
 pulled back on the neck, so once it had turned they dragged the yoke and
 the body round after it - the neck 45 degrees round by the end - and with
-the sleeves held by the arms the turn came out as a tilt. Now the ropes go
-in sets, no two at the same stitch, so nothing is handed on round a round;
-and a taut tether moves its stitch half way and pulls its anchors back the
-other half. The hem is level to about half a centimetre (`hem.run.ts`
+the sleeves held by the arms the turn came out as a tilt. Now the ropes
+along the rounds go in sets, no two at the same stitch, so nothing is handed
+on round a round (the ropes up the columns stay in knitting order: in sets
+they let the small sizes' sleeves tear under the arms); and a taut tether
+moves its stitch half way and pulls its anchors back the other half. The hem is level to about half a centimetre (`hem.run.ts`
 measures it). At XS the neck rib still turns 20 degrees on the body by
-itself, the yoke below it hardly at all.
+itself, the yoke below it hardly at all. From L up, where the arms hang
+further out, the tops of the sleeves are still pulled apart under the arms,
+where they are caught between arm and side (`torn.run.ts` finds them) - less
+than they were, but not gone.
 
     WHICH=round,fitted,raglan SECONDS=6 npx vitest run --config experiments/settle/vitest.config.ts settle.run
 
