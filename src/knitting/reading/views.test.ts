@@ -3,6 +3,7 @@ import { defaultTension, knit, type Construction } from "../../design/grade";
 import { type Stitch, isFabric, isMakeOne, isStep, worksInto } from "../pattern/Stitch";
 import { boundOff } from "../pattern/kinds";
 import { piecesOf } from "../../ui/charting";
+import { numberedRows } from "../../ui/chart/chart-scene";
 import { countedAt, viewChart } from "./counted";
 import { holdRegions } from "./holds";
 import { rowNumber } from "./layout";
@@ -198,6 +199,8 @@ describe.each(constructions)("the %s yoke knitted from the hem up", (constructio
         expect([at(fronts[k]).row, at(fronts[k]).column]).toEqual([graftRow - 1, at(id).column]);
         expect([at(backs[k]).row, at(backs[k]).column]).toEqual([graftRow + 1, at(id).column]);
       });
+      // Both held rows numbered where they meet: the body's round and the sleeve's grafted together.
+      expect(numberedRows(layout)).toEqual(expect.arrayContaining([graftRow - 1, graftRow + 1]));
       const sweater = counted.layout;
       const taken = new Set<string>();
       for (const id of view.members) {
