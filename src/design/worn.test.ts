@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "fs";
 import { type Construction, constructions, defaultTension, knit, sizes } from "./grade";
 import { packWorn, unpackWorn, WORN_PIECES, wornPositions } from "./worn";
+import { pose } from "../knitting/physics/pose";
 import { isFabric, worksInto } from "../knitting/pattern/Stitch";
 
 // Each lays whole jumpers, a few seconds on a slow machine.
