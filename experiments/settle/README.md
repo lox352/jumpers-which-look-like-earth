@@ -39,8 +39,9 @@ out boxy and creased.
 ## Settling
 
 `dress.ts`: the blocked pose (Sweat Shop's), scaled to centimetres, each
-round moved to sit round the part of the body it is for, and anything still
-inside the body carried straight out from the middle of its trunk or arm.
+round moved to sit round the part of the body it is for - a sleeve's rounds
+down the arm by their knitted length - and anything still inside the body
+carried straight out from the middle of its trunk or arm.
 Then position-based dynamics: Sweat Shop's ropes (a link may stretch 5%),
 real gravity, each stitch tethered up its column to the neck by the yarn
 between them, the yoke kept out of the whole body, the jumper's body out of
@@ -62,7 +63,22 @@ And the rib's pull was a fixed share of the way each pass, so a rib grew
 stronger the longer it was solved; it is now an XPBD compliance
 (`RIB_COMPLIANCE`, 2e-6), a spring whose strength does not depend on how
 finely it is solved. Since, 40 and 80 substeps agree within a centimetre
-(`stretch.run.ts` and `rings.run.ts` measure them); 20 does not.
+(`stretch.run.ts` and `rings.run.ts` measure them); 20 does not. Two more
+were shares taken each substep: the bending back of each round, and the
+friction where it touches. Both are now the same each second, as they were
+at 40 substeps of 8 passes.
+
+Converged, the 4XL's sleeves folded up at the elbows: a round yoke's both,
+a fitted yoke's right, short sleeves with the cuff at the elbow. Sweat
+Shop's pose has its sleeves bunched (34cm of a medium's 45), and the rounds
+were put onto the arm by where the pose had them, so every sleeve began with
+its cuff just below the elbow and the settle had to drag it down over the
+forearm; a cuff narrower than the forearm's widest got there or not by
+chance (a 3XL's did, on the same arm). Now each round goes down the arm by
+its knitted length from the top of the sleeve, the cuff starts at the wrist,
+and nothing has to go over the forearm. `SLEEVE_TRACE=1` prints how far
+each sleeve's lower part reaches as it settles: near 1, hanging; near 0,
+folded.
 
 It used to settle lopsided, its hem 1 to 2.6cm higher on the wearer's left,
 though the body and the jumper are as good as symmetric. Two things in the

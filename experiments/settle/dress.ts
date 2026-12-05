@@ -147,15 +147,28 @@ export const dressed = (k: Knitting, b: Body, cmPerUnit: number, neckAt = Number
       const axis = P.axes[piece];
       const o: V3 = [axis.origin[0] * cmPerUnit, axis.origin[1] * cmPerUnit + lift, axis.origin[2] * cmPerUnit];
       const d = axis.direction;
-      const t = (c[0] - o[0]) * d[0] + (c[1] - o[1]) * d[1] + (c[2] - o[2]) * d[2];
+      const along = (p: V3) => (p[0] - o[0]) * d[0] + (p[1] - o[1]) * d[1] + (p[2] - o[2]) * d[2];
+      const t = along(c);
+      /*
+       * Down the arm by its knitted length from the top of the sleeve, not by
+       * where the pose has it: the pose's sleeve is bunched - 34cm of it for
+       * a medium's 45 - and laid on the arm by the pose, every sleeve began
+       * with its cuff just below the elbow. The settle then had to drag it
+       * down over the forearm, a cuff narrower than the forearm's widest, and
+       * whether it got there was chance: a 4XL's stuck, folded at the elbow,
+       * where a 3XL's on the same arm went down. (Near the armhole the pose
+       * has it further down than that, and is kept.)
+       */
+      const first = roundPieces.indexOf(piece);
+      const down = Math.max(t, along(middle(fabric(first))) + (r - first) * k.roundHeight * cmPerUnit);
       // The pose's axis begins this far down the arm from the shoulder joint.
       const s = b.shoulders[side];
       const start = Math.max(0, s[1] - o[1]);
       const onAxis: V3 = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
-      const arm = alongArm(b, side, start + Math.max(0, t));
+      const arm = alongArm(b, side, start + Math.max(0, down));
       const full: V3 = [arm[0] - onAxis[0], arm[1] - onAxis[1], arm[2] - onAxis[2]];
       // Near the armhole, only part of the way: it is still joined to the yoke.
-      const f = Math.min(1, (r - roundPieces.indexOf(piece)) / 30) * (t >= 0 ? 1 : Math.max(0, 1 + t / 8));
+      const f = Math.min(1, (r - first) / 30) * (down >= 0 ? 1 : Math.max(0, 1 + down / 8));
       moves[r] = [full[0] * f, full[1] * f, full[2] * f];
     }
   });
@@ -434,6 +447,15 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
   // The same damping each second, however finely it is stepped: 0.985 a step at the original 600 steps a second.
   const damp = 0.985 ** (600 * h);
   const ribSoft = ribCompliance / (h * h);
+  /*
+   * The same bending and the same friction each second, however finely it is
+   * stepped, as they were at 40 substeps of 8 passes: each was a share taken
+   * a substep, or a touch, and so grew with the steps - at 40 substeps a round
+   * was bent back four times as hard as at the 10 it was chosen at.
+   */
+  const perSecond = (share: number, times: number, at: number) => 1 - (1 - share) ** (at / times);
+  const touches = Array.from({ length: iterations }, (_, pass) => pass % 4 === 3 || pass === iterations - 1).filter(Boolean).length * substeps;
+  const keep = 1 - perSecond(1 - Number(process.env.KEEP ?? 0.25), touches, 2 * 40);
   const lambda = new Float64Array(ra.length);
   const grad = [0, 0, 0];
   const frames = Math.round((options.seconds ?? 6) * fps);
@@ -494,7 +516,6 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
             // Wool on skin hardly slides: what it was doing along the surface, mostly undone.
             const vx = x[i] - prev[i], vy = x[i + 1] - prev[i + 1], vz = x[i + 2] - prev[i + 2];
             const vn = vx * grad[0] + vy * grad[1] + vz * grad[2];
-            const keep = Number(process.env.KEEP ?? 0.25);
             prev[i] = x[i] - (vx - vn * grad[0]) * keep - Math.max(0, vn) * grad[0];
             prev[i + 1] = x[i + 1] - (vy - vn * grad[1]) * keep - Math.max(0, vn) * grad[1];
             prev[i + 2] = x[i + 2] - (vz - vn * grad[2]) * keep - Math.max(0, vn) * grad[2];
@@ -539,7 +560,7 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
             shift[q + d] -= C;
           }
         }
-        const pull = smooth / straight.spans;
+        const pull = perSecond(smooth / straight.spans, substeps, 40);
         for (const id of free) for (let d = 0; d < 3; d++) x[id * 3 + d] += pull * shift[id * 3 + d];
       }
     }
@@ -561,6 +582,19 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
       };
       const divide = k.rounds[k.roundPieces.indexOf("body")].filter((id) => isFabric(stitches[id]));
       console.log(`t ${(frame / 60).toFixed(2)}s neck front at ${deg(front).toFixed(1)} deg, divide front at ${deg(divide[Math.floor(divide.length / 2)]).toFixed(1)}, hem left-right ${(side(1) - side(-1)).toFixed(2)}, sleeves L-R ${(sleeve("sleeve-left") - sleeve("sleeve-right")).toFixed(2)}`);
+    }
+    if (process.env.SLEEVE_TRACE && frame % 15 === 0) {
+      // How far each sleeve's lower part reaches down the arm, against its knitted length: near 1, hanging; near 0, folded up on itself.
+      const reach = (piece: string) => {
+        const rs = k.rounds.map((_, r) => r).filter((r) => k.roundPieces[r] === piece);
+        const cy = (r: number) => {
+          const ids = k.rounds[r].filter((id) => isFabric(stitches[id]));
+          return ids.reduce((a, id) => a + x[id * 3 + 1], 0) / ids.length;
+        };
+        const lower = rs.slice(Math.floor(rs.length * 0.6));
+        return (cy(lower[0]) - cy(lower[lower.length - 1])) / (lower.length * roundHeight * cmPerUnit);
+      };
+      console.log(`t ${(frame / 60).toFixed(2)}s lower sleeve reach right ${reach("sleeve-right").toFixed(2)} left ${reach("sleeve-left").toFixed(2)}`);
     }
     if (process.env.DEBUG && frame % 6 === 0) {
       let inside = 0, deep = 0;
