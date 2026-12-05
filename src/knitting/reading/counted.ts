@@ -4,7 +4,7 @@ import { type ChartLayout, layOutSweater } from "./layout";
 import { type RoundIndex, indexRounds } from "./progress";
 import { type MarkerLine, type View, beginningAt, viewFor } from "./view";
 import { markersPassed } from "./marker-routes";
-import { type ChartView, layOutView, markersInView } from "./views";
+import { type ChartView, layOutView, markersBelowTurn, markersInView } from "./views";
 
 /**
  * What is read off a size's knitting once and kept: its chart laid out, its
@@ -71,7 +71,7 @@ export const viewChart = (built: SweaterStitches, counted: View, view: ChartView
   if (!chart) {
     const edge = built.holds.find((held) => view.kind === "held" && held.holder === view.holder)?.edge;
     const { layout, boundary, column } = layOutView(view, counted.layout, built, edge);
-    chart = { layout, markers: markersInView(counted.markers, boundary, column) };
+    chart = { layout, markers: markersBelowTurn(markersInView(counted.markers, boundary, column), layout) };
     kept.set(view.id, chart);
   }
   return chart;

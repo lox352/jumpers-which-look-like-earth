@@ -33,7 +33,22 @@ export interface ChartLayout {
   columns: number;
   /** The row each round is drawn in, by its place among the chart's rounds from 0: see chartRows. */
   roundRows: number[];
+  /**
+   * The row the chart turns round above, where it does: a graft's view, its
+   * rows over the grafted row the sleeve's, the other way up, the cuff at the
+   * top (see layOutView). Each keeps its round's number: see rowNumbers.
+   */
+  turnedAbove?: number;
+  /** What each row is called, by its place from 1, where that is not its own number: see turnedAbove. */
+  rowNumbers?: number[];
 }
+
+/** What a row of the chart is called, down its edge: its own number, or its round's, where the chart turns round. */
+export const rowNumber = (layout: Pick<ChartLayout, "rowNumbers">, row: number): number => layout.rowNumbers?.[row] ?? row;
+
+/** Whether a row of the chart is the other way up, its round worked downwards: see ChartLayout.turnedAbove. */
+export const isTurned = (layout: Pick<ChartLayout, "turnedAbove">, row: number): boolean =>
+  layout.turnedAbove !== undefined && row > layout.turnedAbove;
 
 /** The pieces of a knitting, in the order they are begun, each with the places of its rounds from 0. */
 export const piecesOf = (roundPieces: string[]): { piece: string; indices: number[] }[] => {

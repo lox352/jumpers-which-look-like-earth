@@ -198,16 +198,16 @@ const HoldStep: React.FC<{
         <>
           Slip the next {count} stitches onto waste yarn for the {piece.toLowerCase()},
           and leave them there until you begin it. Then cast on the underarm in
-          their place, pulling the yarn snug across the gap. On the chart they are
-          crosshatched while they wait, and so is the whole of the{" "}
-          {piece.toLowerCase()}.
+          their place, pulling the yarn snug across the gap. The chart goes on
+          without them, and without the {piece.toLowerCase()}: under its own tab,
+          the {piece.toLowerCase()} is crosshatched until you begin it.
         </>
       ) : then === "on" ? (
         <>
           Slip the next {count} stitches onto waste yarn: the {of.toLowerCase()}&rsquo;s
           underarm, to be grafted to the sleeve&rsquo;s once the yoke is done. Cast
-          nothing on in their place: the sleeve&rsquo;s stitches go there next. On the
-          chart they are crosshatched while they wait.
+          nothing on in their place: the sleeve&rsquo;s stitches go there next. The
+          chart goes on without them until they are grafted.
         </>
       ) : fate === "round" ? (
         <>
@@ -230,7 +230,7 @@ const HoldStep: React.FC<{
       )}
       {then === "aside" &&
         ends &&
-        ` Break the yarn, leaving a tail to weave in. The ${of.toLowerCase()} waits on its waste yarn, crosshatched on the chart, until the joining round.`}
+        ` Break the yarn, leaving a tail to weave in. The ${of.toLowerCase()} waits on its waste yarn until the joining round, and on the charts what is to be knitted from it is crosshatched till then.`}
     </span>
   </div>
 );
@@ -250,9 +250,9 @@ const ResumeStep: React.FC<{ count: number; piece: string; to?: number; from?: n
           }.`}{" "}
       Join new yarn at the middle of the underarm: the round starts there,
       picking up stitches out of the edge the body cast on, and a marker for
-      the start of the round goes there when you come round to it. On the
-      chart the crosshatch comes off the {piece.toLowerCase()}: it is on your
-      needles again.
+      the start of the round goes there when you come round to it. The chart
+      is the {piece.toLowerCase()}&rsquo;s now, and the crosshatch is off it: it
+      is on your needles again.
     </span>
   </div>
 );
@@ -282,8 +282,9 @@ const TakeUpStep: React.FC<{ count: number; of: string; where: string; into: "ro
         <>
           Put the {of.toLowerCase()}&rsquo;s {count} held stitches onto your left needle,
           its underarm towards the gap at the body&rsquo;s, and knit on across them in
-          this round: the round goes over the top of the {of.toLowerCase()} and on. On
-          the chart the crosshatch comes off it: it is on your needles again.
+          this round: the round goes over the top of the {of.toLowerCase()} and on. It
+          comes onto the chart now, with the yoke to be knitted from it: it is on your
+          needles again.
         </>
       ) : second ? (
         <>

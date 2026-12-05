@@ -19,10 +19,22 @@ import type { Held } from "../pattern/rounds";
  * A region is on hold from the step that holds it until the step that takes
  * it up again, whenever in the knitting that comes: nothing about it depends
  * on which piece is knitted first.
+ *
+ * The held stitches themselves are knitted, and only wait; what is to be
+ * knitted from them is what the chart crosshatches, wherever a view shows
+ * it. The chart being knitted shows only what is on the needles, where it
+ * came from and where it goes (see views), so it is mostly the views of the
+ * whole jumper, looked through, that show it. On the chart being knitted
+ * there is only a stitch to be knitted from a held stitch and a live one
+ * together, where a yoke's decreases take a sleeve's stitches in with the
+ * body's: it can no more be knitted than the rest till the held stitch is
+ * taken up.
  */
 export interface HoldRegion extends Held {
   /** The held stitches, those picked up to go with them, and every stitch knitted from them. */
   region: Set<number>;
+  /** The region but for the held stitches: what is to be knitted from them. */
+  toKnit: Set<number>;
 }
 
 export const holdRegions = (stitches: Stitch[], holds: Held[]): HoldRegion[] =>
@@ -46,7 +58,9 @@ export const holdRegions = (stitches: Stitch[], holds: Held[]): HoldRegion[] =>
         }
       }
     }
-    return { ...held, region };
+    const toKnit = new Set(region);
+    for (const id of held.stitches) toKnit.delete(id);
+    return { ...held, region, toKnit };
   });
 
 /** The regions on hold once the knitting has got as far as `progress`. */

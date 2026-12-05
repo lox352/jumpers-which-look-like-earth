@@ -85,8 +85,13 @@ describe.each(constructions)("the %s yoke's chart, from the hem up", (constructi
   it("has a view for each piece as it is knitted, and follows the knitting through them", () => {
     const pieces = piecesOf(up);
     const views = chartViews(up, pieces);
-    expect(views.map((view) => view.label)).toEqual(["Left sleeve", "Right sleeve", "Body", "Yoke and neck", "Left underarm", "Right underarm"]);
-    // Where the knitting is in each: at its first stitch, a piece's cast-on, the joining round or the first step of a graft.
+    expect(views.filter((view) => !view.stageOf).map((view) => view.label)).toEqual(["Left sleeve", "Right sleeve", "Body", "Yoke and neck", "Left underarm", "Right underarm"]);
+    // Each sleeve set aside a holder at a time, and the joining round's holds and taking up: stages, each under its tab.
+    expect(views.filter((view) => view.stageOf).map((view) => view.stageOf)).toEqual([
+      ...["cast-sleeve-left", "cast-sleeve-left", "cast-sleeve-right", "cast-sleeve-right"],
+      ...["joined-yoke", "joined-yoke", "joined-yoke"],
+    ]);
+    // Where the knitting is in each: a piece's cast-on, once the needles are empty, each change of the needles, or the first step of a graft.
     const followed: string[] = [];
     for (let progress = 0; progress < up.stitches.length; progress++) {
       const view = views[viewFollowedAt(views, up, progress)].id;
@@ -95,7 +100,8 @@ describe.each(constructions)("the %s yoke's chart, from the hem up", (constructi
     expect(followed).toEqual(views.map((view) => view.id));
     const firstOf = (piece: string) => up.rounds[up.roundPieces.indexOf(piece)][0];
     expect(views[viewFollowedAt(views, up, firstOf("sleeve-right") - 1)].id).toBe("cast-sleeve-right");
-    expect(views[viewFollowedAt(views, up, firstOf("yoke") - 1)].id).toBe("joined-yoke");
+    // The body's goes on into the joining round, until its first underarm goes on hold.
+    expect(views[viewFollowedAt(views, up, firstOf("yoke") - 1)].id).toBe("cast-body");
   });
 
   it("lays every view out, with what is marked on it", () => {
@@ -107,9 +113,15 @@ describe.each(constructions)("the %s yoke's chart, from the hem up", (constructi
       const { layout, markers } = viewChart(up, counted, view);
       expect(layout.cells.size, view.id).toBe(view.members.size);
       const made = sceneFor(layout, { stitches: up.stitches, rounds: counted.rounds, face: "right", markers, names, pieces, holdRegions: held });
-      // Each piece cast on is joined in the round on its own chart; and the body on the yoke's, which leaves a sleeve's underarm, where it is joined, to the sleeve's.
+      /*
+       * Each piece cast on is joined in the round on its own chart; the body
+       * on the yoke's too, and on each stage on the way to it, which leave a
+       * sleeve's underarm, where it is joined, to the sleeve's and to its
+       * graft's, the cuff turned round at the top. A sleeve set aside is not,
+       * on its stages: its underarm, either side of the join, goes first.
+       */
       const joins = made.joins.length;
-      expect(joins, view.id).toBe(view.kind === "cast" || view.kind === "joined" ? 1 : 0);
+      expect(joins, view.id).toBe(view.kind === "remaining" && view.stageOf !== "joined-yoke" ? 0 : 1);
     }
   });
 });

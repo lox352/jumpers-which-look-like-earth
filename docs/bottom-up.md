@@ -233,16 +233,57 @@ piece comes first:
 - A piece knitted into by a later round ends in the row below that round, as
   bottom-up's sleeves and body end below the joining round.
 
+The chart being knitted only ever shows what is on the needles, everything
+it was knitted out of and everything to be knitted out of it (see
+`reading/views.ts`), both ways round. Stitches put on hold leave it, and held
+stitches come onto it only once they are taken up again. So it changes with
+each change of the needles, not only with each piece.
+
 The views, a tab each, in the order they are knitted:
 - **Left sleeve**, **Right sleeve** and **Body**: each piece from its cast-on,
   with the yoke above it that it is knitted on into.
-- **Yoke and neck**: from the joining round. The whole jumper but the
-  underarms - the stitches to be grafted, the columns under them and the
-  grafts - as "From the neck" is the whole top-down jumper but its underarms.
-  A sleeve's join is at its underarm, so only the body's is on it.
-- **Left underarm** and **Right underarm**: the body's underarm columns, the
-  graft over them, and the sleeve's underarm stitches over the graft, head to
-  head, each over the stitch it is grafted to.
+  - A sleeve set aside goes off the chart a holder at a time: first the
+    underarm stitches before the start of the round, then the 80 for the
+    yoke, leaving the last of the underarm until they too are held. With
+    nothing left on the needles, the chart is the next piece's.
+  - The body's chart goes on into the joining round, until its first underarm
+    goes on hold.
+- **Yoke and neck**: from the joining round. Its four changes of the needles
+  each give a stage, as the dividing round's holds do from the neck down:
+  - the body's underarm goes on hold, and its columns leave the chart;
+  - the sleeve is taken up, and comes onto it with the yoke to be knitted
+    from it;
+  - the same again on the other side.
+
+  The last is the whole jumper but the underarms - the stitches to be
+  grafted, the columns under them and the grafts - as "From the neck" is the
+  whole top-down jumper but its underarms. A sleeve's join is at its
+  underarm, so only the body's is on it.
+- **Left underarm** and **Right underarm**: the graft, and the two sets of
+  stitches it fastens off, on the needles again, with everything each was
+  knitted out of.
+  - Below the graft is the body's underarm, from the hem up.
+  - Over it is the sleeve's, turned round to face it head to head as the two
+    are grafted, from the cuff, at the top of the chart, down. Each of its
+    stitches the graft fastens off is in the row over the graft, over the
+    stitch it is grafted to; its columns go the other way about.
+  - Its rows keep their rounds' numbers, counting down the chart. Its holds'
+    brackets, torn edges and changes of needles are turned with it; its
+    marker lines are not drawn.
+  - The sleeve's join, at its cuff, is on it.
+  - The narrowing above the graft is the sleeve's increases, each column
+    beginning at its make-one.
+
+The crosshatch is over what is to be knitted from stitches on hold, not the
+held stitches: they are knitted, and only wait. It shows on the tabs looked
+through:
+- the yoke over a sleeve set aside;
+- each underarm's graft.
+
+On the chart being knitted it only shows where a round or fitted yoke's
+decreases take a sleeve's stitches in with the body's. Those yoke stitches
+can no more be knitted than the rest until the sleeve is taken up: up to 71
+of them on a medium's Body chart.
 
 ## Instructions
 
