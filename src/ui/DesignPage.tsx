@@ -294,7 +294,7 @@ export function DesignPage() {
                   ? `Something went wrong knitting this: ${error}`
                   : busy
                     ? "Knitting…"
-                    : `Spreading the Earth evenly… ${Math.round((spreading ?? 0) * 100)}%`}
+                    : `Fitting the Earth to the jumper… ${Math.round((spreading ?? 0) * 100)}%`}
               </p>
             )}
           </div>

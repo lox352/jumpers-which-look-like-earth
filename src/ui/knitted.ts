@@ -1,5 +1,6 @@
 import type { Choice, Counts } from "../design/grade";
 import type { Fabric } from "../earth/fabric";
+import type { Fitted } from "../earth/maps";
 import type { SweaterStitches } from "../knitting/pattern/knitted";
 
 /** A jumper knitted and laid out, as the worker sends it back. */
@@ -64,12 +65,12 @@ export const knitInWorker = (choice: Choice): Promise<Knitted> => {
 
 export const isLatest = (k: Knitted) => k.id === asked;
 
-/** What the worker says, spreading a jumper evenly: how far it has got, then the directions. */
-export type SpreadReply = { id: number; spread: true } & ({ progress: number } | { dir: Float32Array } | { error: string });
+/** What the worker says, laying the Earth on a jumper by a fitted map: how far it has got, then the directions, cut or folded under each arm. */
+export type SpreadReply = { id: number; spread: true } & ({ progress: number } | { seam: Float32Array; folded: Float32Array } | { error: string });
 
 let spreads = 0;
-/** The even projection of a choice, worked out in the worker (see earth/even); the latest ask wins, and an earlier one never settles. */
-export const spreadInWorker = (choice: Choice, onProgress: (fraction: number) => void): Promise<Float32Array> => {
+/** A fitted projection of a choice, worked out in the worker (see earth/maps); the latest ask wins, and an earlier one never settles. */
+export const spreadInWorker = (choice: Choice, kind: Fitted, onProgress: (fraction: number) => void): Promise<{ seam: Float32Array; folded: Float32Array }> => {
   worker ??= new Worker(new URL("./knit.worker.ts", import.meta.url), { type: "module" });
   const id = ++spreads;
   return new Promise((resolve, reject) => {
@@ -79,9 +80,9 @@ export const spreadInWorker = (choice: Choice, onProgress: (fraction: number) =>
       if ("progress" in event.data) return onProgress(event.data.progress);
       worker!.removeEventListener("message", listen);
       if ("error" in event.data) reject(new Error(event.data.error));
-      else resolve(event.data.dir);
+      else resolve({ seam: event.data.seam, folded: event.data.folded });
     };
     worker!.addEventListener("message", listen);
-    worker!.postMessage({ id, choice, base: new URL("./", document.baseURI).href, spread: true });
+    worker!.postMessage({ id, choice, base: new URL("./", document.baseURI).href, spread: kind });
   });
 };
