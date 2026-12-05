@@ -1,5 +1,6 @@
 import type { Knitting } from "../knitting/pattern/knitting";
 import { isFabric, seen } from "../knitting/pattern/Stitch";
+import { ARCTIC_CIRCLE } from "./latitudes";
 
 /**
  * The jumper's ribs - the neck's, the hem's and each cuff's - and its purls.
@@ -38,21 +39,24 @@ export const ribsOf = (knitting: Pick<Knitting, "stitches" | "rounds" | "roundPi
 };
 
 /**
- * The holes the neck's and the hem's ribs go round, as points on the globe:
- * the cap above the neck and the cap below the hem, which no stitch covers,
- * spread evenly over it, as thickly as its rib's stitches are over the rib
- * and no thinner than `least` points - so that a rib can take the yarn
- * commonest over it and its hole together (see oneYarnARib). Each point has the rib it belongs to (`group`); `ids` is
- * only there to count them, as `dye` reads a fabric. Cuffs are left to
- * themselves: the map's south is round every hem and cuff, so a cuff has no
- * hole of its own on the globe.
+ * What the neck's and the hem's ribs take their yarn from, as points on the
+ * globe, spread evenly, as thickly as the rib's stitches are over the rib
+ * and no thinner than `least` points. The neck's is the Arctic circle's cap
+ * - everything within 23.44 degrees of the top, whatever of it the yoke
+ * covers - and the neck takes the yarn commonest there and nowhere else
+ * (`alone`): the colour of the jumper's own pole. The hem's is the hole below
+ * it, which no stitch covers, and it takes the yarn commonest over it and
+ * its hole together (see oneYarnARib). Each point has the rib it belongs to
+ * (`group`); `ids` is only there to count them, as `dye` reads a fabric.
+ * Cuffs are left to themselves: the map's south is round every hem and
+ * cuff, so a cuff has no hole of its own on the globe.
  */
 export const ribHoles = (
   fabric: { lat: Float32Array; piece: Uint8Array },
   rib: Int32Array,
   most = 20000,
   least = 256,
-): { dir: Float32Array; ids: Int32Array; group: Int32Array } => {
+): { dir: Float32Array; ids: Int32Array; group: Int32Array; alone: Uint8Array } => {
   let groups = 0;
   for (let i = 0; i < rib.length; i++) groups = Math.max(groups, rib[i] + 1);
   const lo = new Float64Array(groups).fill(90);
@@ -70,13 +74,15 @@ export const ribHoles = (
   const sin = (deg: number) => Math.sin((deg * Math.PI) / 180);
   const dir: number[] = [];
   const group: number[] = [];
+  const alone = new Uint8Array(groups);
   const golden = Math.PI * (3 - Math.sqrt(5));
   for (let g = 0; g < groups; g++) {
     // The yoke's rib is the neck's, its hole above it; the body's is the hem's, its hole below. (Pieces as fabric.ts's PIECES.)
     const north = piece[g] === 0;
     if (!north && piece[g] !== 1) continue;
     const band = Math.abs(sin(hi[g]) - sin(lo[g]));
-    const [from, to] = north ? [sin(hi[g]), 1] : [-1, sin(lo[g])];
+    const [from, to] = north ? [sin(ARCTIC_CIRCLE), 1] : [-1, sin(lo[g])];
+    alone[g] = north ? 1 : 0;
     if (band <= 0 || to <= from) continue;
     const n = Math.max(least, Math.min(most, Math.round((count[g] * (to - from)) / band)));
     for (let k = 0; k < n; k++) {
@@ -86,5 +92,5 @@ export const ribHoles = (
       group.push(g);
     }
   }
-  return { dir: Float32Array.from(dir), ids: new Int32Array(group.length), group: Int32Array.from(group) };
+  return { dir: Float32Array.from(dir), ids: new Int32Array(group.length), group: Int32Array.from(group), alone };
 };

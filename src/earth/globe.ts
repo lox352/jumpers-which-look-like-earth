@@ -1,4 +1,7 @@
 import text from "./globe.txt?raw";
+import { ARCTIC_CIRCLE } from "./latitudes";
+
+export { ARCTIC_CIRCLE };
 
 /**
  * The Earth in the four yarns it is knitted in, a cell to a third of a
@@ -38,7 +41,9 @@ export const decodeGlobe = (source: string): Uint8Array => {
 export const POLAR = 60;
 
 /**
- * The poles kept as they are knitted. Ice only at the poles: the raster has
+ * The poles kept as they are knitted. Desert only between the polar circles:
+ * the raster's desert is any bare or sparse ground, and beyond them that is
+ * the tundra and the polar deserts, knitted in ice. Ice only at the poles: the raster has
  * the odd cell of it nearer the equator - salt flats and dry lakes in the
  * Sahara and Arabia, Tibet's and Patagonia's ice fields, a glacier or two in
  * Alaska - single stitches of the ice yarn on a desert or a mountain range,
@@ -51,7 +56,8 @@ export const polar = (cells: Uint8Array): Uint8Array => {
     const lat = 90 - ((y + 0.5) * 180) / HEIGHT;
     for (let x = 0; x < WIDTH; x++) {
       const at = y * WIDTH + x;
-      if (lat < -POLAR) {
+      if (Math.abs(lat) > ARCTIC_CIRCLE && cells[at] === Yarn.Desert) out[at] = Yarn.Ice;
+      else if (lat < -POLAR) {
         if (cells[at] === Yarn.Land || cells[at] === Yarn.Desert) out[at] = Yarn.Ice;
       } else if (Math.abs(lat) < POLAR && cells[at] === Yarn.Ice) out[at] = around(cells, x, y);
     }
