@@ -10,7 +10,8 @@ import { ribsOf } from "../earth/ribs";
 import { fromPoint } from "../earth/even";
 import { garmentOf, type Garment } from "../earth/garment";
 import { fittedMap, type Fitted } from "../earth/maps";
-import { fromTwin, twinsOf } from "../design/twin";
+import { twinsOf } from "../design/twin";
+import { fromTwin } from "../earth/twin";
 import type { Knitting } from "../knitting/pattern/knitting";
 import type { Knitted, SpreadReply } from "./knitted";
 
