@@ -37,18 +37,27 @@ export const decodeGlobe = (source: string): Uint8Array => {
   return cells;
 };
 
-/** Ice only poleward of this, and nothing but ice and sea south of it in the south: Antarctica. */
-export const POLAR = 60;
+/**
+ * Where the deserts end and the ice begins, the same either side of the
+ * equator: 54N crosses England just north of York, 54S Tierra del Fuego,
+ * just south of the Strait of Magellan. The raster's own deserts end there in
+ * the north - the Kazakh steppe's reach to 54N and no further - and what it
+ * has as desert beyond is ice and snow taken for bare ground: in Scotland's
+ * mountains, across northern Canada and Siberia, on South Georgia.
+ */
+export const DESERT_EDGE = 54;
+/** South of this, Antarctica and its islands: nothing but ice and sea. */
+export const ANTARCTICA = 60;
 
 /**
- * The poles kept as they are knitted. Desert only between the polar circles:
- * the raster's desert is any bare or sparse ground, and beyond them that is
- * the tundra and the polar deserts, knitted in ice. Ice only at the poles: the raster has
- * the odd cell of it nearer the equator - salt flats and dry lakes in the
- * Sahara and Arabia, Tibet's and Patagonia's ice fields, a glacier or two in
- * Alaska - single stitches of the ice yarn on a desert or a mountain range,
- * each knitted instead in what is round it most. And Antarctica all ice: its
- * dry valleys and bare peaks, and the islands off its peninsula, are.
+ * The poles kept as they are knitted. The raster's desert is any bare
+ * ground it found, and beyond DESERT_EDGE that is ice: knitted so. Nearer
+ * the equator than that there is no ice, the odd cell of it the raster has
+ * there - salt flats and dry lakes in the Sahara, Arabia and Utah, the
+ * glaciers of Tibet and the Caucasus, Patagonia's ice fields - single
+ * stitches of the ice yarn on a desert or a mountain range, each knitted
+ * instead in what is round it most. And Antarctica all ice: its dry valleys
+ * and bare peaks, and the islands off its peninsula, are.
  */
 export const polar = (cells: Uint8Array): Uint8Array => {
   const out = cells.slice();
@@ -56,10 +65,12 @@ export const polar = (cells: Uint8Array): Uint8Array => {
     const lat = 90 - ((y + 0.5) * 180) / HEIGHT;
     for (let x = 0; x < WIDTH; x++) {
       const at = y * WIDTH + x;
-      if (Math.abs(lat) > ARCTIC_CIRCLE && cells[at] === Yarn.Desert) out[at] = Yarn.Ice;
-      else if (lat < -POLAR) {
-        if (cells[at] === Yarn.Land || cells[at] === Yarn.Desert) out[at] = Yarn.Ice;
-      } else if (Math.abs(lat) < POLAR && cells[at] === Yarn.Ice) out[at] = around(cells, x, y);
+      const c = cells[at];
+      if (lat < -ANTARCTICA) {
+        if (c === Yarn.Land || c === Yarn.Desert) out[at] = Yarn.Ice;
+      } else if (Math.abs(lat) >= DESERT_EDGE) {
+        if (c === Yarn.Desert) out[at] = Yarn.Ice;
+      } else if (c === Yarn.Ice) out[at] = around(cells, x, y);
     }
   }
   return out;

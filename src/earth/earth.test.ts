@@ -5,7 +5,7 @@ import { hangFor } from "./meridians";
 import { isFabric } from "../knitting/pattern/Stitch";
 import { dye, oneYarnARib, twoARound, yarnStats } from "./dye";
 import { ribHoles, ribsOf } from "./ribs";
-import { ARCTIC_CIRCLE, decodeGlobe, globe, globeWith, HEIGHT, POLAR, WIDTH, yarnAt, Yarn } from "./globe";
+import { ANTARCTICA, ARCTIC_CIRCLE, decodeGlobe, DESERT_EDGE, globe, globeWith, HEIGHT, WIDTH, yarnAt, Yarn } from "./globe";
 import raw from "./globe.txt?raw";
 import { aboutPoles, describe as describeM, decode, encode, facing, identity, apply, axisAngle, turned } from "./rotation";
 
@@ -19,15 +19,26 @@ describe("the globe", () => {
     expect(yarnAt(g, -80, 0)).toBe(Yarn.Ice); // Antarctica
     expect(yarnAt(g, 50, 10)).toBe(Yarn.Land); // Germany
   });
-  it("has desert only between the polar circles, and ice beyond them where the raster has it bare", () => {
+  it("has desert only on the equator's side of 54 degrees, and beyond it what the raster has as desert as ice", () => {
     const g = globe();
-    for (const [lat, lon, where] of [[23, 10, "the Sahara"], [20, 50, "the Empty Quarter"], [-25, 132, "inner Australia"], [-24, -69.5, "the Atacama"], [40, 83, "the Taklamakan"]] as const)
+    for (const [lat, lon, where] of [[23, 10, "the Sahara"], [20, 50, "the Empty Quarter"], [-25, 132, "inner Australia"], [-24, -69.5, "the Atacama"], [40, 83, "the Taklamakan"], [-50.5, -69.5, "Patagonia"]] as const)
       expect(yarnAt(g, lat, lon), where).toBe(Yarn.Desert);
-    expect(yarnAt(g, 72, 100), "the Taymyr tundra").toBe(Yarn.Ice);
+    expect(yarnAt(g, 72, 100), "the Taymyr").toBe(Yarn.Ice);
+    expect(yarnAt(g, -54.3, -36.7), "South Georgia").toBe(Yarn.Ice);
+    const bare = decodeGlobe(raw);
+    let turned = 0;
     for (let y = 0; y < HEIGHT; y++) {
       const lat = 90 - ((y + 0.5) * 180) / HEIGHT;
-      if (Math.abs(lat) > ARCTIC_CIRCLE) for (let x = 0; x < WIDTH; x++) expect(g[y * WIDTH + x]).not.toBe(Yarn.Desert);
+      for (let x = 0; x < WIDTH; x++) {
+        if (Math.abs(lat) < DESERT_EDGE) continue;
+        expect(g[y * WIDTH + x], `at ${lat.toFixed(2)}`).not.toBe(Yarn.Desert);
+        if (bare[y * WIDTH + x] === Yarn.Desert) {
+          turned++;
+          expect(g[y * WIDTH + x]).toBe(Yarn.Ice);
+        }
+      }
     }
+    expect(turned).toBeGreaterThan(1000);
   });
 });
 
@@ -226,7 +237,7 @@ describe("the map's choices", () => {
     for (let i = 0; i < plain.length; i++) if (plain[i] !== Yarn.Ocean) expect(iced[i]).toBe(plain[i]);
   });
 
-  it("has ice only at the poles, and Antarctica all ice, with the sea ice or without", () => {
+  it("has ice only beyond 54 degrees, and Antarctica all ice, with the sea ice or without", () => {
     for (const iceCaps of [false, true]) {
       const cells = globeWith(plain, { iceCaps, newZealand: true });
       let lowIce = 0;
@@ -235,8 +246,8 @@ describe("the map's choices", () => {
         const lat = 90 - ((y + 0.5) * 180) / HEIGHT;
         for (let x = 0; x < WIDTH; x++) {
           const c = cells[y * WIDTH + x];
-          if (Math.abs(lat) < POLAR && c === Yarn.Ice) lowIce++;
-          if (lat < -POLAR && (c === Yarn.Land || c === Yarn.Desert)) bare++;
+          if (Math.abs(lat) < DESERT_EDGE && c === Yarn.Ice) lowIce++;
+          if (lat < -ANTARCTICA && (c === Yarn.Land || c === Yarn.Desert)) bare++;
         }
       }
       expect([lowIce, bare]).toEqual([0, 0]);

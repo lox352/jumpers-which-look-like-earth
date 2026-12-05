@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import { knit, type Choice } from "../design/grade";
 import { fabricOf } from "../earth/fabric";
+import { hangFor } from "../earth/meridians";
 import { adjacentStitchDistance } from "../knitting/constants";
 import { pose } from "../knitting/physics/pose";
 import { unpackWorn, wornPositions, type Worn } from "../design/worn";
@@ -38,9 +39,9 @@ const laidOut = async (choice: Choice, base: string) => {
   const worn = await fetchWorn(base, `${choice.construction}-${choice.size}`);
   const made = knit(choice);
   const { knitting } = made.knitted;
-  // Each stitch's place round the jumper, as knitted: see earth/fabric.
+  // Each stitch's place on the globe by the site's first conformal map, laid as the jumper hangs when worn: see earth/fabric and earth/meridians.
   const cmPerUnit = 10 / choice.tension.stitchesPer10cm / adjacentStitchDistance;
-  const fabric = fabricOf(knitting, cmPerUnit);
+  const fabric = fabricOf(knitting, cmPerUnit, hangFor(choice.construction, choice.size));
   // As it hangs on a body, where the jumper has been settled on one: else blocked flat, its arms out.
   const posed = pose(knitting, { armAngle: 8 }).positions;
   const positions = worn ? wornPositions(knitting, worn, cmPerUnit, posed) : posed;
@@ -163,10 +164,23 @@ self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: 
           for (let k = 0; k < 3; k++) dot += across[i * 3 + k] * across[j * 3 + k];
           if (dot < 0) for (let k = 0; k < 3; k++) across[i * 3 + k] = -across[i * 3 + k];
         }
-        // Up the fabric: from this stitch to what it is worked into, or the stitch before it.
-        const parent = stitches[s].links.find((l) => fabric.index[l] >= 0);
-        if (parent !== undefined) for (let k = 0; k < 3; k++) up[i * 3 + k] = positions[parent * 3 + k] - positions[s * 3 + k];
+        // Up the fabric: from this stitch to what it is worked into. A stitch worked into nothing - cast on, or made
+        // between two - is given its up below, not the way to the stitch it links to, which is its neighbour round
+        // the round: a V stood along its round, spiking out of the fabric with its backing.
+        if (parentBelow !== undefined) for (let k = 0; k < 3; k++) up[i * 3 + k] = positions[parentBelow * 3 + k] - positions[s * 3 + k];
       });
+      // A stitch made between two stands as the nearest stitch round its round that is worked into one.
+      if (r > 0)
+        fab.forEach((s, c) => {
+          const i = fabric.index[s];
+          if (up[i * 3] || up[i * 3 + 1] || up[i * 3 + 2]) return;
+          for (let d = 1; d < fab.length; d++) {
+            const j = [fab[(c - d + fab.length) % fab.length], fab[(c + d) % fab.length]].map((q) => fabric.index[q]).find((q) => up[q * 3] || up[q * 3 + 1] || up[q * 3 + 2]);
+            if (j === undefined) continue;
+            for (let k = 0; k < 3; k++) up[i * 3 + k] = up[j * 3 + k];
+            break;
+          }
+        });
       // A stitch made by an increase is worked into nothing: the backing under it goes down to what the stitch before it is
       // worked into (or after, at the start of a round), else it has a hole, a pale fleck of the body at every increase.
       if (r > 0)
@@ -179,6 +193,12 @@ self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: 
           }
         });
     });
+    // The cast-on, worked into nothing and with nothing round its round that is: up, away from what is worked into it.
+    for (let i = 0; i < n; i++) {
+      const p = below[i];
+      if (p < 0 || up[p * 3] || up[p * 3 + 1] || up[p * 3 + 2]) continue;
+      for (let k = 0; k < 3; k++) up[p * 3 + k] = at[p * 3 + k] - at[i * 3 + k];
+    }
     const { purl, rib } = ribsOf(knitting, fabric.index, n);
     // From the chest: see earth/even.
     const radial = fromPoint(at, placesOf(laid).centre);
