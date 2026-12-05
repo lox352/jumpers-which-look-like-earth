@@ -11,6 +11,10 @@ interface Props {
   knitted?: Knitted;
   yarnOf?: Uint8Array;
   busy: boolean;
+  /** Whether the yarns are the design's own map's, and not a stand-in while it is worked out: see useKnit. */
+  laid: boolean;
+  /** How far a fitted map has got, while it is worked out. */
+  spreading?: number;
   error?: string;
   /** Where a knitter had got to on this jumper before the page kept knits: carried into it. */
   carried: number;
@@ -25,12 +29,14 @@ const inRange = (v: number, lo: number, hi: number) => Number.isFinite(v) && v >
  * name; your tension, which the jumper is knitted afresh at, so it comes out
  * the size chosen; how much of each wool; and that from here it is fixed.
  */
-export function CastOn({ design, change, knitted, yarnOf, busy, error, carried, onBack }: Props) {
+export function CastOn({ design, change, knitted, yarnOf, busy, laid, spreading, error, carried, onBack }: Props) {
   const [name, setName] = useState(() => defaultName(design));
   const [st, setSt] = useState(String(design.stitchesPer10cm));
   const [rd, setRd] = useState(String(design.roundsPer10cm));
   const [kept, setKept] = useState<boolean>();
-  const ready = !!knitted && !!yarnOf && !busy && knitted.choice.tension.stitchesPer10cm === design.stitchesPer10cm && knitted.choice.tension.roundsPer10cm === design.roundsPer10cm;
+  // Its yarns are kept as they are when it is cast on: only once the Earth is laid on it as the design has it.
+  const ready =
+    !!knitted && !!yarnOf && !busy && laid && knitted.choice.tension.stitchesPer10cm === design.stitchesPer10cm && knitted.choice.tension.roundsPer10cm === design.roundsPer10cm;
   const wool = useMemo(() => (ready ? woolFor(knitted!, yarnOf!) : undefined), [ready, knitted, yarnOf]);
   // The cast-on: the first round's stitches, all in one yarn - the neck's, or from the hem up the left cuff's.
   const first = useMemo(() => {
@@ -136,7 +142,9 @@ export function CastOn({ design, change, knitted, yarnOf, busy, error, carried, 
             )}
           </ul>
         ) : (
-          <p className="said">{error ? notKnitted(error) : "Knitting it at your tension…"}</p>
+          <p className="said">
+            {error ? notKnitted(error) : busy || !knitted ? "Knitting it at your tension…" : `Fitting the Earth to it… ${Math.round((spreading ?? 0) * 100)}%`}
+          </p>
         )}
         <p className="said quiet">
           From every stitch the Earth gives each yarn and the floats behind it, a tenth over. Balls of {METRES_A_BALL}m, as Jamieson's Spindrift's 25g.
@@ -158,7 +166,7 @@ export function CastOn({ design, change, knitted, yarnOf, busy, error, carried, 
         </p>
       )}
       <button type="button" className="go" onClick={castOn} disabled={!ready || !tensionOk}>
-        {first ? `Cast on ${first.count} in ${design.yarnNames[first.yarn]}` : "Knitting…"}
+        {first ? `Cast on ${first.count} in ${design.yarnNames[first.yarn]}` : busy || !knitted ? "Knitting…" : "Fitting the Earth…"}
       </button>
     </main>
   );
