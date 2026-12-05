@@ -108,6 +108,9 @@ export interface DressOptions {
   /** How far each round is bent back towards its knitted curve a substep, over each of `spans` stitches either side (see the settle). 0: not at all. */
   smooth?: number;
   spans?: number[];
+  /** The same up each column, over each of `columnSpans` rounds either side (see the settle). 0: not at all. */
+  columnSmooth?: number;
+  columnSpans?: number[];
   /** The width a rib draws in to, as a share of a plain stitch's, and how hard it pulls (see the settle). */
   ribPull?: number;
 }
@@ -298,6 +301,43 @@ const straightsOf = (k: Knitting, ropes: Rope[], cmPerUnit: number, spans: numbe
   return { a: Int32Array.from(a), b: Int32Array.from(b), c: Int32Array.from(c), rest: Float64Array.from(rest), round: Int32Array.from(round), fabric, spans: spans.length };
 };
 
+/**
+ * Each stitch with a stitch `span` rounds below it and `span` above it, up
+ * its column (by what each is worked into, not along a round): three
+ * stitches a straightening, as straightsOf's along the rounds, and how far
+ * the middle one is from the line of the other two as knitted.
+ */
+const columnsOf = (k: Knitting, cmPerUnit: number, spans: number[]) => {
+  const { stitches } = k;
+  const n = stitches.length;
+  const knitted = pose(k, { armAngle: 9 }).positions;
+  const up = new Int32Array(n).fill(-1);
+  for (const st of stitches) {
+    if (!isFabric(st)) continue;
+    const next = upFrom(st, stitches);
+    if (next && !next.across && isFabric(stitches[next.id])) up[st.id] = next.id;
+  }
+  const walk = (from: number, span: number) => {
+    let j = from;
+    for (let s = 0; s < span && j >= 0; s++) j = up[j];
+    return j;
+  };
+  const [a, b, c, rest]: number[][] = [[], [], [], []];
+  for (const span of spans) {
+    for (let low = 0; low < n; low++) {
+      if (!isFabric(stitches[low])) continue;
+      const mid = walk(low, span);
+      const top = mid < 0 ? -1 : walk(mid, span);
+      if (top < 0) continue;
+      a.push(low * 3);
+      b.push(mid * 3);
+      c.push(top * 3);
+      rest.push(Math.hypot(...[0, 1, 2].map((d) => knitted[low * 3 + d] - 2 * knitted[mid * 3 + d] + knitted[top * 3 + d])) * cmPerUnit);
+    }
+  }
+  return { a: Int32Array.from(a), b: Int32Array.from(b), c: Int32Array.from(c), rest: Float64Array.from(rest), spans: spans.length };
+};
+
 /** Ropes in sets, each set touching any stitch once at most: each rope in the first set it fits, the sets one after another. */
 const inSets = <R extends { a: number; b: number }>(ropes: R[], n: number): R[] => {
   // For each stitch, the sets it is in already, a bit each: a stitch has a handful of ropes, so a handful of sets.
@@ -369,6 +409,9 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
   const rpull = Float64Array.from(ropes.map((r) => (r.kind === "before" && rib[r.a] >= 0 && rib[r.b] >= 0 ? r.length * cmPerUnit * ribPull : 0)));
   const smooth = options.smooth ?? Number(process.env.SMOOTH ?? 0.3);
   const straight = straightsOf(k, ropes, cmPerUnit, options.spans ?? (process.env.SPANS ?? "1,2,4").split(",").map(Number));
+  const columnSmooth = options.columnSmooth ?? Number(process.env.COLUMN_SMOOTH ?? 0.3);
+  const column = columnsOf(k, cmPerUnit, options.columnSpans ?? (process.env.COLUMN_SPANS ?? "1,2").split(",").map(Number));
+  const columnShift = new Float64Array(n * 3);
   // A rib's round, drawn in, curves as much less as it is shorter.
   for (let t = 0; t < straight.b.length; t++) if (rib[straight.b[t] / 3] >= 0) straight.rest[t] *= ribPull;
   const shift = new Float64Array(n * 3);
@@ -562,6 +605,36 @@ export const settleOnBody = (k: Knitting, b: Body, cmPerUnit: number, options: D
         }
         const pull = perSecond(smooth / straight.spans, substeps, 40);
         for (const id of free) for (let d = 0; d < 3; d++) x[id * 3 + d] += pull * shift[id * 3 + d];
+      }
+      /*
+       * And up each column. Bent only along its rounds, knitting folded
+       * freely along a round - a crease round the jumper cost nothing - and
+       * the neck's rib, held round the neck and pushed down at the front,
+       * creased round by round into a pleat a few millimetres high, its
+       * cast-on turned over and out. So each column too is bent back towards
+       * its curve as knitted, the same way: as stiff up a column as round a
+       * round. A column's curve is the middle stitch's distance from the
+       * line of the other two, whichever way it is bent: knitted, the
+       * columns are nearly straight.
+       */
+      if (columnSmooth > 0) {
+        columnShift.fill(0);
+        const { a, b, c, rest } = column;
+        for (let t = 0; t < a.length; t++) {
+          const i = a[t], j = b[t], q = c[t];
+          const dx = x[i] - 2 * x[j] + x[q], dy = x[i + 1] - 2 * x[j + 1] + x[q + 1], dz = x[i + 2] - 2 * x[j + 2] + x[q + 2];
+          const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          if (l <= rest[t]) continue;
+          const f = (1 - rest[t] / l) / 6;
+          const C = [dx * f, dy * f, dz * f];
+          for (let d = 0; d < 3; d++) {
+            columnShift[i + d] -= C[d];
+            columnShift[j + d] += 2 * C[d];
+            columnShift[q + d] -= C[d];
+          }
+        }
+        const pull = perSecond(columnSmooth / column.spans, substeps, 40);
+        for (const id of free) for (let d = 0; d < 3; d++) x[id * 3 + d] += pull * columnShift[id * 3 + d];
       }
     }
     let moved = 0;
