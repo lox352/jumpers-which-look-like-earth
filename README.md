@@ -248,7 +248,7 @@ and where the jumper is tight the skin showed through.
   `src/knitting/reading`): a view from the neck and one each for the body
   and sleeves (from the hem up, one for each piece as it is knitted and one
   for each underarm's graft, the sleeve's side turned round over it to face
-  the body's), the knitting panel that says what the next stitches are, and
+  the body's, the two held rounds numbered where they meet), the knitting panel that says what the next stitches are, and
   the chart following the needle - at a knit; on the design page the charts
   are only looked through (`src/ui/ChartPage.tsx`). The chart being knitted
   only ever shows what is on the needles, what it was knitted out of and

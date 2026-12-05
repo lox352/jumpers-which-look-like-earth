@@ -26,7 +26,9 @@ export interface NeedleRule {
  *
  * Every fifth, each piece's first and the chart's last - and both rows a
  * change of needles falls between, so the line across the chart can be named
- * in words and found by eye.
+ * in words and found by eye. On a graft's chart, both rows it joins, the
+ * body's held round under the grafted row and the sleeve's turned round over
+ * it, so the rounds grafted together can be read off where they meet.
  */
 export const numberedRows = (layout: ChartLayout, needleChanges: NeedleRule[] = []): number[] => {
   const named = new Set<number>();
@@ -34,6 +36,11 @@ export const numberedRows = (layout: ChartLayout, needleChanges: NeedleRule[] = 
     named.add(change.after);
     named.add(change.after + 1);
   });
+  // A graft's: the body's held row, under the grafted row the chart turns round above, and the sleeve's over it.
+  if (layout.turnedAbove !== undefined) {
+    named.add(layout.turnedAbove - 1);
+    named.add(layout.turnedAbove + 1);
+  }
   // Each piece's first row: the neck's, and the one the body and the sleeves all begin in.
   const first = new Map<string, number>();
   layout.cells.forEach((at) => first.set(at.piece, Math.min(at.row, first.get(at.piece) ?? at.row)));
