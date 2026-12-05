@@ -447,7 +447,9 @@ export const buildSweater = (
           const extend = pair === spec.pairs - 1 && spec.extendLast !== undefined ? spec.extendLast : spec.extend;
           reaches.push(pair === 0 ? spec.first : reaches[pair - 1] + extend);
         }
-        const reach = reaches[reaches.length - 1];
+        // The widest: the last pair's lengthening, the first's shortening.
+        const reach = Math.max(...reaches);
+        if (reaches.some((one) => one < 2)) throw new Error(`${section}: a short row reaches fewer than two stitches past the beginning of the round`);
         if (2 * reach >= needles.count) {
           throw new Error(`${section}: short rows ${reach} stitches either side need more than ${needles.count} stitches`);
         }
@@ -507,6 +509,39 @@ export const buildSweater = (
           spec.slot,
           spec.shaping?.right ? rowWork(spec.shaping.right, last.length, "right") : [],
         );
+        break;
+      }
+      case "setAside": {
+        // Every stitch held, and none knitted: the needles are left empty, and no round is recorded.
+        const { width, rise } = fabricOf(pattern, roundHeight);
+        needles.startRound(`${section} · set aside`, width, rise);
+        for (const { hold, count } of spec.holds) needles.hold(hold, count);
+        needles.endRound();
+        if (needles.count > 0) throw new Error(`${section}: sets aside all but ${needles.count} of the stitches`);
+        break;
+      }
+      case "joinRound": {
+        const { width, rise } = fabricOf(pattern, roundHeight, spec.fabric);
+        needles.startRound(`${section} · joining round`, width, rise);
+        for (const segment of spec.segments) {
+          if ("work" in segment) {
+            for (let i = 0; i < segment.work; i++) needles.knit("k1", spec.slot);
+          } else if ("takeUp" in segment) {
+            const count = needles.held(segment.takeUp)?.length ?? 0;
+            needles.takeUp(segment.takeUp);
+            for (let i = 0; i < count; i++) needles.knit("k1", spec.slot);
+          } else if ("hold" in segment) {
+            needles.hold(segment.hold, segment.count);
+          } else {
+            marker(segment);
+          }
+        }
+        needles.endRound();
+        break;
+      }
+      case "graft": {
+        const { width, rise } = fabricOf(pattern, roundHeight, spec.fabric);
+        needles.graft(spec.front, spec.back, spec.slot, width, rise, `${section} · graft`);
         break;
       }
       case "bindOff": {

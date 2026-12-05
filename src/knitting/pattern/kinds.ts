@@ -24,11 +24,11 @@ export type ReverseStitch = "p1tbl" | "p2tog" | "ssp" | "s2pp" | "p2sps" | "m1p"
 /** Any kind: one a sweater is stored in, or one of those from the other side. */
 export type KindId = StitchType | ReverseStitch;
 
-export type Family = "castOn" | "work" | "increase" | "split" | "decrease" | "slip" | "pickUp" | "bindOff" | "step";
+export type Family = "castOn" | "work" | "increase" | "split" | "decrease" | "slip" | "pickUp" | "bindOff" | "graft" | "step";
 
 /** What a kind costs a knitter, as the knitting time counts it: see projects/timing/model. */
 export type Effort =
-  | "castOn" | "knit" | "purl" | "tbl" | "decrease" | "doubleDecrease" | "makeOne" | "kfb" | "pickUp" | "bindOff"
+  | "castOn" | "knit" | "purl" | "tbl" | "decrease" | "doubleDecrease" | "makeOne" | "kfb" | "pickUp" | "bindOff" | "graft"
   | "join" | "hold" | "resume" | "needles" | "turn";
 
 /**
@@ -116,12 +116,16 @@ export const kinds: Record<KindId, Kind> = {
   pickUpPurl: kind("pickUp", "purl", "edge make keep", "pick up and purl", { otherSide: "pickUp", purlwise: true, perStitch: true, effort: "pickUp" }),
   bindOff: kind("bindOff", "knitwise", "take(1) make finish", "bind off", { otherSide: "bindOffPurl", perStitch: true, effort: "bindOff" }),
   bindOffPurl: kind("bindOff", "purlwise", "take(1) make finish", "bind off purlwise", { otherSide: "bindOff", purlwise: true, perStitch: true, effort: "bindOff" }),
+  // Kitchener stitch: a loop drawn through a stitch from each needle, fastening both off. The same seen from either side.
+  graft: kind("graft", "kitchener", "take(2) make finish", "graft", { perStitch: true, effort: "graft" }),
   // The steps: part of the order of work, and no fabric.
   join: kind("step", "join", "", "join in the round", { effort: "join" }),
   needles: kind("step", "needles", "", "change needles", { effort: "needles" }),
   // One loop slipped off the needle onto a holder, and not kept: a run of them is said as one, "put 80 stitches on hold" (see reading/spans).
   hold: kind("step", "hold", "take(1) slip", "put stitches on hold", { effort: "hold" }),
   resume: kind("step", "resume", "", "take up the held stitches", { effort: "resume" }),
+  // Held stitches put back on the needle part way round, to knit on across them - or, before a graft, onto a needle of their own.
+  takeUp: kind("step", "takeUp", "", "knit across the held stitches", { effort: "resume" }),
   turn: kind("step", "german", "", "turn and make a double stitch", { effort: "turn" }),
   marker: kind("step", "marker", "", "place a marker"),
 };
