@@ -3,7 +3,7 @@ import { type ChartLayout, mirrorLayout } from "../../knitting/reading/layout";
 import type { HoldRegion } from "../../knitting/reading/holds";
 import type { MarkerLine } from "../../knitting/reading/view";
 import { type ChartScene, sceneOf } from "./chart-scene";
-import { type Face, type Hold, type Join, type NeedleChange, type Turn, holdsIn, joinIn, needleChangesIn, turnsIn } from "./chart-marks";
+import { type Face, type Hold, type Join, type NeedleChange, type Turn, holdsIn, joinsIn, needleChangesIn, turnsIn } from "./chart-marks";
 
 /** What a chart of one view of the knitting is drawn from, besides the view's own layout. */
 export interface ViewInputs {
@@ -28,7 +28,8 @@ export interface ViewScene {
   scene: ChartScene;
   markers: MarkerLine[];
   needles: NeedleChange[];
-  join?: Join;
+  /** The joins in the round on this chart: from the hem up, each piece's. */
+  joins: Join[];
   holds: Hold[];
   turns: Turn[];
 }
@@ -71,20 +72,20 @@ export const sceneFor = (laid: ChartLayout, inputs: ViewInputs): ViewScene => {
         }))
       : (inputs.markers ?? none);
   const needles = needleChangesIn(stitches, rounds, names);
-  // Each drawn across its own piece, between the rows either side of it; held stitches taken up onto other needles are not.
+  // Each drawn across its own piece, between the rows either side of it; held stitches taken up onto other needles are not, nor a piece cast on with them.
   const needleRules = needles
-    .filter((change) => !change.takeUp)
+    .filter((change) => !change.takeUp && !change.castOn)
     .map((change) => ({
       after: laid.roundRows[change.after - 1] ?? change.after,
       piece: laid.cells.get(rounds[change.after - 1]?.[0] ?? -1)?.piece ?? "",
     }));
-  const join = joinIn(stitches, rounds);
+  const joins = joinsIn(stitches, rounds).filter((one) => laid.cells.has(one.last) && laid.cells.has(one.first));
   const holds = holdsIn(stitches, rounds, pieces);
   const turns = turnsIn(stitches, rounds);
   // Every stitch a holder takes, marked where it is: in the views that show it rather than the bar.
   const held = (holdRegions ?? []).flatMap((region) => region.stitches);
-  const scene = sceneOf(layout, stitches, rounds, { needleRules, join, holds, held, turns, face, makeOneLean, markers });
-  const made = { layout, scene, markers, needles, join, holds, turns };
+  const scene = sceneOf(layout, stitches, rounds, { needleRules, joins, holds, held, turns, face, makeOneLean, markers });
+  const made = { layout, scene, markers, needles, joins, holds, turns };
   kept.set(laid, [{ inputs, made }, ...list].slice(0, 2));
   return made;
 };

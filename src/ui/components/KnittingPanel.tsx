@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo } from "react";
-import { Stitch } from "../../knitting/pattern/Stitch";
+import { Stitch, isStep } from "../../knitting/pattern/Stitch";
 import { doneWith, worksDoubleStitch } from "../../knitting/reading/spans";
 import {
+  type Fate,
   Run,
   RoundIndex,
   currentRun,
@@ -168,21 +169,68 @@ const ResumeSwatch: React.FC = () => (
 );
 
 /**
- * Dividing the yoke: a sleeve's stitches set aside, part way through the
- * round, for the underarm to be cast on in their place.
+ * Stitches set aside on waste yarn. Dividing the yoke, from the neck down: a
+ * sleeve's stitches, part way through the round, for the underarm to be cast
+ * on in their place. From the hem up: a finished sleeve set aside, its
+ * underarm on one waste yarn, to be grafted, and the rest on another, for the
+ * joining round to knit across; and in the joining round, the body's
+ * underarm, to be grafted to the sleeve's.
+ *
+ * `piece` is what they are held for, `of` the piece they are of.
  */
-const HoldStep: React.FC<{ count: number; piece: string; wrap?: boolean }> = ({ count, piece, wrap }) => (
+const HoldStep: React.FC<{
+  count: number;
+  piece: string;
+  of: string;
+  wrap?: boolean;
+  then: "castOn" | "on" | "aside";
+  fate: Fate;
+  already?: number;
+  ends: boolean;
+}> = ({ count, piece, of, wrap, then, fate, already, ends }) => (
   <div className="knitting-step">
     <StepHeading symbol={<HoldSwatch />}>Put {count} stitches on hold</StepHeading>
     <span className="quiet">
       {wrap &&
         "First wrap the next stitch, so the corner is left with no hole: bring the yarn to the front, " +
           "slip the stitch purlwise, take the yarn to the back and slip the stitch back to the left needle. "}
-      Slip the next {count} stitches onto waste yarn for the {piece.toLowerCase()},
-      and leave them there until you begin it. Then cast on the underarm in
-      their place, pulling the yarn snug across the gap. On the chart they are
-      crosshatched while they wait, and so is the whole of the{" "}
-      {piece.toLowerCase()}.
+      {then === "castOn" ? (
+        <>
+          Slip the next {count} stitches onto waste yarn for the {piece.toLowerCase()},
+          and leave them there until you begin it. Then cast on the underarm in
+          their place, pulling the yarn snug across the gap. On the chart they are
+          crosshatched while they wait, and so is the whole of the{" "}
+          {piece.toLowerCase()}.
+        </>
+      ) : then === "on" ? (
+        <>
+          Slip the next {count} stitches onto waste yarn: the {of.toLowerCase()}&rsquo;s
+          underarm, to be grafted to the sleeve&rsquo;s once the yoke is done. Cast
+          nothing on in their place: the sleeve&rsquo;s stitches go there next. On the
+          chart they are crosshatched while they wait.
+        </>
+      ) : fate === "round" ? (
+        <>
+          Slip the next {count} onto a second length of waste yarn: the{" "}
+          {of.toLowerCase()}&rsquo;s stitches for the yoke, which the joining round knits
+          on across.
+        </>
+      ) : already ? (
+        <>
+          Slip the last {count} onto the first waste yarn, beside the {already} there: the{" "}
+          {already + count} stitches of the underarm together, to be grafted at the{" "}
+          {piece.toLowerCase()}.
+        </>
+      ) : (
+        <>
+          The {of.toLowerCase()} is done: set it aside. Slip the next {count} stitches onto
+          a length of waste yarn, to be grafted at the {piece.toLowerCase()} once the
+          yoke is done.
+        </>
+      )}
+      {then === "aside" &&
+        ends &&
+        ` Break the yarn, leaving a tail to weave in. The ${of.toLowerCase()} waits on its waste yarn, crosshatched on the chart, until the joining round.`}
     </span>
   </div>
 );
@@ -205,6 +253,55 @@ const ResumeStep: React.FC<{ count: number; piece: string; to?: number; from?: n
       the start of the round goes there when you come round to it. On the
       chart the crosshatch comes off the {piece.toLowerCase()}: it is on your
       needles again.
+    </span>
+  </div>
+);
+
+/**
+ * Held stitches put back on a needle. From the hem up, in the joining
+ * round: a sleeve's, to knit on across them between the body's back and its
+ * front. Once the yoke is done: each underarm's, the body's on one needle and
+ * the sleeve's on another, to be grafted.
+ *
+ * `of` is the piece they are of; `where`, the piece the knitting is in.
+ */
+const TakeUpStep: React.FC<{ count: number; of: string; where: string; into: "round" | "graft"; second?: boolean; firstGraft?: boolean }> = ({
+  count,
+  of,
+  where,
+  into,
+  second,
+  firstGraft = true,
+}) => (
+  <div className="knitting-step">
+    <StepHeading symbol={<ResumeSwatch />}>
+      {into === "round" ? `Knit across the ${of.toLowerCase()}` : second ? `And the ${of.toLowerCase()}'s` : `Graft the ${where.toLowerCase()}`}
+    </StepHeading>
+    <span className="quiet">
+      {into === "round" ? (
+        <>
+          Put the {of.toLowerCase()}&rsquo;s {count} held stitches onto your left needle,
+          its underarm towards the gap at the body&rsquo;s, and knit on across them in
+          this round: the round goes over the top of the {of.toLowerCase()} and on. On
+          the chart the crosshatch comes off it: it is on your needles again.
+        </>
+      ) : second ? (
+        <>
+          Put the {of.toLowerCase()}&rsquo;s {count} underarm stitches onto a second
+          needle. Hold the two parallel, wrong sides together - the jumper the right
+          way out - with the body&rsquo;s in front, and graft them with the yarn the
+          chart shows, on a tapestry needle: each grafted stitch is drawn through a
+          stitch of each, and the underarm closes with no seam.
+        </>
+      ) : (
+        <>
+          {firstGraft
+            ? "The rest is knitted: all that is left is to close the underarms. "
+            : "One underarm closed: now the other, as the first. "}
+          Put the {count} stitches held at the {of.toLowerCase()}&rsquo;s underarm onto
+          a needle, from the waste yarn.
+        </>
+      )}
     </span>
   </div>
 );
@@ -247,14 +344,22 @@ const TurnStep: React.FC<{ side: "right" | "wrong" }> = ({ side }) => (
  * A change of needles: a step between rounds. The size is the one the design
  * gives for the size being knitted.
  */
-const NeedlesStep: React.FC<{ to: number; from?: number }> = ({ to, from }) => (
+const NeedlesStep: React.FC<{ to: number; from?: number; castsOn?: string }> = ({ to, from, castsOn }) => (
   <div className="knitting-step">
     <StepHeading symbol={<NeedlesSwatch />}>Change to {to}mm needles</StepHeading>
-    <span className="quiet">
-      {from !== undefined && `From the ${from}mm ones, `}
-      {from !== undefined ? "before" : "Before"} you knit the next round. The
-      chart marks the change with a dashed rule.
-    </span>
+    {castsOn ? (
+      // Between pieces, from the hem up: the next is cast on with them, as the first was.
+      <span className="quiet">
+        {from !== undefined ? `From the ${from}mm ones, to` : "To"} cast on the {castsOn} and knit
+        its rib, as you did the first piece&rsquo;s.
+      </span>
+    ) : (
+      <span className="quiet">
+        {from !== undefined && `From the ${from}mm ones, `}
+        {from !== undefined ? "before" : "Before"} you knit the next round. The
+        chart marks the change with a dashed rule.
+      </span>
+    )}
   </div>
 );
 
@@ -262,7 +367,7 @@ const NeedlesStep: React.FC<{ to: number; from?: number }> = ({ to, from }) => (
  * Joining the cast-on into a round: one stitch more is cast on and lifted
  * off again where the two ends meet - or however the design says to join it.
  */
-const JoinStep: React.FC<{ how?: string; marked?: boolean }> = ({ how, marked }) => (
+const JoinStep: React.FC<{ how?: string; marked?: boolean; where?: string }> = ({ how, marked, where = "the middle of the back" }) => (
   <div className="knitting-step">
     <StepHeading symbol={<JoinArrow />}>Join in the round</StepHeading>
     <span className="quiet">
@@ -271,7 +376,7 @@ const JoinStep: React.FC<{ how?: string; marked?: boolean }> = ({ how, marked })
           "the left needle, lift the first stitch cast on over it and off, and slip " +
           "it back to the right needle."}
       {/* Where the design places the marker as a step of its own, straight after, that step says so. */}
-      {!marked && " Place a marker for the start of the round: the middle of the back."}
+      {!marked && ` Place a marker for the start of the round: ${where}.`}
     </span>
   </div>
 );
@@ -416,28 +521,55 @@ const KnittingPanel: React.FC<KnittingPanelProps> = ({
   }, [step, finishRun, finishRound, onUndo]);
 
   const pieceLabel = (id: string) => index.pieces.find((piece) => piece.id === id)?.label ?? id;
+  // A sleeve's rounds begin at the middle of its underarm; the neck's and the body's at the middle of the back.
+  const beginsAt = position.piece?.id.startsWith("sleeve") ? "the middle of the underarm" : "the middle of the back";
+  /*
+   * A piece cast on from nothing, after the first: from the hem up, the second
+   * sleeve and the body. Its first stitch says so, with new yarn.
+   */
+  const beginsPiece =
+    run?.type === "castOn" &&
+    position.piece !== undefined &&
+    position.round === position.piece.first &&
+    position.stitchInRound === 1 &&
+    index.pieces[0]?.id !== position.piece.id;
   const where = position.piece
     ? `${position.piece.label}, ${roundName(position)}`
     : `Round ${position.round}`;
+  // A change of needles to cast a piece on with, from the hem up: the piece, as the panel names it.
+  const castsOn = (() => {
+    if (position.needlesNext === undefined || position.nextStitchId === undefined) return undefined;
+    let next = position.nextStitchId + 1;
+    while (stitches[next] && isStep(stitches[next])) next++;
+    const begun = stitches[next];
+    return begun?.type === "castOn" && begun.piece !== position.piece?.id ? pieceLabel(begun.piece).toLowerCase() : undefined;
+  })();
   /*
    * On a short row, which of the run of them this is: "3 of 7 short rows"
    * says more than which of the yoke's rounds it is.
    */
+  // An underarm's graft, a row: which of the jumper's grafts it is.
+  const grafts = useMemo(
+    () => index.rounds.flatMap((ids, at) => (stitches[ids[0]]?.type === "graft" ? [at + 1] : [])),
+    [index.rounds, stitches],
+  );
+  const grafting = grafts.includes(position.round);
   const shortRows = useMemo(() => {
-    // Part of a round knitted on to move its beginning is no short row: nothing turns.
+    // Part of a round knitted on to move its beginning is no short row: nothing turns. Nor is a graft's row.
     const turning = (kind?: string) => kind === "right" || kind === "wrong";
-    if (!turning(position.kind)) return undefined;
+    if (!turning(position.kind) || grafting) return undefined;
     let [start, end] = [position.round - 1, position.round - 1];
     while (start > 0 && turning(index.roundKinds[start - 1])) start--;
     while (end + 1 < index.roundKinds.length && turning(index.roundKinds[end + 1])) end++;
     return { at: position.round - start, of: end - start + 1 };
-  }, [position.kind, position.round, index.roundKinds]);
+  }, [position.kind, position.round, index.roundKinds, grafting]);
 
   if (
     position.joinNext ||
     position.needlesNext !== undefined ||
     position.holdNext ||
     position.resumeNext ||
+    position.takeUpNext ||
     position.turnNext ||
     position.markerNext
   ) {
@@ -465,6 +597,10 @@ const KnittingPanel: React.FC<KnittingPanelProps> = ({
               ? `${where}, stitch ${position.stitchInRound}. ${position.markerNext.removed ? "Take off" : "Place"} the marker for ${position.markerNext.marker}.`
               : position.resumeNext
               ? `Begin the ${pieceLabel(position.resumeNext.holder).toLowerCase()}.`
+              : position.takeUpNext
+                ? position.takeUpNext.into === "round"
+                  ? `${where}, stitch ${position.stitchInRound}. Knit across the ${pieceLabel(position.takeUpNext.of).toLowerCase()}.`
+                  : `${where}. Put the ${position.takeUpNext.count} held stitches of the ${pieceLabel(position.takeUpNext.of).toLowerCase()} onto a needle, to graft.`
               : position.turnNext
                 ? `${where} done. Turn, and make a double stitch.`
                 : position.joinNext
@@ -474,8 +610,22 @@ const KnittingPanel: React.FC<KnittingPanelProps> = ({
         {position.holdNext ? (
           <HoldStep
             count={position.holdNext.count}
-            piece={pieceLabel(position.holdNext.holder)}
+            piece={pieceLabel(position.holdNext.at ?? position.holdNext.holder)}
+            of={pieceLabel(position.holdNext.of)}
             wrap={position.holdNext.wrap}
+            then={position.holdNext.then}
+            fate={position.holdNext.for}
+            already={position.holdNext.with}
+            ends={position.holdNext.ends}
+          />
+        ) : position.takeUpNext ? (
+          <TakeUpStep
+            count={position.takeUpNext.count}
+            of={pieceLabel(position.takeUpNext.of)}
+            where={position.piece?.label ?? ""}
+            into={position.takeUpNext.into}
+            second={position.takeUpNext.second}
+            firstGraft={grafts[0] === undefined || grafts[0] >= position.round}
           />
         ) : position.markerNext ? (
           <MarkerStep {...position.markerNext} />
@@ -489,9 +639,9 @@ const KnittingPanel: React.FC<KnittingPanelProps> = ({
         ) : position.turnNext ? (
           <TurnStep side={position.turnNext.side} />
         ) : position.joinNext ? (
-          <JoinStep how={notes?.join?.how} marked={position.nextStitchId !== undefined && stitches[position.nextStitchId + 1]?.type === "marker"} />
+          <JoinStep how={notes?.join?.how} marked={position.nextStitchId !== undefined && stitches[position.nextStitchId + 1]?.type === "marker"} where={beginsAt} />
         ) : (
-          <NeedlesStep to={position.needlesNext ?? 0} from={stitches[progress]?.needles} />
+          <NeedlesStep to={position.needlesNext ?? 0} from={stitches[progress]?.needles} castsOn={castsOn} />
         )}
         <div className="knitting-actions">
           <UndoButton onUndo={onUndo} canUndo={canUndo} />
@@ -513,7 +663,7 @@ const KnittingPanel: React.FC<KnittingPanelProps> = ({
                 ? position.markerNext.removed
                   ? "Taken off: carry on"
                   : "Placed: carry on"
-                : position.resumeNext
+                : position.resumeNext || position.takeUpNext
                 ? "On the needles: carry on"
                 : position.turnNext
                   ? "Turned: carry on"
@@ -573,7 +723,14 @@ const KnittingPanel: React.FC<KnittingPanelProps> = ({
         {atMarker && ` M1, then slip the marker for ${atMarker}.`}
       </p>
       <div className="knitting-readout">
-        {shortRows ? (
+        {grafting ? (
+          <span className="knitting-figure">
+            <em>{grafts.indexOf(position.round) + 1}</em>
+            <span className="quiet">
+              of {grafts.length} grafts{position.piece && ` · ${position.piece.label}`}
+            </span>
+          </span>
+        ) : shortRows ? (
           <span className="knitting-figure">
             <em>{shortRows.at}</em>
             <span className="quiet">
@@ -622,6 +779,17 @@ const KnittingPanel: React.FC<KnittingPanelProps> = ({
       </div>
 
 
+      {beginsPiece && position.piece && (
+        <p className="knitting-begin">
+          <strong>Begin the {position.piece.label.toLowerCase()}</strong>{" "}
+          <span className="quiet">
+            with new yarn, leaving a tail to weave in: cast on at its{" "}
+            {position.piece.id.startsWith("sleeve") ? "cuff" : position.piece.id === "body" ? "hem" : "edge"}, as the
+            first piece was.
+          </span>
+        </p>
+      )}
+
       {doubleAt !== undefined && run && (
         <p className="knitting-double-stitch">
           <strong>{run.length === 1 ? "This is the double stitch" : `Stitch ${doubleAt} of these is the double stitch`}</strong>{" "}
@@ -657,7 +825,7 @@ const KnittingPanel: React.FC<KnittingPanelProps> = ({
           </Button>
         )}
         <Button variant="secondary" className="knitting-round" onClick={finishRound}>
-          {shortRows ? "End of row" : "End of round"}
+          {shortRows || grafting ? "End of row" : "End of round"}
         </Button>
         <Button variant="primary" size="lg" className="knitting-go" onClick={finishRun}>
           {run

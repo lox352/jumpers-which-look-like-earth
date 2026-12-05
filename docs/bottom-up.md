@@ -117,9 +117,9 @@ The engine's moves are unchanged; it gained these:
     pair, each worked into one stitch from the front needle and one from the
     back, leaving nothing on the needles.
   - The graft is recorded as a row from the right side, open at its ends.
-  - The pairs face each other: the body's underarm runs from back to front, and
-    the sleeve's from front to back. So the body's first stitch is grafted to
-    the sleeve's last.
+  - The pairs face each other, the two rows running opposite ways along the
+    edge they share: the body's underarm from back to front, the sleeve's from
+    front to back. So the body's first stitch is grafted to the sleeve's last.
 - **Shortening short rows.** `shortRows` accepts a negative `extend`: each pair
   turns that many stitches short of the one before. It is the same German
   method: turn, make a double stitch, and work it as one later.
@@ -236,8 +236,10 @@ piece comes first:
 The views, a tab each, in the order they are knitted:
 - **Left sleeve**, **Right sleeve** and **Body**: each piece from its cast-on,
   with the yoke above it that it is knitted on into.
-- **Yoke**: from the joining round. The whole jumper but the grafts, as "From
-  the neck" is the whole top-down jumper but its underarms.
+- **Yoke and neck**: from the joining round. The whole jumper but the
+  underarms - the stitches to be grafted, the columns under them and the
+  grafts - as "From the neck" is the whole top-down jumper but its underarms.
+  A sleeve's join is at its underarm, so only the body's is on it.
 - **Left underarm** and **Right underarm**: the body's underarm columns, the
   graft over them, and the sleeve's underarm stitches over the graft, head to
   head, each over the stitch it is grafted to.
@@ -245,22 +247,44 @@ The views, a tab each, in the order they are knitted:
 ## Instructions
 
 The knitting panel says what is next in a bottom-up jumper's own words:
-- Cast on the cuff, or the hem, on the rib needles.
+- Cast on the cuff, or the hem, on the rib needles: for the second sleeve and
+  the body, change back to them first, once the piece before is set aside.
 - Join at the middle of the underarm, or of the back.
 - Set the sleeve aside: the underarm stitches either side of the start of the
-  round on one piece of waste yarn, the rest on another.
+  round on one piece of waste yarn, the rest on another, and break the yarn.
 - In the joining round:
-  - put the body's underarm on hold;
+  - put the body's underarm on hold, casting nothing on in its place;
   - knit across the sleeve's held stitches, placing the raglan markers either
     side of them on a raglan.
 - Bind off the neck loosely.
-- Graft each underarm.
+- Graft each underarm: the body's held stitches onto one needle, the
+  sleeve's onto another, then a row of Kitchener stitch, the second underarm
+  as the first.
 
 The yarn is new at each cast-on and at each graft.
 
+The key has the graft as Kitchener stitch, step by step, with a three-needle
+bind-off as the alternative; the cast-on as a cuff's or a hem's, not the
+neck's; and the bind-off loose enough for the rib it finishes. A cast-on is
+marked as an underarm's, cast on part way round, only where a stitch of its own
+piece comes before it with nothing between but more cast on, held stitches and
+markers: so a sleeve or a body begun with new yarn is not.
+
+On the chart:
+- each piece's join is drawn where it is cast on;
+- the body's underarm going on hold is a bar in the joining round, and the key
+  says nothing is cast on in its place;
+- the needles a later piece is cast on with draw no rule across the chart:
+  there are no rounds of that piece before them;
+- the short rows each turn short of the last, and the key says so;
+- the graft's mark is the two stitches' heads, one from below and one from
+  above, meeting in the cell.
+
 ## The choice
 
-On the design page, by the neck: **Knitted from the neck** or **from the
-hem**. It travels in the link, after the neck: `rib` or `plain` for top-down,
-as every link before had it, and `rib.up` or `plain.up` for bottom-up. A knit
-kept on the device keeps its direction with the rest of its design.
+On the design page, two cards under the constructions: **From the neck** or
+**From the hem**, each saying how it is knitted. The knitting's counts follow
+it, in the order knitted. It travels in the link, after the neck: `rib` or
+`plain` for top-down, as every link before had it, and `rib.up` or `plain.up`
+for bottom-up. A knit kept on the device keeps its direction with the rest of
+its design, and the cast-on page says which way it goes.

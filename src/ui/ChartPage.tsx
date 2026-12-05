@@ -8,7 +8,7 @@ import { type ChartView, chartViews, viewFollowedAt } from "../knitting/reading/
 import Chart from "./chart/Chart";
 import { faceAfter, holdsIn, needleChangesIn, turnsIn } from "./chart/chart-marks";
 import ViewTabs from "./chart/ViewTabs";
-import { dyed, paletteOf, pieces } from "./charting";
+import { dyed, paletteOf, piecesOf } from "./charting";
 import { KeySheet } from "./components/KnitKey";
 import KnittingPanel from "./components/KnittingPanel";
 import Button from "./components/ui/Button";
@@ -26,7 +26,6 @@ interface Props {
   onCastOn?: () => void;
 }
 
-const pattern = { pieces };
 const undoLimit = 100;
 
 const percentKnitted = (worked: number, percent: number) => `${worked > 0 && percent < 1 ? "Under 1" : Math.floor(percent)}%`;
@@ -39,6 +38,9 @@ const percentKnitted = (worked: number, percent: number) => `${worked > 0 && per
  */
 export function ChartPage({ knitted, yarnOf, yarns, names: yarnNames, knit, onCastOn }: Props) {
   const { built } = knitted;
+  // Its pieces, as its pattern names them: see piecesOf.
+  const pieces = piecesOf(built);
+  const pattern = useMemo(() => ({ pieces }), [pieces]);
   const last = built.stitches.length - 1;
   const progress = Math.min(knit?.progress ?? 0, last);
   const [history, setHistory] = useState<number[]>([]);
@@ -74,7 +76,7 @@ export function ChartPage({ knitted, yarnOf, yarns, names: yarnNames, knit, onCa
 
   const { view: counted, index } = countedAt(pattern, built, progress);
   const holds = useMemo(() => holdRegions(built.stitches, built.holds), [built]);
-  const views = useMemo(() => chartViews(built, pieces), [built]);
+  const views = useMemo(() => chartViews(built, pieces), [built, pieces]);
   const knittingIn = views[viewFollowedAt(views, built, progress)];
   const finished = useMemo(() => views.filter((one) => !one.stageOf), [views]);
   const tabOf = (view?: ChartView) => view?.stageOf ?? view?.id;

@@ -62,6 +62,7 @@ const standard: Record<KeyId, Omit<KeyEntry, "note">> = {
       "The neck is cast on with the long-tail method, along the bottom of the " +
       "chart: firm enough to carry the whole sweater, and stretchy enough to go " +
       "over a head as long as it is not pulled tight.",
+    // Steps for the neck's; a cuff's or a hem's leave out the last: see castOnAtEdge.
     steps: [
       "Measure the tail: wrap the yarn ten times round the needle, and allow that much for every ten stitches to cast on, and 20cm more to weave in.",
       "Make a slip knot there and put it on the needle. It is the first stitch.",
@@ -212,7 +213,38 @@ const standard: Record<KeyId, Omit<KeyEntry, "note">> = {
     how:
       "Knit the stitch, then lift the stitch before it over it and off the " +
       "needle. Keep it loose: a bound-off edge has to stretch as far as the " +
-      "rib above it.",
+      "rib it finishes - at a neck, over a head, so bind it off with a needle a " +
+      "size or two larger if yours pulls in.",
+  },
+  /*
+   * Kitchener stitch, the graft that closes a bottom-up jumper's underarms:
+   * a row of stitches drawn with a tapestry needle through the body's held
+   * stitches and the sleeve's facing them, two needles held parallel, so the
+   * two pieces meet with no seam.
+   */
+  graft: {
+    id: "graft",
+    type: "graft",
+    abbreviation: "graft",
+    label: "Kitchener stitch, at the underarm",
+    how:
+      "A row of stitches drawn with a tapestry needle through the body's held " +
+      "stitches and the sleeve's facing them, fastening both off: the underarm " +
+      "closes with no seam. Graft in the yarn the chart shows.",
+    steps: [
+      "Put the body's held stitches on one needle and the sleeve's on another. Hold them parallel, wrong sides together, the body's in front, the tips to your right.",
+      "Thread a tapestry needle with a length of the yarn, about four times as long as the row to graft, leaving a tail to weave in.",
+      "To begin: go through the first stitch on the front needle as if to purl, and leave it on; then through the first on the back needle as if to knit, and leave it on.",
+      "Front needle: through the first stitch as if to knit, and slip it off; through the next as if to purl, and leave it on.",
+      "Back needle: through the first stitch as if to purl, and slip it off; through the next as if to knit, and leave it on.",
+      "Repeat the last two until the needles are empty, a grafted stitch each time round. Where the chart changes yarn, finish the stitch, then go on with the next yarn, its tail woven in later.",
+      "Ease the grafted row even with the tip of the needle, a stitch at a time, to the size of the knitting either side.",
+    ],
+    alternative:
+      "A three-needle bind-off is quicker, and easier to keep even: with the " +
+      "right sides together, knit a stitch from each needle together and bind " +
+      "off as you go. It leaves a ridge on the inside where the graft leaves " +
+      "none.",
   },
   /*
    * The stitches as they are from the other side of the fabric, which the
@@ -316,7 +348,7 @@ const standard: Record<KeyId, Omit<KeyEntry, "note">> = {
 
 const order: KeyId[] = [
   "castOn", "castOnUnderarm", "join", "k1", "p1", "k1tbl", "p1tbl", "kfb", "pbf", "kbf", "pfb", "m1", "m1p", "k2tog", "p2tog",
-  "ssk", "ssp", "s2kp", "s2pp", "sk2p", "p2sps", "sl1po", "pickUp", "pickUpPurl", "bindOff", "bindOffPurl",
+  "ssk", "ssp", "s2kp", "s2pp", "sk2p", "p2sps", "sl1po", "pickUp", "pickUpPurl", "bindOff", "bindOffPurl", "graft",
 ];
 
 /** Whether an m1 is the second loop of the KFB or KBF just before it. */
@@ -325,15 +357,25 @@ export const pairedWithKfb = (stitches: Stitch[], index: number): boolean =>
 
 /**
  * Whether a cast-on stitch is cast on part way round - an underarm, in the
- * place of stitches put on hold - rather than among the knitting's very first
- * stitches, the neck's: what comes before it is something other than more
- * cast-on stitches back to the start.
+ * place of stitches put on hold - rather than to begin a piece: the neck,
+ * the knitting's very first stitches, or a cuff or the hem, cast on from
+ * nothing once the piece before is set aside. Part way round, a stitch of
+ * its own piece is worked before it, with nothing between but more cast on,
+ * the stitches put on hold and any marker.
  */
 export const castOnPartWay = (id: number, stitchAt: (id: number) => Stitch | undefined): boolean => {
-  let at = id - 1;
-  while (at > 0 && stitchAt(at)?.type === "castOn") at--;
-  return at > 0;
+  const piece = stitchAt(id)?.piece;
+  for (let at = id - 1; at > 0; at--) {
+    const stitch = stitchAt(at);
+    if (!stitch) return false;
+    if (stitch.type === "castOn" || stitch.type === "hold" || stitch.type === "marker") continue;
+    return !isStep(stitch) && stitch.piece === piece;
+  }
+  return false;
 };
+
+/** Whether a cast-on begins a piece at a cuff or a hem, from the hem up, rather than at the neck. */
+const castOnAtEdge = (stitch: Pick<Stitch, "piece">): boolean => stitch.piece !== "yoke";
 
 /** A stitch's place in the key, read as worked or as seen from a side. */
 const keyIdOf = (stitch: Stitch, view: KeyView, stitches: Stitch[]): KeyId => {
@@ -348,8 +390,18 @@ const keyIdOf = (stitch: Stitch, view: KeyView, stitches: Stitch[]): KeyId => {
  * where that still holds of it: a make-one purled leans as the pattern's
  * make-one does, and is abbreviated as that one purlwise.
  */
-const entryFor = (id: KeyId, notes: Notes, joinsAfterCastOn: boolean): KeyEntry => {
-  const base = standard[id];
+const entryFor = (id: KeyId, notes: Notes, joinsAfterCastOn: boolean, atEdge = false): KeyEntry => {
+  const base =
+    id === "castOn" && atEdge
+      ? {
+          ...standard.castOn,
+          how:
+            "Each sleeve is cast on at its cuff, and the body at its hem, with the " +
+            "long-tail method, along the bottom of the chart: firm, and stretchy " +
+            "enough for the rib above it as long as it is not pulled tight.",
+          steps: standard.castOn.steps?.slice(0, -1),
+        }
+      : standard[id];
   if (id === "m1p") {
     const pair = notes.m1;
     return {
@@ -414,14 +466,17 @@ export const stitchKey = (stitches: Stitch[], notes?: Notes, view: KeyView = "wo
 const keyOf = (stitches: Stitch[], notes: Notes, view: KeyView): KeyEntry[] => {
   const used = new Set<KeyId>();
   let joinAt = -1;
+  let atEdge = false;
   stitches.forEach((stitch, index) => {
     if (stitch.type === "join" && joinAt < 0) joinAt = index;
     if (stitch.id <= 0 || (isStep(stitch) && stitch.type !== "join")) return;
     if (pairedWithKfb(stitches, index)) return;
-    used.add(keyIdOf(stitch, view, stitches));
+    const id = keyIdOf(stitch, view, stitches);
+    if (id === "castOn" && !used.has(id)) atEdge = castOnAtEdge(stitch);
+    used.add(id);
   });
   const afterCastOn = joinAt >= 0 && joinsCastOn(stitches, joinAt);
-  return order.filter((id) => used.has(id)).map((id) => entryFor(id, notes, afterCastOn));
+  return order.filter((id) => used.has(id)).map((id) => entryFor(id, notes, afterCastOn, atEdge));
 };
 
 /**
@@ -458,5 +513,5 @@ export const keyEntryAt = (
     return undefined;
   }
   const own: Stitch = pairedWithKfb(stitches, id) ? { ...stitch, type: stitches[id - 1].type } : stitch;
-  return entryFor(keyIdOf(own, view, stitches), notes, joinsCastOn(stitches, id));
+  return entryFor(keyIdOf(own, view, stitches), notes, joinsCastOn(stitches, id), castOnAtEdge(stitch));
 };

@@ -739,10 +739,10 @@ export const paintRegion = (ctx: Ctx2D, region: Region, scene: ChartScene, state
     ctx.stroke();
   };
 
-  // The join: the round going on past its last stitch, and coming back in at the first of the next.
-  if (scene.join && cell >= detailed) {
-    const last = at(scene.join.last);
-    const first = at(scene.join.first);
+  // Each join: the round going on past its last stitch, and coming back in at the first of the next.
+  for (const { join, ways } of cell >= detailed ? scene.roundJoins : []) {
+    const last = at(join.last);
+    const first = at(join.first);
     if (last && first) {
       const length = cell * joinArrowLength;
       const head = cell * 0.18;
@@ -754,7 +754,7 @@ export const paintRegion = (ctx: Ctx2D, region: Region, scene: ChartScene, state
         ctx.lineTo(x1, y);
         ctx.lineTo(x1 - d * head, y + head);
       };
-      const [out, into] = scene.joinWays;
+      const [out, into] = ways;
       const leaveFrom = out < 0 ? last.x : last.x + last.w;
       const enterAt = into < 0 ? first.x + first.w : first.x;
       strokeIn(() => {
