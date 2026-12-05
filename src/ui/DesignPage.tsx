@@ -47,7 +47,7 @@ export function DesignPage() {
   useEffect(() => {
     setCarried(legacyProgress({ construction: c0, neck: n0, direction: w0, size: s0, stitchesPer10cm: st0, roundsPer10cm: rd0 }));
   }, [c0, n0, w0, s0, st0, rd0]);
-  const { knitted, busy, error, spreading, mapped, cells, yarnOf, stats, yarnCounts, neckLat, divideLat } = useKnit(design);
+  const { knitted, busy, error, spreading, laid, mapped, cells, yarnOf, stats, yarnCounts, neckLat, divideLat } = useKnit(design);
   const [tab, setTab] = useState<Tab>("jumper");
   const [mode, setMode] = useState<DragMode>("earth");
   // A touch screen: two fingers to turn the Earth any way, where a mouse has alt-drag.
@@ -175,7 +175,7 @@ export function DesignPage() {
         )}
       </header>
       {castingOn && (
-        <CastOn design={design} change={change} knitted={knitted} yarnOf={yarnOf} busy={busy} error={error} carried={carried} onBack={notCastingOn} />
+        <CastOn design={design} change={change} knitted={knitted} yarnOf={yarnOf} busy={busy} laid={laid} spreading={spreading} error={error} carried={carried} onBack={notCastingOn} />
       )}
 
       <main className="main" hidden={castingOn}>

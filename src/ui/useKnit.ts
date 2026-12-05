@@ -50,6 +50,8 @@ export const useKnit = (design: Design) => {
   const kind = design.projection === "radial" || first ? undefined : design.projection;
   const fittedKey = knitted && kind ? `${kind} ${JSON.stringify(knitted.choice)}` : "";
   const fittedReady = !!kind && fitted?.key === fittedKey;
+  // Whether the yarns are the design's own - its map laid, not the chest's stand-in while a fitted one is worked out - and so fit to keep.
+  const laid = !!knitted && (!kind || fittedReady);
   useEffect(() => {
     if (!kind || !knitted || fittedReady) return;
     let live = true;
@@ -100,5 +102,5 @@ export const useKnit = (design: Design) => {
   }, [knitted, mapped]);
 
 
-  return { knitted, busy, error, setError, spreading, mapped, cells, raw, yarnOf, stats, yarnCounts, neckLat, divideLat };
+  return { knitted, busy, error, setError, spreading, laid, mapped, cells, raw, yarnOf, stats, yarnCounts, neckLat, divideLat };
 };

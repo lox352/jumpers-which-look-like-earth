@@ -61,7 +61,7 @@ export function KnitPage({ hash }: { hash: string }) {
 function Knit({ first }: { first: Project }) {
   const [p, setP] = useState(first);
   const [view, setView] = useState<"needles" | "so-far">("needles");
-  const { knitted, busy, error, yarnOf: fresh } = useKnit(p.design);
+  const { knitted, busy, error, yarnOf: fresh, laid, spreading } = useKnit(p.design);
 
   // The address is always its link: a backup wherever the address goes.
   const update = useCallback((next: Partial<Project>) => {
@@ -77,27 +77,28 @@ function Knit({ first }: { first: Project }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Its yarns as pinned when it was cast on; pinned now, where they were not (opened from its link) or no longer fit its knitting.
+  // Its yarns as pinned when it was cast on; pinned now, where they were not (opened from its link) or no longer fit its knitting - once its map is laid, not the stand-in while it is worked out.
   const pinned = useMemo(() => (knitted ? unpin(p.pinned, knitted.stitchCount) : undefined), [knitted, p.pinned]);
   const total = knitted ? knitted.built.stitches.length - 1 : undefined;
+  const made = laid && fresh && knitted && fresh.length === knitted.stitchCount ? fresh : undefined;
   useEffect(() => {
-    if (!knitted || !fresh || fresh.length !== knitted.stitchCount) return;
-    if (!pinned) update({ pinned: pin(fresh), total });
+    if (!made) return;
+    if (!pinned) update({ pinned: pin(made), total });
     else if (p.total !== total) update({ total });
-  }, [knitted, fresh, pinned, total, p.total, update]);
-  const yarnOf = pinned ?? (fresh && knitted && fresh.length === knitted.stitchCount ? fresh : undefined);
+  }, [made, pinned, total, p.total, update]);
+  const yarnOf = pinned ?? made;
 
   // The map corrected since it was cast on: what would change of what is not yet knitted, offered, never taken for you.
   const corrections = useMemo(() => {
-    if (!knitted || !pinned || !fresh || fresh.length !== pinned.length) return 0;
+    if (!knitted || !pinned || !made || made.length !== pinned.length) return 0;
     let n = 0;
-    for (let i = 0; i < pinned.length; i++) if (pinned[i] !== fresh[i] && knitted.fabric.ids[i] > p.progress) n++;
+    for (let i = 0; i < pinned.length; i++) if (pinned[i] !== made[i] && knitted.fabric.ids[i] > p.progress) n++;
     return n;
-  }, [knitted, pinned, fresh, p.progress]);
+  }, [knitted, pinned, made, p.progress]);
   const takeCorrections = () => {
-    if (!knitted || !pinned || !fresh) return;
+    if (!knitted || !pinned || !made) return;
     const merged = pinned.slice();
-    for (let i = 0; i < merged.length; i++) if (knitted.fabric.ids[i] > p.progress) merged[i] = fresh[i];
+    for (let i = 0; i < merged.length; i++) if (knitted.fabric.ids[i] > p.progress) merged[i] = made[i];
     update({ pinned: pin(merged) });
   };
 
@@ -127,7 +128,9 @@ function Knit({ first }: { first: Project }) {
       </header>
       <main className="knit-work">
         {!knitted || !yarnOf ? (
-          <p className="status">{error ? notKnitted(error) : busy ? "Knitting…" : "Laying the Earth on it…"}</p>
+          <p className="status">
+            {error ? notKnitted(error) : busy ? "Knitting…" : spreading !== undefined ? `Fitting the Earth to it… ${Math.round(spreading * 100)}%` : "Laying the Earth on it…"}
+          </p>
         ) : view === "needles" ? (
           <ChartPage key={knitted.id} knitted={knitted} yarnOf={yarnOf} yarns={p.design.yarns} names={p.design.yarnNames} knit={knit} />
         ) : (
