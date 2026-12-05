@@ -83,6 +83,10 @@ export function ChartPage({ knitted, yarnOf, yarns, names: yarnNames, knit, onCa
   const chosen = !knitting ? views.find((one) => one.id === chosenView) : undefined;
   const shownView = chosen && chosen.id !== tabOf(knittingIn) ? chosen : knittingIn;
   const chart = shownView ? viewChart(built, counted, shownView) : { layout: counted.layout, markers: counted.markers };
+  // A view after the first opens where the knitting comes to it - the divide, a pick-up, the joining round, a graft - at its first stitch on the chart.
+  let opensAt: number | undefined;
+  if (shownView && shownView !== views[0])
+    for (let id = shownView.begins; id < built.stitches.length && opensAt === undefined; id++) if (chart.layout.cells.has(id)) opensAt = id;
   const makeOnes = useMemo(() => makeOnesAtMarkers({ stitches: built.stitches, knitting: built.knitting }), [built]);
 
   const names = useMemo(() => roundNames(index), [index]);
@@ -109,6 +113,7 @@ export function ChartPage({ knitted, yarnOf, yarns, names: yarnNames, knit, onCa
           palette={palette}
           progress={progress}
           follow={knitting}
+          opensAt={opensAt}
           onJump={knitting ? setProgress : undefined}
           labels={whats}
           names={names}
