@@ -48,6 +48,26 @@ still opens on the design. The browser is asked to keep the site's storage
 earlier versions - by construction, size and tension, not the Earth - is
 offered as a knit when its design is opened.
 
+**From the neck or from the hem.** Any of the jumpers can be knitted either
+way: two cards under the constructions choose, and the link says `.up` after
+the neck for the second. From the hem up, each sleeve is knitted from its
+cuff and set aside on waste yarn, then the body from its hem; a joining
+round puts all three on one needle, the body's underarms held; the yoke goes
+up to the neck, its decreases where the top-down one increased and its short
+rows each turning short of the last, and is bound off; and each underarm is
+grafted last, with Kitchener stitch. It is the same jumper, round for round:
+every stitch is paired with its twin in the jumper knitted from the neck,
+and hangs and takes its Earth where the twin does (`src/design/twin.ts`,
+`src/earth/twin.ts`). Its chart is the top-down chart turned round, with a
+tab for each piece in the order knitted and one for each underarm's graft,
+and the knitting panel says each new step in a knitter's words: set the
+sleeve aside, knit across it in the joining round, graft the underarm.
+Stitches are drawn with their legs meeting at the stitch they were knitted
+into, so a bottom-up jumper shows V's, and a top-down one upside-down V's,
+as each is knitted. The engine's new words for all this - a later cast-on,
+setting a piece aside, taking held stitches up part way round, a graft - and
+why each is as it is are in `docs/bottom-up.md`.
+
 A visit not by a link offers to start with where you are in the middle of
 the chest. A card of its own says why first, as a browser's own question
 cannot be given the page's words, and only its button asks the browser -
@@ -227,11 +247,12 @@ and where the jumper is tight the skin showed through.
   (`globeWith` in `src/earth/globe.ts`).
 - **The charts** are Sweat Shop's, ported whole (`src/ui/chart`,
   `src/knitting/reading`): a view from the neck and one each for the body
-  and sleeves, the knitting panel that says what the next stitches are, and
-  the chart following the needle - at a knit; on the design page the charts
-  are only looked through (`src/ui/ChartPage.tsx`). The markers are
-  traced through short rows by where each stitch is round the ring
-  (`src/knitting/reading/marker-routes.ts`).
+  and sleeves (from the hem up, one for each piece as it is knitted and one
+  for each underarm's graft), the knitting panel that says what the next
+  stitches are, and the chart following the needle - at a knit; on the
+  design page the charts are only looked through (`src/ui/ChartPage.tsx`).
+  The markers are traced through short rows by where each stitch is round
+  the ring (`src/knitting/reading/marker-routes.ts`).
 
 ## How the code is laid out
 

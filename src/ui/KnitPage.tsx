@@ -5,6 +5,7 @@ import { type BodyMesh, loadBody } from "./knitting3d";
 import { askToKeep, deleteProject, fromLink, getProject, linkOf, pin, type Project, saveProject, summary, unpin } from "./projects";
 import { type Design, toHash } from "./state";
 import { useKnit } from "./useKnit";
+import { notKnitted } from "./knitted";
 
 const DEG = Math.PI / 180;
 const noop = () => {};
@@ -126,7 +127,7 @@ function Knit({ first }: { first: Project }) {
       </header>
       <main className="knit-work">
         {!knitted || !yarnOf ? (
-          <p className="status">{error ? `Something went wrong knitting this: ${error}` : busy ? "Knitting…" : "Laying the Earth on it…"}</p>
+          <p className="status">{error ? notKnitted(error) : busy ? "Knitting…" : "Laying the Earth on it…"}</p>
         ) : view === "needles" ? (
           <ChartPage key={knitted.id} knitted={knitted} yarnOf={yarnOf} yarns={p.design.yarns} names={p.design.yarnNames} knit={knit} />
         ) : (

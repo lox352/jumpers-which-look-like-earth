@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { constructions, sizes, type Construction } from "../design/grade";
+import { constructions, directions, sizes, type Construction } from "../design/grade";
 import { describe, facing } from "../earth/rotation";
 import type { Knitted } from "./knitted";
 import { type Design, defaultDesign, defaultYarnNames, defaultYarns, places, projections, sleevesOf, sleeveWays, toHash } from "./state";
@@ -21,6 +21,13 @@ interface Props {
 
 /** What each yarn knits, in the design's order. */
 const ROLES = ["Ocean", "Land", "Ice", "Desert"];
+
+/** Which way the knitting goes: an arrow down the jumper from the neck, or up it from the hem. */
+const Way = ({ direction }: { direction: "top-down" | "bottom-up" }) => (
+  <svg viewBox="0 0 16 16" aria-hidden="true" className="way">
+    {direction === "top-down" ? <path d="M8 2.5v10M4 8.5l4 4 4-4" fill="none" /> : <path d="M8 13.5v-10M4 7.5l4-4 4 4" fill="none" />}
+  </svg>
+);
 
 /** A little drawing of each construction's yoke, seen flat from above the neck. */
 const Diagram = ({ construction }: { construction: Construction }) => (
@@ -74,11 +81,26 @@ export function Panel({ design, change, knitted, yarnCounts, stats, testSphere, 
             </button>
           ))}
         </div>
+        <div className="cards ways" role="radiogroup" aria-label="Which way it is knitted">
+          {directions.map((d) => (
+            <button key={d.id} type="button" role="radio" aria-checked={design.direction === d.id} className="card" onClick={() => change({ direction: d.id })}>
+              <strong>
+                <Way direction={d.id} />
+                {d.label}
+              </strong>
+              <small>{d.about}</small>
+            </button>
+          ))}
+        </div>
         <label className="toggle">
           <input type="checkbox" checked={design.neck === "plain"} onChange={(e) => change({ neck: e.target.checked ? "plain" : "rib" })} />
           <span>
             <strong>Plain neck</strong>
-            <small>No rib: from the cast-on straight into the short rows, the Earth right up to the edge, which rolls over a little as plain knitting does.</small>
+            <small>
+              {design.direction === "bottom-up"
+                ? "No rib: from the short rows straight to the bind-off, the Earth right up to the edge, which rolls over a little as plain knitting does."
+                : "No rib: from the cast-on straight into the short rows, the Earth right up to the edge, which rolls over a little as plain knitting does."}
+            </small>
           </span>
         </label>
       </section>
@@ -264,25 +286,52 @@ export function Panel({ design, change, knitted, yarnCounts, stats, testSphere, 
       {knitted && (
         <section className="counts">
           <h2>The knitting</h2>
-          <dl>
-            <dt>Neck</dt>
-            <dd>
-              Cast on {knitted.counts.neck},{" "}
-              {knitted.choice.neck !== "plain" ? `rib ${knitted.counts.neckRib} rounds` : knitted.counts.neckRib ? "knit a round, then the short rows" : "then the short rows"}
-            </dd>
-            <dt>Yoke</dt>
-            <dd>Short rows at the back, then up to {knitted.counts.yoke} stitches</dd>
-            <dt>Body</dt>
-            <dd>
-              {knitted.counts.body} stitches, {knitted.counts.bodyRounds} rounds and {knitted.counts.hemRib} of rib
-            </dd>
-            <dt>Sleeves</dt>
-            <dd>
-              {knitted.counts.top} down to {knitted.counts.cuff}, {knitted.counts.sleeveRounds} rounds and {knitted.counts.cuffRib} of rib
-            </dd>
-            <dt>All</dt>
-            <dd>{knitted.stitchCount.toLocaleString()} stitches</dd>
-          </dl>
+          {knitted.choice.direction === "bottom-up" ? (
+            // In the order knitted: the sleeves and the body from their cast-ons, joined for the yoke, bound off at the neck.
+            <dl>
+              <dt>Sleeves</dt>
+              <dd>
+                Cast on {knitted.counts.cuff}, up to {knitted.counts.top} in {knitted.counts.sleeveRounds} rounds, {knitted.counts.cuffRib} of them rib
+              </dd>
+              <dt>Body</dt>
+              <dd>
+                Cast on {knitted.counts.body}, {knitted.counts.bodyRounds} rounds and {knitted.counts.hemRib} of rib
+              </dd>
+              <dt>Yoke</dt>
+              <dd>Joined in one round of {knitted.counts.yoke} stitches, then the short rows at the back</dd>
+              <dt>Neck</dt>
+              <dd>
+                {knitted.counts.neck} stitches,{" "}
+                {knitted.choice.neck !== "plain"
+                  ? `rib ${knitted.choice.construction === "raglan" ? knitted.counts.neckRib - 1 : knitted.counts.neckRib} rounds and bind off in rib`
+                  : "bound off"}
+              </dd>
+              <dt>Underarms</dt>
+              <dd>{knitted.counts.underarm} stitches each, grafted</dd>
+              <dt>All</dt>
+              <dd>{knitted.stitchCount.toLocaleString()} stitches</dd>
+            </dl>
+          ) : (
+            <dl>
+              <dt>Neck</dt>
+              <dd>
+                Cast on {knitted.counts.neck},{" "}
+                {knitted.choice.neck !== "plain" ? `rib ${knitted.counts.neckRib} rounds` : knitted.counts.neckRib ? "knit a round, then the short rows" : "then the short rows"}
+              </dd>
+              <dt>Yoke</dt>
+              <dd>Short rows at the back, then up to {knitted.counts.yoke} stitches</dd>
+              <dt>Body</dt>
+              <dd>
+                {knitted.counts.body} stitches, {knitted.counts.bodyRounds} rounds and {knitted.counts.hemRib} of rib
+              </dd>
+              <dt>Sleeves</dt>
+              <dd>
+                {knitted.counts.top} down to {knitted.counts.cuff}, {knitted.counts.sleeveRounds} rounds and {knitted.counts.cuffRib} of rib
+              </dd>
+              <dt>All</dt>
+              <dd>{knitted.stitchCount.toLocaleString()} stitches</dd>
+            </dl>
+          )}
         </section>
       )}
 

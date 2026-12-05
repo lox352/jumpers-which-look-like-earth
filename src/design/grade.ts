@@ -296,7 +296,8 @@ const raglanYoke = (c: Counts, start: RaglanStart): { rounds: RoundSpec[]; neck:
   const R = c.yokeRounds;
   const growBody = (c.half - start.back) / 2;
   const growSleeve = (c.sleeve - start.sleeve) / 2;
-  if (growBody > 2 * R || growSleeve > 2 * R) throw new Error("the raglan needs more increases than its yoke has rounds for");
+  if (growBody > 2 * R || growSleeve > 2 * R)
+    throw new Error("can't be knitted at this tension: the raglan needs more increases than its yoke has rounds for. Try more rounds to 10cm, or the round or the fitted yoke.");
   // How many each kind of panel has made by the end of round r, spread evenly over the rounds.
   const upTo = (total: number, r: number) => Math.round((total * (r + 1)) / R);
   const rounds: RoundSpec[] = [];
