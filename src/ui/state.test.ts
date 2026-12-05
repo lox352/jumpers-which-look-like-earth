@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Design, defaultDesign, fromHash, toHash } from "./state";
+import { type Design, defaultDesign, fromHash, sleevesOf, toHash } from "./state";
 
 describe("a design's link", () => {
   it("keeps the map's choices", () => {
@@ -36,6 +36,20 @@ describe("a design's link", () => {
     for (const projection of ["conformal", "radial", "even"] as const) expect(fromHash(toHash({ ...defaultDesign(), projection })).projection).toBe(projection);
     expect(toHash(defaultDesign())).toMatch(/\/rib$/);
     expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib", { ...defaultDesign(), projection: "even" }).projection).toBe("conformal");
+  });
+
+  it("keeps what is under the arms: folded unless the link says otherwise, the first map's seams for the conformal map alone", () => {
+    expect(defaultDesign().sleeves).toBe("folded");
+    for (const sleeves of ["folded", "seam", "sides"] as const)
+      for (const [iceCaps, newZealand] of [[true, true], [false, false]]) {
+        const back = fromHash(toHash({ ...defaultDesign(), sleeves, iceCaps, newZealand }));
+        expect([back.sleeves, back.iceCaps, back.newZealand]).toEqual([sleeves, iceCaps, newZealand]);
+      }
+    expect(toHash({ ...defaultDesign(), sleeves: "sides" })).toMatch(/\/id\/rib$/);
+    // A link from before the choice folds them.
+    expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib", { ...defaultDesign(), sleeves: "seam" }).sleeves).toBe("folded");
+    expect(sleevesOf({ projection: "even", sleeves: "sides" })).toBe("folded");
+    expect(sleevesOf({ projection: "conformal", sleeves: "sides" })).toBe("sides");
   });
 
   it("keeps the yarns' names, only where they are not the ones their colours have", () => {

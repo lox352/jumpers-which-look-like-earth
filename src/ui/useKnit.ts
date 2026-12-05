@@ -4,7 +4,7 @@ import { dye, oneYarnARib, twoARound, yarnStats } from "../earth/dye";
 import { globe, globeWith } from "../earth/globe";
 import { ribHoles } from "../earth/ribs";
 import { isLatest, knitInWorker, type Knitted, spreadInWorker } from "./knitted";
-import type { Design } from "./state";
+import { type Design, sleevesOf } from "./state";
 
 /**
  * A design knitted, in the worker, and each stitch given its yarn: the Earth
@@ -44,7 +44,10 @@ export const useKnit = (design: Design) => {
   // A fitted map, when asked: worked out in the worker, a second or two a jumper and map, then kept.
   const [fitted, setFitted] = useState<{ key: string; seam: Float32Array; folded: Float32Array }>();
   const [spreading, setSpreading] = useState<number>();
-  const kind = design.projection === "radial" ? undefined : design.projection;
+  const sleeves = sleevesOf(design);
+  // The first conformal map is laid with the knitting, at once; the fitted ones are worked out when asked.
+  const first = design.projection === "conformal" && sleeves === "sides";
+  const kind = design.projection === "radial" || first ? undefined : design.projection;
   const fittedKey = knitted && kind ? `${kind} ${JSON.stringify(knitted.choice)}` : "";
   const fittedReady = !!kind && fitted?.key === fittedKey;
   useEffect(() => {
@@ -63,10 +66,10 @@ export const useKnit = (design: Design) => {
   // Which way each stitch looks, as the projection has it: while a fitted map is worked out, from the chest.
   const mapped = useMemo(() => {
     if (!knitted) return undefined;
-    const dir = fittedReady ? (design.sleeves === "seam" ? fitted!.seam : fitted!.folded) : knitted.radial;
+    const dir = first ? knitted.fabric.dir : fittedReady ? (sleeves === "seam" ? fitted!.seam : fitted!.folded) : knitted.radial;
     const lat = Float32Array.from({ length: dir.length / 3 }, (_, i) => (Math.asin(Math.max(-1, Math.min(1, dir[i * 3 + 2]))) * 180) / Math.PI);
     return { ...knitted.fabric, dir, lat };
-  }, [knitted, fittedReady, fitted, design.sleeves]);
+  }, [knitted, first, fittedReady, fitted, sleeves]);
 
   // Each stitch's yarn: the Earth under it, the neck in the yarn commonest within the Arctic circle, each other rib in the yarn under most of it and of the hole it goes round, and kept to two a round if asked.
   const holes = useMemo(() => (knitted && mapped ? ribHoles(mapped, knitted.rib) : undefined), [knitted, mapped]);

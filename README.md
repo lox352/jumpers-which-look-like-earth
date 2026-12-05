@@ -91,7 +91,24 @@ knitting out so. The ribs are left out of the maps, as the space site knits
 them plain; here each rib takes the direction of the nearest mapped stitch
 up or down its column, and is then one yarn.
 
-The projection is in the link, left off for the conformal one, and a seam under the arms is an s with the ice caps' i. A **test
+The conformal map has a third way under the arms: the site's first map,
+worked out from the knitting round by round, not fitted to it. Longitude is
+where a stitch's column comes from round the neck, the middle of the front
+at 0, the sleeves taking the longitudes over the shoulders and the body the
+rest (`src/earth/fabric.ts`) - so the Earth is cut down each side of the
+body and under each sleeve. Latitude is conformal: the yoke the northern
+hemisphere (a Lambert conformal conic, the neck at about 70N), the dividing
+round the equator, the body and sleeves the southern (Mercator), each piece
+scaled to reach 65S a few centimetres above its hem or cuff and the rib on
+to the pole (`src/earth/meridians.ts`). It is measured as worn: each
+construction and size was settled on a body (`experiments/settle`), and
+`src/earth/hangs.json` keeps how much longer or shorter than knitted it
+hung, up its columns and round its rounds, at sixteen places down each
+piece; the map uses the fabric's own lengths times those, so it works at
+any tension.
+
+The projection is in the link, left off for the conformal one; a seam under
+the arms is an s with the ice caps' i, the first map's seams down the sides a d. A **test
 sphere** can stand in for the Earth, every place its own colour - hue round
 with longitude, lighter to the north, a grid every 30 degrees - to see how a
 projection lays it (`src/earth/testSphere.ts`).
@@ -192,16 +209,18 @@ and where the jumper is tight the skin showed through.
   continents (`twoARound` in `src/earth/dye.ts`).
 - **Raglan lines.** Each is a bar of two plain stitches with its marker down
   the middle, the increases worked just outside it (`src/design/grade.ts`).
-- **The poles.** Ice only beyond 60 degrees north or south, and nothing but
-  ice and sea south of 60S: the map's odd cells of ice nearer the equator
-  (salt flats in the Sahara, Tibet's and Patagonia's ice fields) are knitted
-  in what is round them, and Antarctica's bare rock in ice (`polar` in
+- **Desert one side of 54 degrees, ice the other.** The line crosses
+  England just north of York, and Tierra del Fuego just south of the Strait
+  of Magellan. The hat site's map, which this one is built from, has any bare
+  ground as desert, and beyond the line that is ice and snow: in Scotland's
+  mountains, across northern Canada and Siberia, on South Georgia - knitted
+  as ice. The map's own deserts end at the line in the north, the Kazakh
+  steppe's edge, and in the south Patagonia's runs down to the Strait. On
+  the equator's side there is no ice: the map's odd cells of it there (salt
+  flats in the Sahara and Utah, the glaciers of Tibet and the Caucasus,
+  Patagonia's ice fields) are knitted in what is round them. South of 60S
+  is nothing but ice and sea: Antarctica's bare rock is ice too (`polar` in
   `src/earth/globe.ts`).
-- **Desert only between the polar circles.** The hat site's map, which
-  this one is built from, has any bare or sparse ground as desert - the
-  Sahara and Tibet alike - and that is kept; but beyond the Arctic and
-  Antarctic circles, where it is the tundra and the polar deserts, it is
-  knitted in ice (`polar` in `src/earth/globe.ts`).
 - **The map's choices.** The polar sea ice, roughly where it lies at the end
   of summer (on unless taken off), and New Zealand, which can be left off as so many maps do
   (`globeWith` in `src/earth/globe.ts`).

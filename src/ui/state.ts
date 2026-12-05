@@ -24,9 +24,9 @@ export const projections: { id: Projection; label: string; about: string }[] = [
   },
 ];
 
-/** What a fitted map does under each arm, the space site's choice: see earth/fold. */
-export type Sleeves = "folded" | "seam";
-export const sleeveWays: { id: Sleeves; label: string; about: string }[] = [
+/** What a conformal map does under each arm, the space site's choice (see earth/fold) - or the site's first conformal map, cut down the sides. */
+export type Sleeves = "folded" | "seam" | "sides";
+export const sleeveWays: { id: Sleeves; label: string; about: string; conformalOnly?: true }[] = [
   {
     id: "folded",
     label: "Folded, no seam",
@@ -39,7 +39,17 @@ export const sleeveWays: { id: Sleeves; label: string; about: string }[] = [
     about:
       "Each sleeve's Earth runs once round the arm, all of it different, and meets itself down the inside of the arm, where the rounds begin: a seam, the places either side of it far apart, out of sight with the arm down.",
   },
+  {
+    id: "sides",
+    label: "Seams down the sides",
+    about:
+      "The site's first conformal map, worked out from the knitting round by round: the yoke is the northern hemisphere, the dividing round the equator, the body and each sleeve the southern, Antarctica round every hem and cuff. Each sleeve takes the longitudes over its shoulder, so the Earth is cut down each side of the body and under each sleeve.",
+    conformalOnly: true,
+  },
 ];
+
+/** What a design does under the arms as its projection has it: the first map's seams are the conformal map's alone, and the evenly spread one folds instead. */
+export const sleevesOf = (d: Pick<Design, "projection" | "sleeves">): Sleeves => (d.sleeves === "sides" && d.projection !== "conformal" ? "folded" : d.sleeves);
 
 /** Everything a design is: what travels in a link, and is kept on the device between visits. */
 export interface Design {
@@ -93,7 +103,7 @@ const hex = /^#?[0-9a-f]{6}$/i;
 
 /**
  * A design as a link's hash: #round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/2/i/rib -
- * then the map's choices: i for the ice caps, x for no New Zealand, s for a seam under each arm rather than a fold, - for none;
+ * then the map's choices: i for the ice caps, x for no New Zealand, s for a seam under each arm rather than a fold (d for the first conformal map's, down the sides), - for none;
  * and the neck, rib or plain. A link from before the neck was a choice has a ribbed one.
  * Then the projection, left off for the conformal one, which links from before there was a choice have.
  * Last, the yarns' names, where any is not the one its colour has by default (a yarn of a colour of its own is named
@@ -109,7 +119,7 @@ export const toHash = (d: Design): string =>
     encode(d.earth),
     d.yarns.map((y) => y.replace("#", "")).join("."),
     d.twoARound ? "2" : "4",
-    (d.iceCaps ? "i" : "") + (d.newZealand ? "" : "x") + (d.sleeves === "seam" ? "s" : "") || "-",
+    (d.iceCaps ? "i" : "") + (d.newZealand ? "" : "x") + ({ folded: "", seam: "s", sides: "d" } as const)[d.sleeves] || "-",
     d.neck,
     ...(d.projection === "conformal" && !named(d) ? [] : [d.projection]),
     ...(named(d) ? [d.yarnNames.map((name) => encodeURIComponent(name).replace(/\./g, "%2E")).join(".")] : []),
@@ -154,10 +164,10 @@ export const fromHash = (hash: string, base: Design = defaultDesign()): Design =
   }
   if (two === "2") d.twoARound = true;
   if (two === "4") d.twoARound = false;
-  if (map !== undefined && /^(-|i?x?s?)$/.test(map)) {
+  if (map !== undefined && /^(-|i?x?[sd]?)$/.test(map)) {
     d.iceCaps = map.includes("i");
     d.newZealand = !map.includes("x");
-    d.sleeves = map.includes("s") ? "seam" : "folded";
+    d.sleeves = map.includes("s") ? "seam" : map.includes("d") ? "sides" : "folded";
   }
   if (neck === "rib" || neck === "plain") d.neck = neck;
   else if (map !== undefined) d.neck = "rib";

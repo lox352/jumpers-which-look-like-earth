@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { constructions, sizes, type Construction } from "../design/grade";
 import { describe, facing } from "../earth/rotation";
 import type { Knitted } from "./knitted";
-import { type Design, defaultDesign, defaultYarnNames, defaultYarns, places, projections, sleeveWays, toHash } from "./state";
+import { type Design, defaultDesign, defaultYarnNames, defaultYarns, places, projections, sleevesOf, sleeveWays, toHash } from "./state";
 
 interface Props {
   design: Design;
@@ -186,13 +186,15 @@ export function Panel({ design, change, knitted, yarnCounts, stats, testSphere, 
         {design.projection !== "radial" && (
           <>
             <div className="chips" role="radiogroup" aria-label="Under the arms">
-              {sleeveWays.map((w) => (
-                <button key={w.id} type="button" role="radio" aria-checked={design.sleeves === w.id} onClick={() => change({ sleeves: w.id })}>
-                  {w.label}
-                </button>
-              ))}
+              {sleeveWays
+                .filter((w) => !w.conformalOnly || design.projection === "conformal")
+                .map((w) => (
+                  <button key={w.id} type="button" role="radio" aria-checked={sleevesOf(design) === w.id} onClick={() => change({ sleeves: w.id })}>
+                    {w.label}
+                  </button>
+                ))}
             </div>
-            <p className="note">{sleeveWays.find((w) => w.id === design.sleeves)!.about}</p>
+            <p className="note">{sleeveWays.find((w) => w.id === sleevesOf(design))!.about}</p>
           </>
         )}
         <label className="toggle">
