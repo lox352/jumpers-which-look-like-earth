@@ -79,7 +79,9 @@ const laidOut = async (choice: Choice, base: string): Promise<Laid> => {
     const { fabric, positions, twinOf } = fromTwin(twinsOf(made.knitted, down.knitted), made.knitted.knitting, down);
     return keep(key, { ...made, fabric, positions, worn: down.worn, cmPerUnit: down.cmPerUnit, centre: down.centre, twin: { choice: twinChoice, fabric: twinOf } });
   }
-  const worn = await fetchWorn(base, `${choice.construction}-${choice.size}`);
+  // A plain neck settled as its own jumper; the ribbed one's surfaces if not.
+  const name = `${choice.construction}-${choice.size}`;
+  const worn = (choice.neck === "plain" && (await fetchWorn(base, `${name}-plain`))) || (await fetchWorn(base, name));
   const made = knit(choice);
   const { knitting } = made.knitted;
   // Each stitch's place on the globe by the site's first conformal map, laid as the jumper hangs when worn: see earth/fabric and earth/meridians.

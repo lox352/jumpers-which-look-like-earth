@@ -274,13 +274,8 @@ export const unpackWorn = (buffer: ArrayBuffer): Worn => {
  */
 export const wornPositions = (k: Knitting, worn: Worn, cmPerUnit: number, fallback: Float32Array): Float32Array => {
   const places = placesOf(k);
-  const { t, u, fab, whole, rowsOf } = places;
+  const { t, u } = places;
   const mine = partsOf(k, places);
-  const yokeRounds = fab.map((_, r) => r).filter((r) => k.roundPieces[r] === "yoke" && fab[r].length);
-  const neck = yokeRounds.slice(0, Math.max(0, yokeRounds.findIndex((r) => !whole[r])));
-  const ribbed = neck.some((r) => fab[r].some((id) => seen(k.stitches[id]) === "p1"));
-  const yoke = worn.pieces.yoke;
-  const plain = !ribbed && yoke?.parts ? plainNeckDown(k, places, yokeRounds, yoke.rows, yoke.parts[0] * (yoke.rows - 1)) : undefined;
   const out = Float32Array.from(fallback);
   k.stitches.forEach((_, id) => {
     const piece = k.roundPieces[roundOfStitch(k, id)] ?? "";
@@ -288,15 +283,7 @@ export const wornPositions = (k: Knitting, worn: Worn, cmPerUnit: number, fallba
     if (!grid || !Number.isFinite(t[id])) return;
     const { rows, cols, at, parts } = grid;
     const p = WORN_PIECES.indexOf(piece as (typeof WORN_PIECES)[number]);
-    const [from, to] = [mine[p * 2], parts?.[0] ?? NaN];
-    const down =
-      piece === "yoke" && plain && Number.isFinite(plain[id])
-        ? plain[id]
-        : piece === "yoke" && !ribbed && t[id] < from && Number.isFinite(to)
-          ? to - ((from - t[id]) * (rowsOf.yoke - 1)) / (rows - 1)
-          : parts
-          ? throughParts(t[id], [mine[p * 2], mine[p * 2 + 1]], parts)
-          : t[id];
+    const down = parts ? throughParts(t[id], [mine[p * 2], mine[p * 2 + 1]], parts) : t[id];
     const y = Math.max(0, Math.min(1, down)) * (rows - 1);
     const i = Math.min(rows - 2, Math.floor(y));
     const fy = y - i;
@@ -311,77 +298,6 @@ export const wornPositions = (k: Knitting, worn: Worn, cmPerUnit: number, fallba
       out[id * 3 + a] = (top * (1 - fy) + bottom * fy) / cmPerUnit;
     }
   });
-  return out;
-};
-
-/**
- * Where down a yoke surface settled with a ribbed neck each stitch of a yoke
- * with no rib goes, by stitch id (NaN for the rest), its surface having
- * `rows` whole rounds and its short rows between rows `ribRows` and the next.
- *
- * With no rib the yoke is as deep: the rounds the rib had are the yoke's,
- * and the short rows come straight after the cast-on. So the cast-on is
- * where the top of the rib was, and every stitch as far down its column
- * from it, counted in rows - short rows too - as down the ribbed yoke's
- * column at the same place round: at the front, round for round; at the
- * back, where the short rows add rows, the plain yoke's come at the top and
- * the ribbed one's below its rib, and each is read where that depth is on
- * the other. A column's depth to the divide is scaled to the surface's, for
- * another tension. (Laid round for round from the foot of the rib, as it
- * was, the neck came out 2.5cm lower, where the yoke is wider: a neck hole
- * nine centimetres longer round than the ribbed one's.)
- */
-const plainNeckDown = (
-  k: Pick<Knitting, "stitches" | "rounds" | "roundPieces">,
-  places: ReturnType<typeof placesOf>,
-  yokeRounds: number[],
-  rows: number,
-  ribRows: number,
-): Float64Array => {
-  const { fab, whole, rowOf, rowsOf, u } = places;
-  const n = k.stitches.length;
-  // Each stitch's depth in rows down its column from the cast-on: one more than what it is worked into; made between two, its neighbours'.
-  const depth = new Float64Array(n).fill(NaN);
-  for (const r of yokeRounds) {
-    const ids = fab[r];
-    ids.forEach((id) => {
-      const parents = worksInto(k.stitches[id]).filter((q) => Number.isFinite(depth[q]));
-      depth[id] = r === yokeRounds[0] ? 0 : parents.length ? 1 + parents.reduce((a, q) => a + depth[q], 0) / parents.length : NaN;
-    });
-    ids.forEach((id, i) => {
-      if (!Number.isNaN(depth[id])) return;
-      for (let d = 1; d < ids.length; d++) {
-        const near = [ids[(i - d + ids.length) % ids.length], ids[(i + d) % ids.length]].map((q) => depth[q]).filter(Number.isFinite);
-        if (near.length) return (depth[id] = near.reduce((a, b) => a + b, 0) / near.length);
-      }
-    });
-  }
-  // How many short rows each column has, by its place round: read off the first whole round after them.
-  const after = yokeRounds.findIndex((r) => !whole[r]);
-  const first = yokeRounds.slice(after).find((r) => whole[r]);
-  const out = new Float64Array(n).fill(NaN);
-  if (after < 1 || first === undefined) return out;
-  const table = fab[first].map((id) => ({ u: u[id], m: Math.max(0, depth[id] - rowOf[first]) })).sort((a, b) => a.u - b.u);
-  const shortRowsAt = (at: number) => {
-    // Between the two nearest, round the ring.
-    let hi = table.findIndex((e) => e.u >= at);
-    if (hi < 0) hi = 0;
-    const lo = (hi - 1 + table.length) % table.length;
-    const span = (((table[hi].u - table[lo].u) % 1) + 1) % 1 || 1;
-    const f = Math.min(1, ((((at - table[lo].u) % 1) + 1) % 1) / span);
-    return table[lo].m * (1 - f) + table[hi].m * f;
-  };
-  const mineRows = rowsOf.yoke;
-  for (const r of yokeRounds) {
-    for (const id of fab[r]) {
-      if (!Number.isFinite(depth[id]) || !Number.isFinite(u[id])) continue;
-      const m = shortRowsAt(u[id]);
-      // This column's depth to the divide, in this yoke's rows and in the surface's; and where this stitch's depth is on the surface.
-      const q = (depth[id] * (rows - 1 + m)) / (mineRows - 1 + m);
-      const x = q <= ribRows ? q : q <= ribRows + m + 1 ? ribRows + (q - ribRows) / (m + 1) : q - m;
-      out[id] = Math.max(0, Math.min(1, x / (rows - 1)));
-    }
-  }
   return out;
 };
 
