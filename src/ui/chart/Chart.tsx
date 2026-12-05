@@ -108,6 +108,12 @@ interface ChartProps {
    * chosen, say. The chart goes to it as it does to a stitch followed.
    */
   showAt?: number;
+  /**
+   * Where the chart opens, when the knitting is not on it, in place of its
+   * foot: the first stitch of a view the knitting comes to part way through -
+   * the body's divide, a sleeve's pick-up, the joining round, a graft.
+   */
+  opensAt?: number;
   /** Painted over the chart: a heat map of the knitter's pace, say. */
   overlay?: ChartOverlay;
   /** More to say about a tapped stitch. */
@@ -160,6 +166,7 @@ const Chart: React.FC<ChartProps> = ({
   pickerNote,
   followAt,
   showAt,
+  opensAt,
   pieces,
   kinds,
   roundPieces,
@@ -415,9 +422,13 @@ const Chart: React.FC<ChartProps> = ({
    * Looked around part way through, though, it opens where the knitting has
    * got to, as the knitting does: the next stitch in the middle across, its
    * round a little up from the foot. Coming back to the chart is coming back
-   * to your place in it, not to the cast-on, however far up you are.
+   * to your place in it, not to the cast-on, however far up you are. And a
+   * view the knitting is not on opens where the knitting comes to it, if it
+   * is given: an underarm's at its graft, not at the hem a hundred rows
+   * below.
    */
-  const openAt = nextId === undefined && !onPick && progress > 0 && layout.cells.has(here) ? here : undefined;
+  const looking = nextId === undefined && !onPick;
+  const openAt = !looking ? undefined : progress > 0 && layout.cells.has(here) ? here : opensAt !== undefined && layout.cells.has(opensAt) ? opensAt : undefined;
   useEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller || opened.current) return;
