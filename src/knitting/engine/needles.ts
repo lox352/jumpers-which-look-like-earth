@@ -68,6 +68,8 @@ export default class Needles {
   private roundsBegun = 0;
   /** Stitches cast on in place of held ones, by holder: a sleeve's underarm. */
   private readonly edges = new Map<string, number[]>();
+  /** The round the latest cast-on made, which joining joins into a ring: see castOn and join. */
+  private castOnRound = -1;
 
   private piece = "";
   /** The stitch the yarn runs on from, or undefined where new yarn starts. */
@@ -170,19 +172,25 @@ export default class Needles {
   }
 
   /**
-   * Cast on `count` stitches for the neck.
+   * Cast on `count` stitches: the first round of a piece begun from nothing -
+   * a top-down sweater's neck, or each of a bottom-up one's sleeves and its
+   * body.
    *
-   * As a ring of `count`, once joined, with one more before them: the
-   * phantom stitch 0, which nothing is worked into. It is the extra stitch
-   * that joining the round casts on and lifts over, and keeping it as id 0
-   * means a project that has knitted nothing has progress 0, and every real
-   * stitch is counted from 1.
+   * The first cast-on is a ring of `count`, once joined, with one more before
+   * them: the phantom stitch 0, which nothing is worked into. It is the extra
+   * stitch that joining the round casts on and lifts over, and keeping it as
+   * id 0 means a project that has knitted nothing has progress 0, and every
+   * real stitch is counted from 1. A cast-on after it is onto empty needles,
+   * the last piece set aside or finished, with new yarn: its first stitch has
+   * nothing before it, and nothing stands for its extra stitch.
    */
   castOn(count: number, slot: string, width: number, rise: number, label: string): this {
-    if (this.stitches.length > 0) throw new Error("the neck is cast on once, first");
+    const first = this.stitches.length === 0;
+    if (!first && (this.working || this.live.length > 0)) throw new Error(`${label}: cast on with the needles empty`);
+    if (!first && this.walkTo !== undefined) throw new Error(`${label}: the stitches up to a new beginning of the round were never knitted on`);
     this.width = width;
     this.rise = rise;
-    this.push({ links: [], type: "castOn", slot, piece: this.piece, width, rise });
+    if (first) this.push({ links: [], type: "castOn", slot, piece: this.piece, width, rise });
     const ids: number[] = [];
     for (let i = 0; i < count; i++) {
       const stitch = this.push({
@@ -195,25 +203,31 @@ export default class Needles {
       });
       ids.push(stitch.id);
     }
+    // A ring of its own, its rounds beginning at its own seam.
+    this.closeCourse("part");
     this.record(ids, label, "round");
+    this.castOnRound = this.rounds.length - 1;
     this.objective.rounds.push([...ids]);
     this.objective.kinds.push("round");
     this.objective.pieces.push(this.piece);
     this.live = ids;
+    this.start = 0;
     this.yarn = ids[ids.length - 1];
     return this;
   }
 
   /**
-   * Join the cast-on into a round: a step. The first stitch cast on is
-   * lifted over the last, so the last stands beside the first and closes the
-   * ring - which is the link the first stitch gets here, to the stitch that
-   * is now before it.
+   * Join the latest cast-on into a round: a step. The first stitch cast on
+   * is lifted over the last, so the last stands beside the first and closes
+   * the ring - which is the link the first stitch gets here, to the stitch
+   * that is now before it.
    */
   join(): this {
-    const first = this.stitches[this.rounds[0]?.[0] ?? -1];
+    const round = this.rounds[this.castOnRound];
+    const first = this.stitches[round?.[0] ?? -1];
     if (!first) throw new Error("nothing to join: cast on first");
-    first.links = [this.rounds[0][this.rounds[0].length - 1]];
+    if (first.links.length > 0) throw new Error("the cast-on is joined already");
+    first.links = [round[round.length - 1]];
     this.step("join");
     return this;
   }
@@ -492,6 +506,85 @@ export default class Needles {
     if (millimetres !== undefined) step.needles = millimetres;
     const record = this.holds.find((one) => one.holder === name && one.resumedAt === undefined);
     if (record) record.resumedAt = step.id;
+    return this;
+  }
+
+  /**
+   * Take a holder's stitches up into the round in progress, part way round:
+   * a step, after which they are the next stitches on the needle, to be
+   * knitted on across - a bottom-up yoke's joining round knits across each
+   * sleeve's held stitches so, between the body's stitches either side.
+   */
+  takeUp(name: string): this {
+    if (!this.working) throw new Error(`${name}: held stitches are taken up into a round in progress`);
+    if (this.start !== 0 || this.walkTo !== undefined) throw new Error(`${name}: taken up into a round begun at the seam`);
+    const held = this.holders.get(name);
+    if (!held) throw new Error(`nothing is held under ${name}`);
+    this.holders.delete(name);
+    this.holding.delete(name);
+    // Onto the needle where the round has got to: the next to be taken.
+    this.live = [...this.live.slice(0, this.cursor), ...held, ...this.live.slice(this.cursor)];
+    const step = this.step("takeUp");
+    step.holder = name;
+    step.count = held.length;
+    const record = this.holds.find((one) => one.holder === name && one.resumedAt === undefined);
+    if (record) record.resumedAt = step.id;
+    return this;
+  }
+
+  /**
+   * Graft two holders' stitches together with Kitchener stitch, in new yarn:
+   * each holder taken up onto a needle of its own, a step each, then a row of
+   * grafted stitches, each drawn through a stitch of the first and the one of
+   * the second facing it, fastening both off. Two pieces meeting head to
+   * head go opposite ways along the edge they share, so the first holder's
+   * first stitch is grafted to the second's last. The row is recorded as a
+   * row worked from the right side, its ends open; nothing is left on the
+   * needles.
+   */
+  graft(front: string, back: string, slot: string, width: number, rise: number, label: string): this {
+    if (this.working || this.live.length > 0) throw new Error(`${label}: graft with the needles empty`);
+    const ofHolder = (name: string) => {
+      const held = this.holders.get(name);
+      if (!held) throw new Error(`nothing is held under ${name}`);
+      return held;
+    };
+    const first = ofHolder(front);
+    const second = ofHolder(back);
+    if (first.length !== second.length) throw new Error(`${label}: grafts ${first.length} stitches to ${second.length}`);
+    for (const name of [front, back]) {
+      const held = this.holders.get(name)!;
+      this.holders.delete(name);
+      this.holding.delete(name);
+      const step = this.step("takeUp");
+      step.holder = name;
+      step.count = held.length;
+      const record = this.holds.find((one) => one.holder === name && one.resumedAt === undefined);
+      if (record) record.resumedAt = step.id;
+    }
+    // New yarn: the graft's own length of it.
+    this.yarn = undefined;
+    this.closeCourse("part");
+    const made: number[] = [];
+    first.forEach((id, k) => {
+      const facing = second[second.length - 1 - k];
+      const stitch = this.push({
+        links: this.yarn === undefined ? [id, facing] : [id, facing, this.yarn],
+        type: "graft",
+        slot,
+        piece: this.piece,
+        width,
+        rise,
+      });
+      this.yarn = stitch.id;
+      made.push(stitch.id);
+    });
+    this.width = width;
+    this.rise = rise;
+    this.record(made, label, "right");
+    this.objective.rounds.push([...made]);
+    this.objective.kinds.push("right");
+    this.objective.pieces.push(this.piece);
     return this;
   }
 

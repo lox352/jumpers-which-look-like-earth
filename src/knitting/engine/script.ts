@@ -147,7 +147,26 @@ export type DivideSegment =
       marker?: { after: number; place: string; begins?: boolean };
     };
 
+/**
+ * A stretch of a joining round, a bottom-up yoke's: knit some, put some on
+ * hold with nothing cast on in their place - a body's underarm, to be grafted
+ * to a sleeve's - take a holder's stitches up and knit across them - a
+ * sleeve's - or place or take off a marker.
+ */
+export type JoinSegment =
+  | { work: number }
+  | { hold: string; count: number }
+  /** Take the stitches held under this holder up onto the needle, and knit across them. */
+  | { takeUp: string }
+  | { place: string }
+  | { remove: string };
+
 export type RoundSpec = (
+  /**
+   * "Cast on": the first round of a piece begun from nothing - a top-down
+   * sweater's neck; each of a bottom-up one's sleeves, and its body, each
+   * onto empty needles with new yarn.
+   */
   | { type: "castOn"; count: number; slot: string; fabric?: string }
   /** "Join to work in the round" - straight after the cast-on. */
   | { type: "join" }
@@ -227,6 +246,28 @@ export type RoundSpec = (
    */
   | { type: "bindOff"; slot: string; fabric?: string; sequence?: ("k" | "p")[] }
   /**
+   * Set the piece aside: every stitch on the needles put on hold, under the
+   * holders named, in order from the beginning of the round - a bottom-up
+   * sleeve's underarm, half of it either side of where its rounds begin,
+   * under one, to be grafted, and the rest under another, for the yoke's
+   * joining round. A holder named twice is one block, straddling the
+   * beginning of the round. Nothing is knitted, and the needles are left
+   * empty for the next piece's cast-on.
+   */
+  | { type: "setAside"; holds: { hold: string; count: number }[] }
+  /**
+   * "Joining round", a bottom-up yoke's first: a dividing round turned round,
+   * which knits the body and each sleeve's held stitches into one round,
+   * putting the underarms on hold. See JoinSegment. The round belongs to the
+   * yoke.
+   */
+  | { type: "joinRound"; slot: string; segments: JoinSegment[]; fabric?: string }
+  /**
+   * "Graft the underarm": the stitches held under `front` grafted to those
+   * under `back` with Kitchener stitch, in new yarn. See Needles.graft.
+   */
+  | { type: "graft"; front: string; back: string; slot: string; fabric?: string }
+  /**
    * German short rows, centred on the beginning of the round - the middle of
    * the back - to raise the back of the neck: `pairs` pairs of rows, the
    * first knitted `first` stitches past the beginning of the round and
@@ -234,6 +275,11 @@ export type RoundSpec = (
    * `extend` stitches beyond the turn before. Then the round is knitted on
    * from the last turn to its end, and the next round works the last two
    * double stitches as it reaches them.
+   *
+   * A negative `extend` shortens them instead, as a bottom-up yoke raises
+   * the back of its neck: the widest pair first, each row after turning
+   * that many stitches short of the turn before, its double stitch left on
+   * the needle - and the next round works every one of them.
    */
   | {
       type: "shortRows";

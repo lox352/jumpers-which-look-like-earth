@@ -1,5 +1,6 @@
 /**
- * The stitches a top-down sweater is made of, and the steps between them.
+ * The stitches a sweater is made of, top down or bottom up, and the steps
+ * between them.
  *
  * What is so of each - how many loops it takes, what it is from the other
  * side, what a knitter calls it - is in kinds.ts.
@@ -50,6 +51,16 @@
  * "resume" is putting held stitches back on the needles, to begin the piece
  * they are for: each sleeve begins with one.
  *
+ * "takeUp" is putting held stitches back on the needle part way through a
+ * round, to be knitted on in it: a bottom-up yoke's joining round knits
+ * across each sleeve's held stitches so. Before a graft, it is putting each
+ * holder's stitches on a needle of its own, to graft one to the other.
+ *
+ * "graft" is a stitch of Kitchener stitch: drawn in a tapestry needle's yarn
+ * through one stitch on the front needle and the one facing it on the back,
+ * which it fastens off, so the two pieces meet with no seam - a bottom-up
+ * jumper's underarms. It leaves nothing on the needles.
+ *
  * "turn" is turning the work part way round, to knit a short row back the
  * other way: the back of the neck is raised with them. The first stitch
  * after the turn is made a double stitch - slipped, and its two legs pulled
@@ -78,9 +89,11 @@ export type StitchType =
   | "pickUp"
   | "bindOff"
   | "bindOffPurl"
+  | "graft"
   | "join"
   | "needles"
   | "hold"
   | "resume"
+  | "takeUp"
   | "turn"
   | "marker";
