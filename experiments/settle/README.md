@@ -49,8 +49,8 @@ the trunk and each sleeve out of its arm (so the underarm seam can sit where
 they meet), and friction where it touches. Nothing is pinned: it hangs on
 the shoulders. Knitting bunches only so far - a rope pushed shorter than 0.7
 of a stitch along a round, or 0.85 of a round down a column, pushes back -
-and each round is bent back a little towards its curve as knitted, every
-substep. Six simulated seconds, 40 substeps of 8 passes a frame, about
+and each round and each column is bent back a little towards its curve as
+knitted, every substep. Six simulated seconds, 40 substeps of 8 passes a frame, about
 fifteen minutes a construction.
 
 It took 10 substeps until the plain neck showed they were not enough: the
@@ -123,6 +123,20 @@ fewer ropes stretched past twice their length under the arms at every size
 (M's fitted 66 to 38, 4XL's 750 to 579). Stronger (1.0 a substep, not 0.3) it overshoots, and every round
 zigzags from stitch to stitch. `laid.run.ts` lays a jumper off its packed
 surfaces, as the page does, to measure the same.
+
+That bent the rounds only, so a fold along a round still cost nothing, and
+at the front of the neck the rib folded up on itself: a medium's top six
+rounds, 1.6cm deep as knitted, lay within half a centimetre of each other
+and out of order, the cast-on turned out, and the page showed the inside of
+the fold as a grey band round the edge of the collar. Each column is now
+bent back the same way, towards where each stitch lay between the stitches
+1 and 2 above and below it as knitted, as strongly (`COLUMN_SMOOTH`,
+`COLUMN_SPANS`). At the front of the neck the rounds now step down evenly,
+0.26cm each (0.31 as knitted), the cast-on at the top. On a medium fitted
+jumper nothing else moves much: the hem, the cuffs and the neck stay within
+a centimetre round, the ropes are stretched as before, and at the back of
+the yoke the stitches bent by more than 30 degrees down their columns go
+from 3.1% to 0.6% (`creases.run.ts`).
 
 Rib draws in, as the space jumpers' does: a rope along a rib's round, both
 its stitches in the rib, pulls gently (a soft spring: see above) towards
