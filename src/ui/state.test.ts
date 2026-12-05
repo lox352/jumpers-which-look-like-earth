@@ -17,6 +17,23 @@ describe("a design's link", () => {
     expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i", { ...defaultDesign(), neck: "plain" }).neck).toBe("rib");
   });
 
+  it("keeps which way it is knitted, after the neck: from the neck down unless the link says .up", () => {
+    expect(defaultDesign().direction).toBe("top-down");
+    for (const neck of ["rib", "plain"] as const)
+      for (const direction of ["top-down", "bottom-up"] as const) {
+        const back = fromHash(toHash({ ...defaultDesign(), neck, direction }));
+        expect([back.neck, back.direction]).toEqual([neck, direction]);
+      }
+    expect(toHash({ ...defaultDesign(), neck: "plain", direction: "bottom-up" })).toMatch(/\/plain\.up$/);
+    expect(toHash(defaultDesign())).toMatch(/\/rib$/);
+    // A link from before the choice is knitted from the neck, whatever the design it is opened over.
+    expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib", { ...defaultDesign(), direction: "bottom-up" }).direction).toBe("top-down");
+    expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i", { ...defaultDesign(), direction: "bottom-up" }).direction).toBe("top-down");
+    // And one it cannot read, as one from before the neck was a choice: ribbed, from the neck.
+    const unread = fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib.down", { ...defaultDesign(), neck: "plain", direction: "bottom-up" });
+    expect([unread.neck, unread.direction]).toEqual(["rib", "top-down"]);
+  });
+
   it("starts fitted, as the yoke nearest a body's shape", () => {
     expect(defaultDesign().construction).toBe("fitted");
     expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4").construction).toBe("round");

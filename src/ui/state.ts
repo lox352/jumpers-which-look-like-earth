@@ -1,4 +1,4 @@
-import { type Construction, type Neck, constructions, defaultTension, sizes } from "../design/grade";
+import { type Construction, type Direction, type Neck, constructions, defaultTension, sizes } from "../design/grade";
 import { type Mat3, decode, encode, facing } from "../earth/rotation";
 
 /** How the Earth is laid on the jumper: see earth/conformal and earth/even (fitted to it as it hangs, the space site's maps), and earth/even's fromPoint (from the chest). */
@@ -56,6 +56,8 @@ export interface Design {
   construction: Construction;
   /** The neck's edge: ribbed, or plain from the cast-on. */
   neck: Neck;
+  /** Knitted from the neck down, or from the hem and the cuffs up. */
+  direction: Direction;
   size: string;
   stitchesPer10cm: number;
   roundsPer10cm: number;
@@ -85,6 +87,7 @@ export const defaultDesign = (): Design => ({
   // each depth of the yoke - its stitches the least stretched or bunched.
   construction: "fitted",
   neck: "rib",
+  direction: "top-down",
   size: "m",
   stitchesPer10cm: defaultTension.stitchesPer10cm,
   roundsPer10cm: defaultTension.roundsPer10cm,
@@ -104,7 +107,8 @@ const hex = /^#?[0-9a-f]{6}$/i;
 /**
  * A design as a link's hash: #round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/2/i/rib -
  * then the map's choices: i for the ice caps, x for no New Zealand, s for a seam under each arm rather than a fold (d for the first conformal map's, down the sides), - for none;
- * and the neck, rib or plain. A link from before the neck was a choice has a ribbed one.
+ * and the neck, rib or plain, with .up after it for a jumper knitted from the hem up. A link from before the neck was a choice has a ribbed one,
+ * and one from before the direction was, knitted from the neck down.
  * Then the projection, left off for the conformal one, which links from before there was a choice have.
  * Last, the yarns' names, where any is not the one its colour has by default (a yarn of a colour of its own is named
  * for it unless named otherwise): each name's letters escaped, dot between, left off with the projection before them
@@ -120,7 +124,7 @@ export const toHash = (d: Design): string =>
     d.yarns.map((y) => y.replace("#", "")).join("."),
     d.twoARound ? "2" : "4",
     (d.iceCaps ? "i" : "") + (d.newZealand ? "" : "x") + ({ folded: "", seam: "s", sides: "d" } as const)[d.sleeves] || "-",
-    d.neck,
+    d.neck + (d.direction === "bottom-up" ? ".up" : ""),
     ...(d.projection === "conformal" && !named(d) ? [] : [d.projection]),
     ...(named(d) ? [d.yarnNames.map((name) => encodeURIComponent(name).replace(/\./g, "%2E")).join(".")] : []),
   ].join("/");
@@ -169,8 +173,14 @@ export const fromHash = (hash: string, base: Design = defaultDesign()): Design =
     d.newZealand = !map.includes("x");
     d.sleeves = map.includes("s") ? "seam" : map.includes("d") ? "sides" : "folded";
   }
-  if (neck === "rib" || neck === "plain") d.neck = neck;
-  else if (map !== undefined) d.neck = "rib";
+  const [edge, way] = (neck ?? "").split(".");
+  if ((edge === "rib" || edge === "plain") && (way === undefined || way === "up")) {
+    d.neck = edge;
+    d.direction = way === "up" ? "bottom-up" : "top-down";
+  } else if (map !== undefined) {
+    d.neck = "rib";
+    d.direction = "top-down";
+  }
   if (projections.some((one) => one.id === projection)) d.projection = projection as Projection;
   else if (map !== undefined) d.projection = "conformal";
   const names = raw[9]?.split(".");
