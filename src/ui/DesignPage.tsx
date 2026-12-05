@@ -1,8 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Choice } from "../design/grade";
-import { dye, oneYarnARib, twoARound, yarnStats } from "../earth/dye";
-import { globe, globeWith } from "../earth/globe";
-import { ribHoles } from "../earth/ribs";
 import { type Mat3, facing as facingPlace, turned } from "../earth/rotation";
 import { testColours } from "../earth/testSphere";
 import { ChartPage } from "./ChartPage";
@@ -10,7 +6,10 @@ import { Globe } from "./Globe";
 import { Panel } from "./Panel";
 import { type DragMode, Stage, type View } from "./Stage";
 import { type BodyMesh, loadBody } from "./knitting3d";
-import { isLatest, knitInWorker, type Knitted, spreadInWorker } from "./knitted";
+import { useKnit } from "./useKnit";
+import { CastOn } from "./CastOn";
+import { forgetLegacyProgress, legacyProgress } from "./projects";
+import { useProjects } from "./useProjects";
 import { type Design, defaultDesign, forgetKept, fromHash, toHash } from "./state";
 import { permission, whereYouAre } from "./whereYouAre";
 
@@ -24,22 +23,36 @@ const sides = [
   { label: "Back", yaw: 180 * DEG },
 ];
 
-// A visit starts from its link, or from the defaults: nothing of an earlier visit is kept.
+// A visit starts from its link, or from the defaults: nothing of an earlier visit is kept but your knitting (see projects).
 forgetKept();
 const byLink = location.hash.length > 1;
-const firstDesign = (): Design => (byLink ? fromHash(location.hash) : defaultDesign());
+/** The design in a design page's hash: the design's own, or its own after #cast-on/ while it is being cast on. */
+const designIn = (hash: string) => hash.replace(/^#cast-on\/?/, "#");
+const castingOnIn = (hash: string) => hash.startsWith("#cast-on");
+const firstDesign = (): Design => (location.hash.length > 1 ? fromHash(designIn(location.hash)) : defaultDesign());
 
-export function App() {
+/**
+ * Designing a jumper: the jumper, its charts, and the panel to change it -
+ * then, cast on, it is one of your knits (see KnitPage), and no longer
+ * changes. Casting on is a page of its own, before the needles (see CastOn).
+ */
+export function DesignPage() {
   const [design, setDesign] = useState<Design>(firstDesign);
+  const [castingOn, setCastingOn] = useState(() => castingOnIn(location.hash));
+  const knits = useProjects();
+  // A jumper knitted here before the page kept knits: offered as one, if it is this design.
+  const [carried, setCarried] = useState(0);
+  const { construction: c0, neck: n0, size: s0, stitchesPer10cm: st0, roundsPer10cm: rd0 } = design;
+  useEffect(() => {
+    setCarried(legacyProgress({ construction: c0, neck: n0, size: s0, stitchesPer10cm: st0, roundsPer10cm: rd0 }));
+  }, [c0, n0, s0, st0, rd0]);
+  const { knitted, busy, error, spreading, mapped, cells, yarnOf, stats, yarnCounts, neckLat, divideLat } = useKnit(design);
   const [tab, setTab] = useState<Tab>("jumper");
   const [mode, setMode] = useState<DragMode>("earth");
   // A touch screen: two fingers to turn the Earth any way, where a mouse has alt-drag.
   const touch = useMemo(() => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches, []);
   const [view, setView] = useState<View>(FRONT_VIEW);
   const [facing, setFacing] = useState({ yaw: 0, pitch: 6 * DEG, at: 0 });
-  const [knitted, setKnitted] = useState<Knitted>();
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
   // The test sphere in the Earth's place: a way of seeing how the map is laid, not part of the design.
   const [testSphere, setTestSphere] = useState(false);
@@ -76,8 +89,6 @@ export function App() {
     });
   }, [notNow]);
   // The Earth as the design asks for it: with the sea ice at the poles, and with or without New Zealand.
-  const { iceCaps, newZealand } = design;
-  const cells = useMemo(() => globeWith(globe(), { iceCaps, newZealand }), [iceCaps, newZealand]);
 
   const change = useCallback((next: Partial<Design>) => setDesign((d) => ({ ...d, ...next })), []);
   // Everything as a fresh visit has it: the design, the view and what is shown.
@@ -90,96 +101,36 @@ export function App() {
   }, []);
   const onTurn = useCallback((turn: Mat3) => setDesign((d) => ({ ...d, earth: turned(d.earth, turn) })), []);
 
-  // Knit again only when what is knitted changes: the Earth and the yarns only recolour it.
-  const { construction, neck, size, stitchesPer10cm, roundsPer10cm } = design;
-  const choice: Choice = useMemo(
-    () => ({ construction, neck, size, tension: { stitchesPer10cm, roundsPer10cm } }),
-    [construction, neck, size, stitchesPer10cm, roundsPer10cm],
-  );
-  useEffect(() => {
-    setBusy(true);
-    knitInWorker(choice)
-      .then((k) => {
-        if (!isLatest(k)) return;
-        setKnitted(k);
-        setError(undefined);
-        setBusy(false);
-      })
-      .catch((e: unknown) => {
-        setError(String(e));
-        setBusy(false);
-      });
-  }, [choice]);
-
-  // Spread evenly over the globe, when asked: worked out in the worker, a second or two, once a jumper.
-  const [spread, setSpread] = useState<{ key: string; dir: Float32Array }>();
-  const [spreading, setSpreading] = useState<number>();
-  const knittedKey = knitted ? JSON.stringify(knitted.choice) : "";
-  const spreadReady = spread?.key === knittedKey;
-  useEffect(() => {
-    if (design.projection !== "even" || !knitted || spreadReady) return;
-    let live = true;
-    setSpreading(0);
-    spreadInWorker(knitted.choice, (f) => live && setSpreading(f))
-      .then((dir) => live && setSpread({ key: knittedKey, dir }))
-      .catch((e: unknown) => live && setError(String(e)))
-      .finally(() => live && setSpreading(undefined));
-    return () => {
-      live = false;
-    };
-  }, [design.projection, knitted, knittedKey, spreadReady]);
-
-  // Which way each stitch looks, as the projection has it: while the even spread is worked out, from the chest, which it starts from.
-  const mapped = useMemo(() => {
-    if (!knitted) return undefined;
-    const dir = design.projection === "conformal" ? knitted.fabric.dir : design.projection === "even" && spreadReady ? spread!.dir : knitted.radial;
-    const lat = Float32Array.from({ length: dir.length / 3 }, (_, i) => (Math.asin(Math.max(-1, Math.min(1, dir[i * 3 + 2]))) * 180) / Math.PI);
-    return { ...knitted.fabric, dir, lat };
-  }, [knitted, design.projection, spreadReady, spread]);
-
-  // Each stitch's yarn: the Earth under it, each rib in the yarn under most of it and of the hole it goes round, and kept to two a round if asked.
-  const holes = useMemo(() => (knitted && mapped ? ribHoles(mapped, knitted.rib) : undefined), [knitted, mapped]);
-  const raw = useMemo(
-    () =>
-      knitted && mapped && holes
-        ? oneYarnARib(dye(mapped, design.earth, cells), knitted.rib, undefined, { yarns: dye(holes, design.earth, cells), groups: holes.group })
-        : undefined,
-    [knitted, mapped, holes, design.earth, cells],
-  );
   const colours = useMemo(() => (testSphere && mapped ? testColours(mapped.dir, design.earth) : undefined), [testSphere, mapped, design.earth]);
-  const yarnOf = useMemo(() => (knitted && raw && design.twoARound ? twoARound(knitted.fabric, raw) : raw), [knitted, raw, design.twoARound]);
-  const stats = useMemo(() => (knitted && raw ? yarnStats(knitted.fabric, raw, yarnOf) : undefined), [knitted, raw, yarnOf]);
-  const yarnCounts = useMemo(() => {
-    const counts = [0, 0, 0, 0];
-    if (yarnOf) for (let i = 0; i < yarnOf.length; i++) counts[yarnOf[i]]++;
-    return counts;
-  }, [yarnOf]);
-  // The neck's latitude and the underarms', in the jumper's frame, for the globe's lines: the first round's and the yoke's last.
-  const [neckLat, divideLat] = useMemo(() => {
-    if (!knitted || !mapped) return [70, 0];
-    const meanOf = (r: number, fallback: number) => {
-      let sum = 0;
-      let n = 0;
-      for (let i = 0; i < mapped.round.length; i++) if (mapped.round[i] === r) [sum, n] = [sum + mapped.lat[i], n + 1];
-      return n ? sum / n : fallback;
-    };
-    return [meanOf(mapped.round[0], 70), meanOf(knitted.roundPieces.lastIndexOf("yoke"), 0)];
-  }, [knitted, mapped]);
-
   // The design in the link, a moment after it settles: the only place it is kept.
   const timer = useRef<number>();
   useEffect(() => {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
-      const hash = toHash(design);
+      const hash = (castingOn ? "#cast-on/" : "#") + toHash(design).slice(1);
       if (location.hash !== hash) history.replaceState(null, "", hash);
     }, 350);
-  }, [design]);
+  }, [design, castingOn]);
   useEffect(() => {
-    const follow = () => setDesign((d) => fromHash(location.hash, d));
+    const follow = () => {
+      if (location.hash.startsWith("#knit/") || location.hash === "#yours") return;
+      setCastingOn(castingOnIn(location.hash));
+      if (location.hash.length > 1) setDesign((d) => fromHash(designIn(location.hash), d));
+    };
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   }, []);
+
+  // Casting on: its own page, a step back from which is the design as it was.
+  const castOn = useCallback(() => {
+    window.clearTimeout(timer.current);
+    location.hash = `#cast-on/${toHash(design).slice(1)}`;
+    window.scrollTo(0, 0);
+  }, [design]);
+  const notCastingOn = useCallback(() => {
+    window.clearTimeout(timer.current);
+    location.hash = toHash(design);
+  }, [design]);
 
   const copyLink = async () => {
     const url = `${location.origin}${location.pathname}${toHash(design)}`;
@@ -203,7 +154,7 @@ export function App() {
         <a className="mark" href="./">
           Jumpers <em>which look like</em> Earth
         </a>
-        <nav className="tabs" aria-label="View">
+        <nav className="tabs" aria-label="View" hidden={castingOn}>
           <button type="button" aria-pressed={tab === "jumper"} onClick={() => setTab("jumper")}>
             Jumper
           </button>
@@ -211,12 +162,22 @@ export function App() {
             Charts
           </button>
         </nav>
-        <button type="button" className="link" onClick={copyLink}>
-          {copied ? "Link copied" : "Copy link"}
-        </button>
+        {knits.length > 0 && (
+          <a className="door" href="#yours">
+            Your knitting · {knits.length}
+          </a>
+        )}
+        {!castingOn && (
+          <button type="button" className="link" onClick={copyLink}>
+            {copied ? "Link copied" : "Copy link"}
+          </button>
+        )}
       </header>
+      {castingOn && (
+        <CastOn design={design} change={change} knitted={knitted} yarnOf={yarnOf} busy={busy} error={error} carried={carried} onBack={notCastingOn} />
+      )}
 
-      <main className="main">
+      <main className="main" hidden={castingOn}>
         <section className="work" aria-label={tab === "jumper" ? "The jumper" : "The charts"}>
           <div className="stage" hidden={tab !== "jumper"}>
             <Stage
@@ -242,6 +203,31 @@ export function App() {
                 zoom
               </span>
             </p>
+            {carried > 0 && !offer && (
+              <div className="where" role="dialog" aria-labelledby="carried-title">
+                <p id="carried-title">
+                  <strong>Were you knitting this one?</strong>
+                </p>
+                <p>
+                  A {design.size.toUpperCase()} at {design.stitchesPer10cm} × {design.roundsPer10cm} was being knitted on this device before the page kept
+                  your knitting. If it was this design, cast it on to keep it, where you had got to and all.
+                </p>
+                <div className="where-buttons">
+                  <button type="button" className="primary" onClick={castOn}>
+                    Cast it on, where I'd got to
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      forgetLegacyProgress(design);
+                      setCarried(0);
+                    }}
+                  >
+                    It wasn't
+                  </button>
+                </div>
+              </div>
+            )}
             {offer && (
               <div className="where" role="dialog" aria-labelledby="where-title" aria-describedby="where-why">
                 <p id="where-title">
@@ -313,11 +299,11 @@ export function App() {
             )}
           </div>
           {tab === "charts" && knitted && yarnOf && (
-            <ChartPage key={`${knitted.id}`} knitted={knitted} yarnOf={yarnOf} yarns={design.yarns} names={design.yarnNames} />
+            <ChartPage key={`${knitted.id}`} knitted={knitted} yarnOf={yarnOf} yarns={design.yarns} names={design.yarnNames} onCastOn={castOn} />
           )}
           {tab === "charts" && !knitted && <p className="status">{error ? `Something went wrong knitting this: ${error}` : "Knitting…"}</p>}
         </section>
-        <Panel design={design} change={change} knitted={knitted} yarnCounts={yarnCounts} stats={stats} testSphere={testSphere} setTestSphere={setTestSphere} reset={reset} />
+        <Panel design={design} change={change} knitted={knitted} yarnCounts={yarnCounts} stats={stats} testSphere={testSphere} setTestSphere={setTestSphere} reset={reset} castOn={castOn} />
       </main>
     </div>
   );

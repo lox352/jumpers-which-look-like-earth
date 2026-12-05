@@ -836,3 +836,433 @@ button {
 .toggle + .toggle {
   margin-top: 8px;
 }
+
+/* Casting on, and your knitting: the door to it, the cast-on page, a knit and the shelf. */
+.door {
+  margin-left: auto;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.tabs[hidden] + .door,
+.door:first-child {
+  margin-left: auto;
+}
+.tabs:not([hidden]) + .door {
+  margin-left: 0;
+}
+.go {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 999px;
+  padding: 14px 18px;
+  background: var(--crimson);
+  color: #fff;
+  font-weight: 600;
+  font-size: 16px;
+  text-align: center;
+  text-decoration: none;
+}
+.go:hover:not(:disabled) {
+  background: var(--crimson-dark);
+}
+.go:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.go.quiet-go {
+  background: none;
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  font-weight: 500;
+}
+.go.quiet-go:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+.panel .cast {
+  background: var(--paper);
+}
+.panel .cast .note {
+  margin-top: 10px;
+}
+
+/* A page of its own, read down: the cast-on, the shelf. */
+.screen {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 18px 18px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.screen > * {
+  flex: none;
+}
+.screen h1 {
+  margin: 0;
+  font: 34px/1.05 var(--serif);
+}
+.screen-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: -10px;
+}
+.back,
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+}
+.back:hover,
+.icon:hover {
+  background: var(--paper-2);
+}
+.lede {
+  margin: -6px 0 0;
+  color: var(--ink-2);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.field span {
+  font-size: 13px;
+  font-weight: 600;
+}
+.app > * {
+  min-width: 0;
+}
+.field input,
+.pair input {
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+  padding: 11px 12px;
+  border: 1px solid #b9b2a2;
+  border-radius: 6px;
+  background: #fff;
+}
+.step {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.step h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.step p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.step.fixed {
+  background: var(--paper-2);
+  border-color: transparent;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.pair label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.pair input[aria-invalid="true"] {
+  border-color: var(--crimson);
+}
+.said {
+  margin: 0;
+  font-size: 13px;
+  color: var(--accent);
+}
+.step .said.quiet,
+.said.quiet {
+  color: var(--ink-faint);
+  font-size: 12px;
+}
+.said.error,
+.step .said.error {
+  color: var(--crimson-dark);
+}
+.wool {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wool li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.wool i {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  outline: 1px solid rgba(0, 0, 0, 0.12);
+  flex: none;
+}
+.wool .amount {
+  margin-left: auto;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A knit: its own page, the chart or the jumper filling it. */
+.app.knit {
+  height: 100dvh;
+  grid-template-rows: 6px auto 1fr;
+}
+.app.knit:has(.screen) {
+  height: auto;
+  min-height: 100dvh;
+  grid-template-rows: 6px auto 1fr;
+  align-content: start;
+}
+.knit-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--card);
+}
+.knit-title {
+  flex: 1;
+  min-width: 0;
+}
+.knit-title h1 {
+  margin: 0;
+  font: 22px/1.1 var(--serif);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.knit-title p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+.knit-work {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+.knit-work > .status {
+  position: static;
+  margin: 40px auto;
+  text-align: center;
+}
+.so-far {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--panel);
+}
+.so-far-jumper {
+  position: relative;
+  min-height: 0;
+  background: radial-gradient(ellipse at 50% 42%, #fbf8f2 0%, var(--paper) 55%, #e6dfd1 100%);
+}
+.so-far-sides {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+}
+.so-far-side {
+  overflow-y: auto;
+  border-left: 1px solid var(--rule);
+  background: var(--card);
+  padding: 18px 20px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.so-far-facts p {
+  margin: 6px 0 0;
+}
+.bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--paper-2);
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--crimson);
+}
+.quiet {
+  color: var(--ink-faint);
+}
+.said-card {
+  background: var(--paper-2);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+}
+.said-card p {
+  margin: 0 0 8px;
+}
+.said-card button {
+  border: 1px solid var(--ink);
+  background: none;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-weight: 500;
+}
+.actions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.actions li {
+  border-bottom: 1px solid var(--rule);
+  padding: 10px 0;
+}
+.actions li:last-child {
+  border-bottom: 0;
+}
+.actions button,
+.actions a {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+  text-decoration: none;
+}
+.actions button:hover,
+.actions a:hover {
+  text-decoration: underline;
+}
+.actions .danger {
+  color: var(--crimson-dark);
+}
+.actions small {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+.actions .edit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 0 4px;
+}
+
+/* The shelf. */
+.knits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.knits a {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  grid-template-areas: "swatch about" "bar bar" "go go";
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--card);
+  color: var(--ink);
+  text-decoration: none;
+}
+.knits a:hover {
+  border-color: var(--ink-2);
+}
+.knit-swatch {
+  grid-area: swatch;
+  display: grid;
+  grid-template-rows: 3fr 2fr 1fr 1fr;
+  margin: 14px 0 14px 14px;
+  border-radius: 6px;
+  overflow: hidden;
+  min-height: 76px;
+}
+.knit-about {
+  grid-area: about;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.knit-about strong {
+  font: 24px/1.05 var(--serif);
+  color: var(--ink);
+}
+.knits .bar {
+  grid-area: bar;
+  border-radius: 0;
+  height: 5px;
+}
+.knit-go {
+  grid-area: go;
+  padding: 12px;
+  text-align: center;
+  font-weight: 600;
+  color: var(--crimson);
+  border-top: 1px solid var(--rule);
+}
+@media (max-width: 860px) {
+  .so-far {
+    position: static;
+    display: flex;
+    flex-direction: column;
+  }
+  .knit-work:has(.so-far) {
+    overflow-y: auto;
+  }
+  .so-far-jumper {
+    height: 52vh;
+    min-height: 320px;
+    flex: none;
+  }
+  .so-far-side {
+    border-left: 0;
+    overflow: visible;
+  }
+  .door {
+    margin-left: 0;
+  }
+}

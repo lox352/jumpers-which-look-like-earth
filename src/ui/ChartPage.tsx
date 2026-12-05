@@ -20,21 +20,14 @@ interface Props {
   yarnOf: Uint8Array;
   yarns: readonly string[];
   names: readonly string[];
+  /** A knit's: how far it has got, and how to move it on. None: a design's charts, to look through before casting it on. */
+  knit?: { progress: number; onProgress: (progress: number) => void };
+  /** Looking through a design's charts: casting it on. */
+  onCastOn?: () => void;
 }
 
 const pattern = { pieces };
 const undoLimit = 100;
-
-/** Where the knitting has got to on this jumper - its construction, neck, size and tension - kept on the device. */
-const progressKey = ({ choice }: Knitted) =>
-  `jwle-progress:${choice.construction}${choice.neck === "plain" ? "-plain" : ""}:${choice.size}:${choice.tension.stitchesPer10cm}:${choice.tension.roundsPer10cm}`;
-const readProgress = (key: string) => {
-  try {
-    return Math.max(0, Number(localStorage.getItem(key)) || 0);
-  } catch {
-    return 0;
-  }
-};
 
 const percentKnitted = (worked: number, percent: number) => `${worked > 0 && percent < 1 ? "Under 1" : Math.floor(percent)}%`;
 
@@ -44,29 +37,19 @@ const percentKnitted = (worked: number, percent: number) => `${worked > 0 && per
  * each sleeve as they are taken up - and, knitting, the panel that says what
  * the next stitches are, with the chart following the needle.
  */
-export function ChartPage({ knitted, yarnOf, yarns, names: yarnNames }: Props) {
+export function ChartPage({ knitted, yarnOf, yarns, names: yarnNames, knit, onCastOn }: Props) {
   const { built } = knitted;
-  const key = progressKey(knitted);
   const last = built.stitches.length - 1;
-  const [progress, setStored] = useState(() => Math.min(readProgress(key), last));
+  const progress = Math.min(knit?.progress ?? 0, last);
   const [history, setHistory] = useState<number[]>([]);
-  const [knitting, setKnitting] = useState(false);
+  // A knit opens at the needles; a design's charts are only looked through.
+  const [knitting, setKnitting] = useState(!!knit);
   const [chosenView, setChosenView] = useState<string>();
   const [keyOpen, setKeyOpen] = useState(false);
   const closeKey = useCallback(() => setKeyOpen(false), []);
 
-  const moveTo = useCallback(
-    (next: number) => {
-      const to = Math.max(0, Math.min(next, last));
-      setStored(to);
-      try {
-        localStorage.setItem(key, String(to));
-      } catch {
-        // Not kept, where the device will not keep it.
-      }
-    },
-    [key, last],
-  );
+  const onProgress = knit?.onProgress;
+  const moveTo = useCallback((next: number) => onProgress?.(Math.max(0, Math.min(next, last))), [onProgress, last]);
   const setProgress = useCallback(
     (next: number) => {
       setHistory((past) => [...past.slice(-(undoLimit - 1)), progress]);
@@ -147,17 +130,34 @@ export function ChartPage({ knitted, yarnOf, yarns, names: yarnNames }: Props) {
           makeOnesAtMarkers={makeOnes}
         />
       ) : (
-        <section className="stage-bar look-bar" aria-label="Your progress">
+        <section className="stage-bar look-bar" aria-label={knit ? "Your progress" : "Casting on"}>
           <div className="stage-bar-text">
-            <strong>{position.finished ? "Finished" : whereYouAre(position)}</strong>
-            <span className="quiet">{position.finished ? "100%" : percentKnitted(counts.worked, counts.percent)} knitted</span>
+            {knit ? (
+              <>
+                <strong>{position.finished ? "Finished" : whereYouAre(position)}</strong>
+                <span className="quiet">{position.finished ? "100%" : percentKnitted(counts.worked, counts.percent)} knitted</span>
+              </>
+            ) : (
+              <>
+                <strong>Every stitch of this design</strong>
+                <span className="quiet">Cast it on to knit along the chart</span>
+              </>
+            )}
           </div>
           <Button variant="quiet" onClick={() => setKeyOpen(true)}>
             Key
           </Button>
-          <Button variant="primary" onClick={() => setKnitting(true)}>
-            {position.finished ? "See the last stitch" : counts.worked > 0 ? "Keep knitting" : "Start knitting"}
-          </Button>
+          {knit ? (
+            <Button variant="primary" onClick={() => setKnitting(true)}>
+              {position.finished ? "See the last stitch" : counts.worked > 0 ? "Keep knitting" : "Start knitting"}
+            </Button>
+          ) : (
+            onCastOn && (
+              <Button variant="primary" onClick={onCastOn}>
+                Cast on this jumper
+              </Button>
+            )
+          )}
         </section>
       )}
       {keyOpen && (

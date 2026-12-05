@@ -15,6 +15,8 @@ interface Props {
   setTestSphere: (on: boolean) => void;
   /** Back to the design, view and showing a fresh visit has. */
   reset: () => void;
+  /** To the cast-on page, where the design becomes one of your knits. */
+  castOn: () => void;
 }
 
 /** What each yarn knits, in the design's order. */
@@ -39,7 +41,7 @@ const Diagram = ({ construction }: { construction: Construction }) => (
 const fmt = (n: number, unit: string) => `${Math.round(Math.abs(n))}°${unit}`;
 const placeName = (lat: number, lon: number) => `${fmt(lat, lat >= 0 ? "N" : "S")} ${fmt(lon, lon >= 0 ? "E" : "W")}`;
 
-export function Panel({ design, change, knitted, yarnCounts, stats, testSphere, setTestSphere, reset }: Props) {
+export function Panel({ design, change, knitted, yarnCounts, stats, testSphere, setTestSphere, reset, castOn }: Props) {
   // A second tap, within a few seconds, to be sure: the design is kept nowhere but the link, so it is not got back.
   const [sure, setSure] = useState(false);
   useEffect(() => {
@@ -55,6 +57,12 @@ export function Panel({ design, change, knitted, yarnCounts, stats, testSphere, 
 
   return (
     <aside className="panel" aria-label="Design">
+      <section className="cast">
+        <button type="button" className="go" onClick={castOn} disabled={!knitted}>
+          Cast on this jumper
+        </button>
+        <p className="note">When it's as you want it: a last check of your tension and wool, then the charts to knit along, kept on this device.</p>
+      </section>
       <section>
         <h2>Construction</h2>
         <div className="cards" role="radiogroup" aria-label="Construction">
