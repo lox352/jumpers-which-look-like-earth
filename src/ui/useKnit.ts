@@ -67,12 +67,12 @@ export const useKnit = (design: Design) => {
     return { ...knitted.fabric, dir, lat };
   }, [knitted, design.projection, spreadReady, spread]);
 
-  // Each stitch's yarn: the Earth under it, each rib in the yarn under most of it and of the hole it goes round, and kept to two a round if asked.
+  // Each stitch's yarn: the Earth under it, the neck in the yarn commonest within the Arctic circle, each other rib in the yarn under most of it and of the hole it goes round, and kept to two a round if asked.
   const holes = useMemo(() => (knitted && mapped ? ribHoles(mapped, knitted.rib) : undefined), [knitted, mapped]);
   const raw = useMemo(
     () =>
       knitted && mapped && holes
-        ? oneYarnARib(dye(mapped, design.earth, cells), knitted.rib, undefined, { yarns: dye(holes, design.earth, cells), groups: holes.group })
+        ? oneYarnARib(dye(mapped, design.earth, cells), knitted.rib, undefined, { yarns: dye(holes, design.earth, cells), groups: holes.group, alone: holes.alone })
         : undefined,
     [knitted, mapped, holes, design.earth, cells],
   );

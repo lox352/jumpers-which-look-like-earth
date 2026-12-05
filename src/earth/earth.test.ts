@@ -5,7 +5,7 @@ import { hangFor } from "./meridians";
 import { isFabric } from "../knitting/pattern/Stitch";
 import { dye, oneYarnARib, twoARound, yarnStats } from "./dye";
 import { ribHoles, ribsOf } from "./ribs";
-import { decodeGlobe, globe, globeWith, HEIGHT, POLAR, WIDTH, yarnAt, Yarn } from "./globe";
+import { ARCTIC_CIRCLE, decodeGlobe, globe, globeWith, HEIGHT, POLAR, WIDTH, yarnAt, Yarn } from "./globe";
 import raw from "./globe.txt?raw";
 import { aboutPoles, describe as describeM, decode, encode, facing, identity, apply, axisAngle, turned } from "./rotation";
 
@@ -19,15 +19,15 @@ describe("the globe", () => {
     expect(yarnAt(g, -80, 0)).toBe(Yarn.Ice); // Antarctica
     expect(yarnAt(g, 50, 10)).toBe(Yarn.Land); // Germany
   });
-  it("has desert only where the climate is a desert's", () => {
+  it("has desert only between the polar circles, and ice beyond them where the raster has it bare", () => {
     const g = globe();
     for (const [lat, lon, where] of [[23, 10, "the Sahara"], [20, 50, "the Empty Quarter"], [-25, 132, "inner Australia"], [-24, -69.5, "the Atacama"], [40, 83, "the Taklamakan"]] as const)
       expect(yarnAt(g, lat, lon), where).toBe(Yarn.Desert);
-    // Bare ground the hat site's raster had as desert: mountains, moor, tundra, high plateau.
-    const bare = [[57, -4.5, "the Scottish Highlands"], [61.5, 8.5, "Norway's mountains"], [64.8, -18, "Iceland"], [72, 100, "the Taymyr tundra"], [33, 88, "Tibet"], [75, -100, "the Canadian Arctic"]] as const;
-    for (const [lat, lon, where] of bare) expect(yarnAt(g, lat, lon), where).not.toBe(Yarn.Desert);
-    // Nowhere in Europe north of the Mediterranean.
-    for (let lat = 44; lat < 72; lat += 1 / 3) for (let lon = -25; lon < 40; lon += 1 / 3) expect(yarnAt(g, lat, lon)).not.toBe(Yarn.Desert);
+    expect(yarnAt(g, 72, 100), "the Taymyr tundra").toBe(Yarn.Ice);
+    for (let y = 0; y < HEIGHT; y++) {
+      const lat = 90 - ((y + 0.5) * 180) / HEIGHT;
+      if (Math.abs(lat) > ARCTIC_CIRCLE) for (let x = 0; x < WIDTH; x++) expect(g[y * WIDTH + x]).not.toBe(Yarn.Desert);
+    }
   });
 });
 
@@ -174,20 +174,35 @@ describe("the neck's and the hem's holes", () => {
     const holes = ribHoles(fabric, rib);
     const neck = rib[0];
     const hem = rib[[...rib.keys()].find((i) => fabric.piece[i] === PIECES.indexOf("body") && rib[i] >= 0)!];
-    // A hole for the neck and the hem only, wholly above the one and below the other.
+    // Points for the neck and the hem only: the neck's within the Arctic circle, the hem's below it.
     expect(new Set(holes.group)).toEqual(new Set([neck, hem]));
-    const neckTop = Math.max(...[...rib.keys()].filter((i) => rib[i] === neck).map((i) => fabric.lat[i]));
     for (let k = 0; k < holes.group.length; k++) {
       const z = holes.dir[k * 3 + 2];
-      if (holes.group[k] === neck) expect(z).toBeGreaterThanOrEqual(Math.sin((neckTop * Math.PI) / 180) - 1e-6);
+      if (holes.group[k] === neck) expect(z).toBeGreaterThanOrEqual(Math.sin((ARCTIC_CIRCLE * Math.PI) / 180) - 1e-6);
       else expect(z).toBeLessThan(0);
     }
     const cells = globeWith(globe(), { iceCaps: true, newZealand: true });
     const earth = facing(0, 15);
     const raw = dye(fabric, earth, cells);
-    const one = oneYarnARib(raw, rib, undefined, { yarns: dye(holes, earth, cells), groups: holes.group });
+    const one = oneYarnARib(raw, rib, undefined, { yarns: dye(holes, earth, cells), groups: holes.group, alone: holes.alone });
     expect(one[0]).toBe(Yarn.Ice);
     expect(one[[...rib.keys()].find((i) => rib[i] === hem)!]).toBe(Yarn.Ice);
+  });
+
+  it.each(constructions.map((c) => c.id))("make the %s jumper's neck the yarn commonest within its Arctic circle, whatever is under the rib", (construction) => {
+    const { knitted } = knit({ construction, size: "m", tension: defaultTension });
+    const fabric = fabricOf(knitted.knitting, 10 / 28 / 2, hangFor(construction, "m"));
+    const { rib } = ribsOf(knitted.knitting, fabric.index, fabric.ids.length);
+    const holes = ribHoles(fabric, rib);
+    const cells = globe();
+    // The Earth turned, so that the neck's cap is somewhere other than a pole.
+    for (const earth of [facing(-30, 20), facing(10, 100), facing(-60, -60)]) {
+      const caps = dye(holes, earth, cells);
+      const counts = [0, 0, 0, 0];
+      for (let k = 0; k < caps.length; k++) if (holes.group[k] === rib[0]) counts[caps[k]]++;
+      const one = oneYarnARib(dye(fabric, earth, cells), rib, undefined, { yarns: caps, groups: holes.group, alone: holes.alone });
+      expect(counts[one[0]]).toBe(Math.max(...counts));
+    }
   });
 });
 

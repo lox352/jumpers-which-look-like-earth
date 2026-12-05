@@ -158,10 +158,11 @@ and where the jumper is tight the skin showed through.
 
 - **Ribs.** The neck, the hem and the cuffs are k1, p1 rib, each knitted in
   one yarn: for a cuff, the one the Earth puts under most of it; for the
-  neck and the hem, the commonest over the rib and the hole it goes round -
-  the cap of the globe above the neck, or below the hem - each counting for
-  half, so that with the ice caps the neck is ice (`src/earth/ribs.ts`,
-  `oneYarnARib` in `src/earth/dye.ts`).
+  neck, the commonest within the jumper's own Arctic circle - the cap of the
+  globe within 23.44 degrees of the top, whatever of it the yoke covers -
+  the colour of its pole; for the hem, the commonest over the rib and the
+  hole below it, each counting for half, so that with the ice caps the hem
+  is ice (`src/earth/ribs.ts`, `oneYarnARib` in `src/earth/dye.ts`).
 - **A plain neck**, if chosen: no rib - from the cast-on, on the main
   needles, straight into the short rows (a raglan knits one round first, to
   place its markers), the rib's rounds given to the yoke so it is as deep,
@@ -197,12 +198,11 @@ and where the jumper is tight the skin showed through.
   (salt flats in the Sahara, Tibet's and Patagonia's ice fields) are knitted
   in what is round them, and Antarctica's bare rock in ice (`polar` in
   `src/earth/globe.ts`).
-- **Desert only where it is desert.** The hat site's map, which this one
-  is built from, has any bare or sparse ground as desert - Norway's and
-  Scotland's mountains, Iceland, the Arctic tundra, Tibet - so the desert
-  yarn goes only where the climate is a desert's (Koeppen-Geiger BW, from
-  Kottek et al., 2006), or within half a degree of it, so that a desert's
-  edge follows the map's; elsewhere it is land (`scripts/build-globe.py`).
+- **Desert only between the polar circles.** The hat site's map, which
+  this one is built from, has any bare or sparse ground as desert - the
+  Sahara and Tibet alike - and that is kept; but beyond the Arctic and
+  Antarctic circles, where it is the tundra and the polar deserts, it is
+  knitted in ice (`polar` in `src/earth/globe.ts`).
 - **The map's choices.** The polar sea ice, roughly where it lies at the end
   of summer (on unless taken off), and New Zealand, which can be left off as so many maps do
   (`globeWith` in `src/earth/globe.ts`).
