@@ -93,7 +93,7 @@ export const HatchSwatch: React.FC = () => (
   </svg>
 );
 
-/** The crosshatch the chart draws over what is on hold, on its wash. */
+/** The crosshatch the chart draws over what is to be knitted from stitches on hold, on its wash. */
 export const OnHoldSwatch: React.FC = () => (
   <svg className="key-swatch" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
     <rect width="24" height="24" className="key-hatch-ground" />
@@ -280,8 +280,8 @@ export function KeyList({ entries, current, needles, holds, turns }: {
             <strong>On hold</strong>
             <p>
               {holds.every((hold) => hold.then === "on")
-                ? "Crosshatched: stitches waiting on waste yarn, and what is to be knitted from them - a sleeve set aside till the joining round, and each underarm till it is grafted. None of it is knitted while it is on hold, and the crosshatch goes when the stitches are taken up again."
-                : "Crosshatched: stitches waiting on waste yarn, and the whole of the piece to be knitted from them - a sleeve, the stitches it picks up from its underarm and all. None of it is knitted while it is on hold, and the crosshatch goes when the stitches are taken up again to begin that piece."}
+                ? "Crosshatched: what is to be knitted from stitches waiting on waste yarn - the yoke over a sleeve set aside till the joining round, and each underarm's graft. None of it can be knitted till the stitches are taken up again, and the crosshatch goes when they are. The held stitches themselves are knitted, and only wait: the chart you knit from leaves them out until they are back on your needles, and the other charts show them, each under a bracket."
+                : "Crosshatched: the whole of the piece to be knitted from stitches waiting on waste yarn - a sleeve, the stitches it picks up from its underarm and all. None of it can be knitted till the stitches are taken up again to begin that piece, and the crosshatch goes when they are. The held stitches themselves are knitted, and only wait: the chart you knit from leaves them out until they are back on your needles, and the other charts show them, each under a bracket."}
             </p>
           </div>
         </li>

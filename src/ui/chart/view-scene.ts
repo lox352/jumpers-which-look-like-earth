@@ -1,5 +1,5 @@
 import type { Stitch } from "../../knitting/pattern/Stitch";
-import { type ChartLayout, mirrorLayout } from "../../knitting/reading/layout";
+import { type ChartLayout, isTurned, mirrorLayout } from "../../knitting/reading/layout";
 import type { HoldRegion } from "../../knitting/reading/holds";
 import type { MarkerLine } from "../../knitting/reading/view";
 import { type ChartScene, sceneOf } from "./chart-scene";
@@ -75,10 +75,13 @@ export const sceneFor = (laid: ChartLayout, inputs: ViewInputs): ViewScene => {
   // Each drawn across its own piece, between the rows either side of it; held stitches taken up onto other needles are not, nor a piece cast on with them.
   const needleRules = needles
     .filter((change) => !change.takeUp && !change.castOn)
-    .map((change) => ({
-      after: laid.roundRows[change.after - 1] ?? change.after,
-      piece: laid.cells.get(rounds[change.after - 1]?.[0] ?? -1)?.piece ?? "",
-    }));
+    .map((change) => {
+      const row = laid.roundRows[change.after - 1] ?? change.after;
+      // Its piece by any stitch of the round on this chart: a graft's shows its underarm, not the round's first stitch.
+      const shown = rounds[change.after - 1]?.find((id) => laid.cells.has(id));
+      // Where the chart turns round, the round after is the row below.
+      return { after: isTurned(laid, row) ? row - 1 : row, piece: laid.cells.get(shown ?? -1)?.piece ?? "" };
+    });
   const joins = joinsIn(stitches, rounds).filter((one) => laid.cells.has(one.last) && laid.cells.has(one.first));
   const holds = holdsIn(stitches, rounds, pieces);
   const turns = turnsIn(stitches, rounds);

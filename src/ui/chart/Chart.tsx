@@ -360,7 +360,8 @@ const Chart: React.FC<ChartProps> = ({
     const now = new Set(heldNow.split(",").filter(Boolean).map(Number));
     return (holdRegions ?? []).filter((region) => now.has(region.heldAt));
   }, [holdRegions, heldNow]);
-  const onHoldSets = useMemo(() => onHold.map((region) => region.region), [onHold]);
+  // Crosshatched: what is to be knitted from the stitches on hold, not the stitches themselves, which are knitted and only wait.
+  const onHoldSets = useMemo(() => onHold.map((region) => region.toKnit), [onHold]);
   leastRef.current = () => {
     const box = scrollRef.current;
     if (!box) return minCell;

@@ -14,6 +14,7 @@ import {
 import { scrollAcross, scrollsFromRight } from "./scroll-corner";
 import { type ColumnMap, LiveColumns, LiveRows, type RowMap, everyColumn, everyRow, mapOf, rowMapOf, rowsWithin } from "./column-window";
 import type { Palette } from "../../knitting/reading/palette";
+import { rowNumber } from "../../knitting/reading/layout";
 import { torn } from "./zoom";
 import { type Course, type Places, absorb, blockNear, boxAt, middleLine } from "./scroll-model";
 import { farOff as glideFarOff } from "./glide";
@@ -2776,10 +2777,12 @@ export class TileView {
       let label = this.rulerLabels.get(row);
       if (!label) {
         label = document.createElement("span");
-        label.textContent = String(row);
         ruler.appendChild(label);
         this.rulerLabels.set(row, label);
       }
+      // What the row is called: over a graft, where the chart turns round, its round's number.
+      const number = String(rowNumber(scene.layout, row));
+      if (label.textContent !== number) label.textContent = number;
       // Moved, not laid out again: the middle of its row.
       label.style.translate = `0px ${places.start[row] + places.size[row] / 2}px`;
     }

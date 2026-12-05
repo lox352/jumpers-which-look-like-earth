@@ -1,5 +1,5 @@
 import React from "react";
-import type { ChartLayout } from "../../knitting/reading/layout";
+import { type ChartLayout, rowNumber } from "../../knitting/reading/layout";
 import type { Hold, Join, NeedleChange, Turn } from "./chart-marks";
 import type { HoldRegion } from "../../knitting/reading/holds";
 import type { MarkerLine } from "../../knitting/reading/view";
@@ -62,7 +62,7 @@ const ChartNotes: React.FC<{
       ))}
       {onHold.map((region) => (
         <li key={`on-hold-${region.heldAt}`} data-note="on-hold">
-          {`On hold, crosshatched: the ${(pieces?.find((piece) => piece.id === region.holder)?.label ?? region.holder).toLowerCase()}'s stitches, and everything to be knitted from them.`}
+          {`Crosshatched: everything to be knitted from the ${(pieces?.find((piece) => piece.id === region.holder)?.label ?? region.holder).toLowerCase()}'s stitches on hold.`}
         </li>
       ))}
       {markers.map((line) => (
@@ -72,7 +72,11 @@ const ChartNotes: React.FC<{
       ))}
       {breaks.map((one) => (
         <li key={`break-${one.right}-${one.from}`} data-note="break">
-          {`Torn apart ${one.from === one.to ? `in row ${one.from}` : `from row ${one.from} to row ${one.to}`}: the ${one.between} stitches knitted between the stitches either side are not on this chart.`}
+          {(() => {
+            // Called by their rounds, where the chart turns round over a graft.
+            const [from, to] = [rowNumber(layout, one.from), rowNumber(layout, one.to)].sort((a, b) => a - b);
+            return `Torn apart ${from === to ? `in row ${from}` : `from row ${from} to row ${to}`}: the ${one.between} stitches knitted between the stitches either side are not on this chart.`;
+          })()}
         </li>
       ))}
       {hatch.map(([from, to]) => (

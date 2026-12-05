@@ -3,6 +3,7 @@ import { rowsWithin } from "./column-window";
 import { tear } from "./breaks";
 import { type Palette, inkOn, yarnFor } from "../../knitting/reading/palette";
 import type { MarkerLine, MarkerRow } from "../../knitting/reading/view";
+import { isTurned, rowNumber } from "../../knitting/reading/layout";
 
 /**
  * The chart painted a piece at a time, onto a canvas.
@@ -125,7 +126,7 @@ export interface PaintState {
   progress: number;
   /** Rows, first and last, worked with the other side towards you: hatched. */
   hatch: [number, number][];
-  /** The regions on hold, each a set of stitch ids: washed over and crosshatched. */
+  /** What is to be knitted from the stitches on hold, a set of stitch ids a hold: washed over and crosshatched. */
   onHold: Set<number>[];
   /** The stitch to put on hold next, where that is what is to be done: its bracket painted in the marker's colour, the colour of the outline round a stitch to work. */
   holding?: number;
@@ -236,11 +237,17 @@ export const roundNumbers = (
 ): number[] => {
   const every = cell * emphasis >= numberSpacing ? 0 : ([10, 25, 50, 100, 250].find((n) => n * cell >= numberSpacing) ?? 500);
   const rows: number[] = [];
+  const { layout } = scene;
   if (every) {
-    for (let row = Math.ceil(firstRow / every) * every; row <= lastRow; row += every) if (height[row] > 0) rows.push(row);
+    if (!layout.rowNumbers) {
+      for (let row = Math.ceil(firstRow / every) * every; row <= lastRow; row += every) if (height[row] > 0) rows.push(row);
+      return rows;
+    }
+    // Turned round over a graft, by what each row is called.
+    for (let row = Math.max(1, firstRow); row <= lastRow; row++) if (rowNumber(layout, row) % every === 0 && height[row] > 0) rows.push(row);
     return rows;
   }
-  for (const row of clearOfEachOther(scene.numbered, (row) => top[row], height, numberSize(cell))) {
+  for (const row of clearOfEachOther(scene.numbered, (row) => top[row], height, numberSize(cell), (row) => rowNumber(layout, row))) {
     if (row >= firstRow && row <= lastRow && height[row] >= cell * markable) rows.push(row);
   }
   return rows;
@@ -253,10 +260,17 @@ export const roundNumbers = (
  * then every fifth, each left out where it would run into one kept already.
  * Worked out over the whole chart, so that every tile keeps the same.
  */
-const clearOfEachOther = (rows: number[], top: (row: number) => number, height: Float64Array, size: number): number[] => {
+const clearOfEachOther = (
+  rows: number[],
+  top: (row: number) => number,
+  height: Float64Array,
+  size: number,
+  numberOf: (row: number) => number = (row) => row,
+): number[] => {
   const kept: number[] = [];
   const at: number[] = [];
-  const order = [...rows.filter((row) => row % emphasis !== 0), ...rows.filter((row) => row % emphasis === 0)];
+  const fifth = (row: number) => numberOf(row) % emphasis === 0;
+  const order = [...rows.filter((row) => !fifth(row)), ...rows.filter(fifth)];
   for (const row of order) {
     if (height[row] <= 0) continue;
     const y = top(row) + height[row] / 2;
@@ -428,7 +442,9 @@ export const paintRegion = (ctx: Ctx2D, region: Region, scene: ChartScene, state
     if (y < region.y - 1 || y > region.y + region.height + 1) continue;
     const up = aboveOf(row);
     const both = merged([...runsIn(scene, state, spanOf(row)), ...runsIn(scene, state, spanOf(up))]);
-    const fifth = row > 0 && row % emphasis === 0 && up === row + 1;
+    // Between a fifth round and the next: turned round, over a graft, the row below it.
+    const [low, high] = [rowNumber(layout, row), rowNumber(layout, up)].sort((a, b) => a - b);
+    const fifth = row > 0 && low % emphasis === 0 && high === low + 1 && up === row + 1;
     if (cell < (fifth ? ruled : detailed)) continue;
     for (const [x0, x1] of both) across(fifth ? heavy : light, x0, x1, y);
   }
@@ -711,7 +727,7 @@ export const paintRegion = (ctx: Ctx2D, region: Region, scene: ChartScene, state
   }
   diagonals(hatched, true, false, 0.75, 0.2);
 
-  /* What is on hold: washed over, and crosshatched both ways, a region at a time. */
+  /* What is to be knitted from stitches on hold: washed over, and crosshatched both ways, a hold at a time. */
   for (const held of state.onHold) {
     const rects = regionOf((id) => held.has(id));
     if (rects.length === 0) continue;
@@ -791,16 +807,18 @@ export const paintRegion = (ctx: Ctx2D, region: Region, scene: ChartScene, state
    * A stitch put on hold: a bracket over the top of its cell, open below,
    * which runs on across a run of them as the holder they go onto. The one
    * to be held next is in the marker's colour, as the outline round a stitch
-   * to be worked next is: it has no outline of its own.
+   * to be worked next is: it has no outline of its own. Turned round, over a
+   * graft, its top is the bottom of the cell.
    */
   if (scene.held.length > 0 && cell >= detailed) {
-    const drop = cell * 0.22;
     const draw = (next: boolean) => () => {
       for (const id of scene.held) {
         if ((id === state.holding) !== next) continue;
         const a = at(id);
         if (!a || a.w <= 0) continue;
-        const y = a.y + a.h * 0.14;
+        const turned = isTurned(layout, a.row);
+        const y = turned ? a.y + a.h * 0.86 : a.y + a.h * 0.14;
+        const drop = (turned ? -1 : 1) * cell * 0.22;
         ctx.moveTo(a.x + a.w * 0.12, y + drop);
         ctx.lineTo(a.x + a.w * 0.12, y);
         ctx.lineTo(a.x + a.w * 0.88, y);
@@ -947,7 +965,7 @@ export const paintRegion = (ctx: Ctx2D, region: Region, scene: ChartScene, state
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     for (const row of roundNumbers(scene, cell, state.top, height, firstRow, lastRow)) {
-      ctx.fillText(String(row), numbersAt, top(row) + height[row] / 2);
+      ctx.fillText(String(rowNumber(layout, row)), numbersAt, top(row) + height[row] / 2);
     }
   }
 

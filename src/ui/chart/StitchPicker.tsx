@@ -4,7 +4,7 @@ import { ChartLayout } from "../../knitting/reading/layout";
 import { progressBefore } from "../../knitting/reading/jump";
 import Button from "../components/ui/Button";
 import { KeyEntry } from "../../knitting/reading/stitch-key";
-import { HatchSwatch, OnHoldSwatch, Swatch, hatchSaying } from "./ChartHelp";
+import { HatchSwatch, HoldSwatch, OnHoldSwatch, Swatch, hatchSaying } from "./ChartHelp";
 
 /** How wide the bubble is, so it can be kept on the chart. */
 const bubbleWidth = 236;
@@ -215,7 +215,7 @@ const StitchPicker: React.FC<{
         )}
         {onHold && (
           <div className="stitch-picker-what stitch-picker-face">
-            <OnHoldSwatch />
+            {onHold.waiting ? <HoldSwatch /> : <OnHoldSwatch />}
             <p>
               <strong>On hold</strong>{" "}
               {onHold.waiting
