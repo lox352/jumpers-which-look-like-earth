@@ -8,16 +8,26 @@ import type { Knitted } from "./knitted";
  * stitches pull apart, there is knitting between them, not a slit.
  */
 
-/** One stitch's V, a unit wide and a unit tall (the space site's, its legs reaching into the rounds either side, as a knitted V's do): two legs, each a little cushion leaning out from the middle, meeting at the foot. */
+/**
+ * One stitch's V, a unit wide and a unit tall (the space site's, its legs
+ * reaching into the rounds either side, as a knitted V's do): two legs, each
+ * a little cushion leaning out from the middle, meeting at the foot - the
+ * end towards the stitch it was knitted into, +y in the stitch's frame (see
+ * buildKnitting's upright). That is where a stitch's legs are drawn together,
+ * through the loop of the stitch below them as it was knitted. So a jumper
+ * knitted from the hem up has V's, the right way up, and one knitted from the
+ * neck down has them upside down, as its stitches are: see docs/bottom-up.md.
+ */
 const stitchGeometry = (): THREE.BufferGeometry => {
   const positions: number[] = [];
   const normals: number[] = [];
   const index: number[] = [];
   const segments = 10;
   for (const side of [-1, 1]) {
-    const lean = -side * 0.42;
+    // Leaning in towards the foot, which is +y; and drawn a little away from it, as the legs spread from it.
+    const lean = side * 0.42;
     const cx = side * 0.24;
-    const cy = 0.12;
+    const cy = -0.12;
     const [a, b, rise] = [0.78, 0.29, 0.22];
     const centre = positions.length / 3;
     positions.push(cx, cy, rise);

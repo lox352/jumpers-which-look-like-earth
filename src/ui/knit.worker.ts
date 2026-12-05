@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { knit, type Choice } from "../design/grade";
-import { fabricOf } from "../earth/fabric";
+import { fabricOf, type Fabric } from "../earth/fabric";
 import { hangFor } from "../earth/meridians";
 import { adjacentStitchDistance } from "../knitting/constants";
 import { pose } from "../knitting/physics/pose";
@@ -10,6 +10,8 @@ import { ribsOf } from "../earth/ribs";
 import { fromPoint } from "../earth/even";
 import { garmentOf, type Garment } from "../earth/garment";
 import { fittedMap, type Fitted } from "../earth/maps";
+import { fromTwin, twinsOf } from "../design/twin";
+import type { Knitting } from "../knitting/pattern/knitting";
 import type { Knitted, SpreadReply } from "./knitted";
 
 /**
@@ -31,11 +33,51 @@ const fetchWorn = (base: string, name: string) => {
   }
   return one;
 };
-/** The last jumper knitted and laid out, kept for laying the Earth on it when asked. */
-let last: { key: string; laid: ReturnType<typeof knit> & { fabric: ReturnType<typeof fabricOf>; positions: Float32Array; worn: boolean; cmPerUnit: number } } | undefined;
-const laidOut = async (choice: Choice, base: string) => {
-  const key = JSON.stringify(choice);
-  if (last?.key === key) return last.laid;
+/** What decides a choice's knitting, as one string. */
+const keyOf = (c: Choice) => [c.construction, c.size, `${c.tension.stitchesPer10cm}x${c.tension.roundsPer10cm}`, c.neck ?? "rib", c.direction ?? "top-down"].join("/");
+
+/** A jumper knitted and laid out: where each stitch is, and its place on the globe. */
+type Laid = ReturnType<typeof knit> & {
+  fabric: Fabric;
+  positions: Float32Array;
+  worn: boolean;
+  cmPerUnit: number;
+  /** The middle of the trunk, level with the underarms. */
+  centre: [number, number, number];
+  /** A bottom-up jumper's twin, knitted top down, and by place in this fabric the place in the twin's whose Earth it takes: see design/twin. */
+  twin?: { choice: Choice; fabric: Int32Array };
+};
+
+/** The last few jumpers knitted and laid out - a bottom-up one's twin with it - kept for laying the Earth on them when asked. */
+const kept = new Map<string, Laid>();
+const keep = (key: string, laid: Laid) => {
+  kept.delete(key);
+  kept.set(key, laid);
+  while (kept.size > 3) kept.delete(kept.keys().next().value!);
+  return laid;
+};
+
+/** The middle of the trunk level with the underarms: of a top-down jumper's dividing round, the body's first. */
+const centreOf = (knitting: Knitting, positions: Float32Array): [number, number, number] => {
+  const { stitches, rounds, roundPieces } = knitting;
+  const divide = rounds[roundPieces.indexOf("body")].filter((id) => isFabric(stitches[id]));
+  const centre: [number, number, number] = [0, 0, 0];
+  for (const id of divide) for (let a = 0; a < 3; a++) centre[a] += positions[id * 3 + a] / divide.length;
+  return centre;
+};
+
+const laidOut = async (choice: Choice, base: string): Promise<Laid> => {
+  const key = keyOf(choice);
+  const found = kept.get(key);
+  if (found) return keep(key, found);
+  if (choice.direction === "bottom-up") {
+    // Where its twin is, with its twin's Earth: the same jumper, knitted top down.
+    const twinChoice: Choice = { ...choice, direction: "top-down" };
+    const down = await laidOut(twinChoice, base);
+    const made = knit(choice);
+    const { fabric, positions, twinOf } = fromTwin(twinsOf(made.knitted, down.knitted), made.knitted.knitting, down);
+    return keep(key, { ...made, fabric, positions, worn: down.worn, cmPerUnit: down.cmPerUnit, centre: down.centre, twin: { choice: twinChoice, fabric: twinOf } });
+  }
   // A plain neck settled as its own jumper; the ribbed one's surfaces if not.
   const name = `${choice.construction}-${choice.size}`;
   const worn = (choice.neck === "plain" && (await fetchWorn(base, `${name}-plain`))) || (await fetchWorn(base, name));
@@ -47,21 +89,7 @@ const laidOut = async (choice: Choice, base: string) => {
   // As it hangs on a body, where the jumper has been settled on one: else blocked flat, its arms out.
   const posed = pose(knitting, { armAngle: 8 }).positions;
   const positions = worn ? wornPositions(knitting, worn, cmPerUnit, posed) : posed;
-  const laid = { ...made, fabric, positions, worn: !!worn, cmPerUnit };
-  last = { key, laid };
-  return laid;
-};
-
-/** Where each fabric stitch is, three numbers a stitch, and the middle of the trunk level with the underarms. */
-const placesOf = (laid: Awaited<ReturnType<typeof laidOut>>) => {
-  const { fabric, positions } = laid;
-  const { stitches, rounds, roundPieces } = laid.knitted.knitting;
-  const at = new Float32Array(fabric.ids.length * 3);
-  fabric.ids.forEach((id, i) => at.set(positions.subarray(id * 3, id * 3 + 3), i * 3));
-  const divide = rounds[roundPieces.indexOf("body")].filter((id) => isFabric(stitches[id]));
-  const centre: [number, number, number] = [0, 0, 0];
-  for (const id of divide) for (let a = 0; a < 3; a++) centre[a] += positions[id * 3 + a] / divide.length;
-  return { at, centre };
+  return keep(key, { ...made, fabric, positions, worn: !!worn, cmPerUnit, centre: centreOf(knitting, positions) });
 };
 
 const post = (message: Knitted | SpreadReply | { id: number; error: string }, transfer: Transferable[] = []) =>
@@ -71,7 +99,7 @@ const post = (message: Knitted | SpreadReply | { id: number; error: string }, tr
 const COARSE = { stitchesPer10cm: 16, roundsPer10cm: 18 };
 
 /** A jumper laid out as the space site's maps read it: see earth/garment. */
-const garmentOfLaid = (laid: Awaited<ReturnType<typeof laidOut>>, choice: Choice): Garment => {
+const garmentOfLaid = (laid: Laid, choice: Choice): Garment => {
   const { knitting } = laid.knitted;
   const { rib } = ribsOf(knitting, laid.fabric.index, laid.fabric.ids.length);
   return garmentOf(knitting, laid.fabric.index, rib, laid.fabric.lon, laid.positions, 10 / choice.tension.stitchesPer10cm, 10 / choice.tension.roundsPer10cm);
@@ -80,22 +108,41 @@ const garmentOfLaid = (laid: Awaited<ReturnType<typeof laidOut>>, choice: Choice
 /** The last fitted maps worked out, by choice and kind: changing back and forth is then instant. */
 const maps = new Map<string, { seam: Float32Array; folded: Float32Array }>();
 
+/**
+ * A fitted map of a choice, cut or folded under the arms: worked out on the
+ * jumper as it hangs, or, for one knitted bottom up, its twin's, each
+ * stitch's direction its twin's.
+ */
+const mapOf = async (choice: Choice, base: string, kind: Fitted, onProgress: (fraction: number) => void): Promise<{ seam: Float32Array; folded: Float32Array }> => {
+  const key = `${kind} ${keyOf(choice)}`;
+  const found = maps.get(key);
+  if (found) return found;
+  const laid = await laidOut(choice, base);
+  let made: { seam: Float32Array; folded: Float32Array };
+  if (laid.twin) {
+    const { fabric } = laid.twin;
+    const twin = await mapOf(laid.twin.choice, base, kind, onProgress);
+    const take = (dirs: Float32Array) => {
+      const out = new Float32Array(fabric.length * 3);
+      fabric.forEach((j, i) => out.set(dirs.subarray(j * 3, j * 3 + 3), i * 3));
+      return out;
+    };
+    made = { seam: take(twin.seam), folded: take(twin.folded) };
+  } else {
+    const g = garmentOfLaid(laid, choice);
+    const coarseChoice = { ...choice, tension: COARSE };
+    const coarse = garmentOfLaid(await laidOut(coarseChoice, base), coarseChoice);
+    made = fittedMap(kind, g, coarse, laid.fabric.ids.length, onProgress);
+  }
+  if (maps.size > 6) maps.clear();
+  maps.set(key, made);
+  return made;
+};
+
 /** A fitted projection, for a choice: see earth/maps. A second or two, so it reports how far it has got. */
 const spread = async (id: number, choice: Choice, base: string, kind: Fitted) => {
   try {
-    const key = `${kind} ${JSON.stringify(choice)}`;
-    let found = maps.get(key);
-    if (!found) {
-      const laid = await laidOut(choice, base);
-      const g = garmentOfLaid(laid, choice);
-      const coarseChoice = { ...choice, tension: COARSE };
-      const coarse = garmentOfLaid(await laidOut(coarseChoice, base), coarseChoice);
-      // The fine one again, the last laid out, for the next ask.
-      await laidOut(choice, base);
-      found = fittedMap(kind, g, coarse, laid.fabric.ids.length, (progress) => post({ id, spread: true, progress }));
-      if (maps.size > 6) maps.clear();
-      maps.set(key, found);
-    }
+    const found = await mapOf(choice, base, kind, (progress) => post({ id, spread: true, progress }));
     const seam = found.seam.slice(), folded = found.folded.slice();
     post({ id, spread: true, seam, folded }, [seam.buffer, folded.buffer]);
   } catch (error) {
@@ -108,7 +155,7 @@ self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: 
   if (event.data.spread) return spread(id, choice, base, event.data.spread);
   try {
     const laid = await laidOut(choice, base);
-    const { knitted, counts, fabric, positions, worn } = laid;
+    const { knitted, counts, fabric, positions, worn, centre } = laid;
     const { knitting } = knitted;
     const n = fabric.ids.length;
     const { stitches, rounds, roundPieces, roundKinds } = knitting;
@@ -203,7 +250,7 @@ self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: 
     }
     const { purl, rib } = ribsOf(knitting, fabric.index, n);
     // From the chest: see earth/even.
-    const radial = fromPoint(at, placesOf(laid).centre);
+    const radial = fromPoint(at, centre);
     const result: Knitted = {
       id,
       choice,

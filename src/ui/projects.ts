@@ -112,9 +112,9 @@ export const newId = () => Date.now().toString(36) + Math.random().toString(36).
 export const defaultName = (d: Design) =>
   `${constructions.find((c) => c.id === d.construction)?.label ?? "Jumper"}, ${sizes.find((s) => s.id === d.size)?.label ?? d.size.toUpperCase()}`;
 
-/** What it is, in a line: construction, size, neck and tension. */
+/** What it is, in a line: construction, size, neck, which way it is knitted, and tension. */
 export const summary = (d: Design) =>
-  `${constructions.find((c) => c.id === d.construction)?.label ?? ""} · ${d.size.toUpperCase()}${d.neck === "plain" ? " · plain neck" : ""} · ${d.stitchesPer10cm} × ${d.roundsPer10cm}`;
+  `${constructions.find((c) => c.id === d.construction)?.label ?? ""} · ${d.size.toUpperCase()}${d.neck === "plain" ? " · plain neck" : ""}${d.direction === "bottom-up" ? " · from the hem" : ""} · ${d.stitchesPer10cm} × ${d.roundsPer10cm}`;
 
 /** Four yarns fit two bits a stitch: packed, and written as base64. */
 export const pin = (yarnOf: Uint8Array): string => {
@@ -187,7 +187,9 @@ export const askToKeep = () => {
 export const legacyProgressKey = (d: Pick<Design, "construction" | "neck" | "size" | "stitchesPer10cm" | "roundsPer10cm">) =>
   `jwle-progress:${d.construction}${d.neck === "plain" ? "-plain" : ""}:${d.size}:${d.stitchesPer10cm}:${d.roundsPer10cm}`;
 
-export const legacyProgress = (d: Parameters<typeof legacyProgressKey>[0]): number => {
+/** Knitting kept by an earlier version of the page: always from the neck down, as every jumper was then. */
+export const legacyProgress = (d: Parameters<typeof legacyProgressKey>[0] & Pick<Design, "direction">): number => {
+  if (d.direction === "bottom-up") return 0;
   try {
     return Math.max(0, Number(localStorage.getItem(legacyProgressKey(d))) || 0);
   } catch {

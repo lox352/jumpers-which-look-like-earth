@@ -21,10 +21,10 @@ export const useKnit = (design: Design) => {
   const cells = useMemo(() => globeWith(globe(), { iceCaps, newZealand }), [iceCaps, newZealand]);
 
   // Knit again only when what is knitted changes: the Earth and the yarns only recolour it.
-  const { construction, neck, size, stitchesPer10cm, roundsPer10cm } = design;
+  const { construction, neck, direction, size, stitchesPer10cm, roundsPer10cm } = design;
   const choice: Choice = useMemo(
-    () => ({ construction, neck, size, tension: { stitchesPer10cm, roundsPer10cm } }),
-    [construction, neck, size, stitchesPer10cm, roundsPer10cm],
+    () => ({ construction, neck, direction, size, tension: { stitchesPer10cm, roundsPer10cm } }),
+    [construction, neck, direction, size, stitchesPer10cm, roundsPer10cm],
   );
   useEffect(() => {
     setBusy(true);
