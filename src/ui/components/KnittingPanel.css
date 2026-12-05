@@ -37,7 +37,8 @@
 /* Which side of a marker a make-one at it goes. */
 .knitting-marker-order,
 .knitting-double-stitch,
-.knitting-float-catch {
+.knitting-float-catch,
+.knitting-begin {
   margin: 0.5rem 0 0;
   font-size: var(--text-m);
 }

@@ -2,7 +2,6 @@ import { Stitch, isFabric, isMakeOne, isStep } from "../pattern/Stitch";
 import { type KindId, boundOff, kinds, makesTwo } from "../pattern/kinds";
 import type { Piece } from "../pattern/design";
 import type { RoundKind } from "../pattern/rounds";
-import { chartRows } from "./layout";
 import { holdFrom } from "./spans";
 
 /**
@@ -62,7 +61,7 @@ export const indexRounds = (
   roundPieces: string[] = [],
   pieces: Piece[] = [],
   roundKinds: RoundKind[] = [],
-  /** What each round is numbered, where the chart says: see view. Otherwise its row by chartRows. */
+  /** What each round is numbered, where the chart says: its row, by chartRows (see view). Otherwise counted from 1. */
   numbered?: number[],
 ): RoundIndex => {
   const roundOf = new Map<number, number>();
@@ -73,8 +72,7 @@ export const indexRounds = (
       worked.push(id);
     }),
   );
-  const pieceRows = numbered ?? chartRows(roundPieces);
-  const rows = rounds.map((_, index) => pieceRows[index] ?? index + 1);
+  const rows = rounds.map((_, index) => numbered?.[index] ?? index + 1);
   const spans: PieceSpan[] = [];
   roundPieces.forEach((id, index) => {
     const span = spans.find((candidate) => candidate.id === id);
@@ -126,10 +124,39 @@ export interface Position {
   needlesNext?: number;
   /** Whether the next thing to do is join the cast-on into a round. */
   joinNext?: "castOn";
-  /** Stitches to put on hold next, part way through the dividing round, and the last of the steps that hold them, a step a stitch: where the knitting is once they are held. */
-  holdNext?: { holder: string; count: number; wrap?: boolean; last: number };
+  /**
+   * Stitches to put on hold next, and the last of the steps that hold them, a
+   * step a stitch: where the knitting is once they are held. What comes
+   * next: stitches cast on in their place, part way through the dividing
+   * round; the round knitted on past them, part way through a joining round;
+   * or the piece set aside, every stitch held, its round done. And what they
+   * wait for: a piece to begin from them, a round to knit across them, or a
+   * graft. `with` is how many the holder has already, held a moment before:
+   * the other end of a block that goes round the beginning of the round.
+   */
+  holdNext?: {
+    holder: string;
+    count: number;
+    wrap?: boolean;
+    last: number;
+    then: "castOn" | "on" | "aside";
+    for: Fate;
+    with?: number;
+    /** The piece the held stitches are of. */
+    of: string;
+    /** The piece that takes them up again: a sleeve begun from them, or the yoke or an underarm's graft. */
+    at?: string;
+    /** Whether it is the last of a run of holds, nothing more held straight after it. */
+    ends: boolean;
+  };
   /** Held stitches to take back up next, to begin a piece with them, and the needles they go onto. */
   resumeNext?: { holder: string; count: number; needles?: number };
+  /**
+   * Held stitches to put back on a needle next: part way round, to knit on
+   * across them - a sleeve's, in a joining round - or onto a needle of
+   * their own to be grafted, the first holder's or the second's.
+   */
+  takeUpNext?: { holder: string; count: number; into: "round" | "graft"; second?: boolean; of: string };
   /** A turn next, at the end of a short row, and the side the row after it is worked from. */
   turnNext?: { side: "right" | "wrong" };
   /** A marker to place or take off next, what it marks, and whether it is the round's new beginning. */
@@ -138,6 +165,65 @@ export interface Position {
   kind: RoundKind;
   finished: boolean;
 }
+
+/** What held stitches wait for: a piece to begin from them, a round to knit on across them, or a graft. */
+export type Fate = "resume" | "round" | "graft";
+
+/** Whether a step takes held stitches up part way round, to knit on across them, rather than to begin a piece or to graft. */
+const takesUpIntoRound = (stitches: Stitch[], id: number, index: RoundIndex): boolean => {
+  let before = id - 1;
+  while (before > 0 && stitches[before] && isStep(stitches[before])) before--;
+  let after = id + 1;
+  while (stitches[after] && isStep(stitches[after])) after++;
+  const round = index.roundOf.get(before);
+  return round !== undefined && round === index.roundOf.get(after);
+};
+
+/** What a holder's stitches are held for, from the step that takes them up after `from`, and the piece that step is of. */
+const fateOf = (stitches: Stitch[], holder: string, from: number, index: RoundIndex): { fate: Fate; at?: string } => {
+  for (let id = from + 1; id < stitches.length; id++) {
+    const stitch = stitches[id];
+    if (stitch.holder !== holder || (stitch.type !== "resume" && stitch.type !== "takeUp")) continue;
+    const at = stitch.piece;
+    if (stitch.type === "resume") return { fate: "resume", at };
+    return { fate: takesUpIntoRound(stitches, id, index) ? "round" : "graft", at };
+  }
+  return { fate: "resume" };
+};
+
+/** What comes after stitches put on hold: see Position.holdNext. */
+const afterHold = (stitches: Stitch[], last: number, index: RoundIndex): "castOn" | "on" | "aside" => {
+  let before = last;
+  while (before > 0 && stitches[before] && isStep(stitches[before])) before--;
+  let after = last + 1;
+  while (stitches[after] && isStep(stitches[after])) after++;
+  const round = index.roundOf.get(before);
+  if (round === undefined || round !== index.roundOf.get(after)) return "aside";
+  let next = last + 1;
+  while (stitches[next]?.type === "marker") next++;
+  return stitches[next]?.type === "castOn" ? "castOn" : "on";
+};
+
+/** The piece of the stitches last put on a holder before `at`. */
+const heldPiece = (stitches: Stitch[], holder: string, at: number): string => {
+  for (let id = at - 1; id > 0; id--) {
+    const stitch = stitches[id];
+    if (stitch.type === "hold" && stitch.holder === holder) return stitches[stitch.links[0]]?.piece ?? "";
+  }
+  return "";
+};
+
+/** How many stitches a holder has had put on it before `at`, and not taken up since. */
+const heldBefore = (stitches: Stitch[], holder: string, at: number): number => {
+  let count = 0;
+  for (let id = 1; id < at; id++) {
+    const stitch = stitches[id];
+    if (stitch.holder !== holder) continue;
+    if (stitch.type === "hold") count++;
+    else if (stitch.type === "resume" || stitch.type === "takeUp") count = 0;
+  }
+  return count;
+};
 
 export const positionOf = (
   stitches: Stitch[],
@@ -157,7 +243,9 @@ export const positionOf = (
    * the start of a new piece and belongs to the round it begins.
    */
   let reference = nextStitchId ?? progress;
-  if (next?.type === "resume") {
+  // Taking held stitches up to graft them begins a piece, the graft's row, as resuming them does.
+  const begins = next?.type === "resume" || (next?.type === "takeUp" && !takesUpIntoRound(stitches, next.id, index));
+  if (begins) {
     while (stitches[reference] && !isFabric(stitches[reference])) reference++;
   } else if (stepNext) {
     reference = progress;
@@ -174,7 +262,7 @@ export const positionOf = (
     totalRounds: index.totalRounds,
     label: index.labels[round - 1],
     stitchInRound:
-      next?.type === "resume" ? 0 : stepNext ? at + 1 : Math.max(at + 1, 1),
+      begins ? 0 : stepNext ? at + 1 : Math.max(at + 1, 1),
     stitchesInRound: ids.length,
     piece,
     row: index.rows[round - 1] ?? round,
@@ -183,11 +271,40 @@ export const positionOf = (
     joinNext: next?.type === "join" ? "castOn" : undefined,
     holdNext:
       next?.type === "hold"
-        ? { holder: next.holder ?? "", ...holdFrom(stitches, next.id), ...(next.wrap ? { wrap: true } : {}) }
+        ? (() => {
+            const { count, last } = holdFrom(stitches, next.id);
+            const holder = next.holder ?? "";
+            const already = heldBefore(stitches, holder, next.id);
+            let after = last + 1;
+            while (stitches[after]?.type === "marker") after++;
+            const { fate, at } = fateOf(stitches, holder, last, index);
+            return {
+              holder,
+              count,
+              last,
+              ...(next.wrap ? { wrap: true } : {}),
+              then: afterHold(stitches, last, index),
+              for: fate,
+              ...(already > 0 ? { with: already } : {}),
+              of: stitches[next.links[0]]?.piece ?? "",
+              ...(at ? { at } : {}),
+              ends: stitches[after]?.type !== "hold",
+            };
+          })()
         : undefined,
     resumeNext:
       next?.type === "resume"
         ? { holder: next.holder ?? "", count: next.count ?? 0, ...(next.needles === undefined ? {} : { needles: next.needles }) }
+        : undefined,
+    takeUpNext:
+      next?.type === "takeUp"
+        ? {
+            holder: next.holder ?? "",
+            count: next.count ?? 0,
+            into: begins ? "graft" : "round",
+            ...(begins && stitches[next.id - 1]?.type === "takeUp" ? { second: true } : {}),
+            of: heldPiece(stitches, next.holder ?? "", next.id),
+          }
         : undefined,
     turnNext:
       next?.type === "turn"

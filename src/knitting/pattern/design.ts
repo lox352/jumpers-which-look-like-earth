@@ -167,7 +167,8 @@ export type StitchKeyId =
   | "sl1po"
   | "pickUp"
   | "bindOff"
-  | "bindOffPurl";
+  | "bindOffPurl"
+  | "graft";
 
 /**
  * What a design says about one of its stitches, for the symbol key: its own

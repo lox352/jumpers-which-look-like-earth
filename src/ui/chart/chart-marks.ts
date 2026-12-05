@@ -81,6 +81,12 @@ export interface NeedleChange {
    * body's hem rib. The chart draws no rule for it.
    */
   takeUp?: boolean;
+  /**
+   * Nor this: the needles a piece is cast on with, knitted from the hem up -
+   * the second sleeve and the body, each begun on the rib's needles once the
+   * piece before is set aside. `where` is then the round it begins.
+   */
+  castOn?: boolean;
 }
 
 /**
@@ -100,7 +106,12 @@ export const needleChangesIn = perSweater((
   for (const stitch of stitches) {
     last = roundOf.get(stitch.id) ?? last;
     if (stitch.type === "needles" && stitch.needles !== undefined && last > 0 && last < rounds.length) {
-      out.push({ after: last, to: stitch.needles, ...(names?.[last - 1] ? { where: names[last - 1] } : {}) });
+      // A piece cast on from nothing next, another than the round before's: its needles to cast on with.
+      let next = stitch.id + 1;
+      while (stitches[next] && isStep(stitches[next])) next++;
+      const begun = stitches[next]?.type === "castOn" && stitches[next].piece !== stitches[rounds[last - 1]?.[0]]?.piece ? roundOf.get(next) : undefined;
+      if (begun !== undefined) out.push({ after: last, to: stitch.needles, castOn: true, ...(names?.[begun - 1] ? { where: names[begun - 1] } : {}) });
+      else out.push({ after: last, to: stitch.needles, ...(names?.[last - 1] ? { where: names[last - 1] } : {}) });
     }
     const before = stitches[stitch.id - 1]?.needles;
     if (stitch.type === "resume" && stitch.needles !== undefined && before !== undefined && stitch.needles !== before) {
@@ -121,13 +132,19 @@ export interface Join {
   first: number;
 }
 
-export const joinIn = perSweater((stitches: Stitch[], rounds: number[][]): Join | undefined => {
-  const step = stitches.find((stitch) => stitch.type === "join");
-  if (!step) return undefined;
-  const after = rounds.findIndex((ids) => ids.includes(step.id - 1)) + 1;
-  const next = rounds[after];
-  if (after < 1 || !next) return undefined;
-  return { after, last: step.id - 1, first: next[0] };
+/** Each join in the round: one, the neck's, from the neck down; from the hem up, each piece's cast-on, the sleeves' and the body's. */
+export const joinsIn = perSweater((stitches: Stitch[], rounds: number[][]): Join[] => {
+  const roundOf = new Map<number, number>();
+  rounds.forEach((ids, index) => ids.forEach((id) => roundOf.set(id, index + 1)));
+  const out: Join[] = [];
+  for (const step of stitches) {
+    if (step.type !== "join") continue;
+    const after = roundOf.get(step.id - 1) ?? 0;
+    const next = rounds[after];
+    if (after < 1 || !next) continue;
+    out.push({ after, last: step.id - 1, first: next[0] });
+  }
+  return out;
 });
 
 /**
@@ -143,6 +160,13 @@ export interface Hold {
   count: number;
   /** What the held stitches are for: "Right sleeve". */
   label: string;
+  /**
+   * What comes after them in the round: stitches cast on in their place - a
+   * sleeve's underarm, from the neck down - or the round knitted on, from the
+   * hem up: the body's underarm held in the joining round, the sleeve's
+   * stitches knitted on across straight after.
+   */
+  then: "castOn" | "on";
 }
 
 export const holdsIn = perSweater((
@@ -163,7 +187,8 @@ export const holdsIn = perSweater((
     const round = roundOf.get(before);
     if (round === undefined || roundOf.get(after) !== round) continue;
     const label = pieces.find((piece) => piece.id === stitch.holder)?.label ?? stitch.holder;
-    out.push({ before, after, holder: stitch.holder, count: holdFrom(stitches, stitch.id).count, label });
+    const then = stitches[after]?.type === "castOn" ? "castOn" : "on";
+    out.push({ before, after, holder: stitch.holder, count: holdFrom(stitches, stitch.id).count, label, then });
   }
   return out;
 });
@@ -176,6 +201,8 @@ export const holdsIn = perSweater((
 export interface Turn {
   last: number;
   before: number;
+  /** How many stitches the row has. */
+  length: number;
 }
 
 export const turnsIn = perSweater((stitches: Stitch[], rounds: number[][]): Turn[] => {
@@ -188,7 +215,7 @@ export const turnsIn = perSweater((stitches: Stitch[], rounds: number[][]): Turn
     if (round === undefined) continue;
     const ids = rounds[round];
     if (ids.length < 2) continue;
-    out.push({ last: ids[ids.length - 1], before: ids[ids.length - 2] });
+    out.push({ last: ids[ids.length - 1], before: ids[ids.length - 2], length: ids.length });
   }
   return out;
 });
@@ -213,9 +240,12 @@ export const otherFaceRows = (
   roundRows: readonly number[],
   kinds: readonly (RoundKind | undefined)[],
   face: Face,
+  /** The rounds on the chart, numbered from 1, where it shows only some. */
+  shown?: ReadonlySet<number>,
 ): [number, number][] => {
   const rows = new Set<number>();
   roundRows.forEach((row, index) => {
+    if (shown && !shown.has(index + 1)) return;
     if ((kinds[index] === "wrong" ? "wrong" : "right") !== face) rows.add(row);
   });
   const runs: [number, number][] = [];

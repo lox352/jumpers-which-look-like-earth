@@ -177,7 +177,7 @@ export const viewFor = (built: SweaterStitches, layoutOf: () => ChartLayout, beg
       labels: knitting.rounds.map((round) => labelOf.get(round[0]) ?? ""),
       pieces: knitting.roundPieces,
       kinds: knitting.roundKinds.map(kindOf),
-      rows: chartRows(knitting.roundPieces),
+      rows: chartRows({ stitches, rounds: knitting.rounds, roundPieces: knitting.roundPieces }),
       get layout() {
         return layoutOf();
       },

@@ -134,8 +134,9 @@ export const NeedlesSwatch: React.FC = () => (
  * rounds are gathered by the size they change to.
  */
 function NeedlesText({ changes }: { changes: NeedleChange[] }) {
-  const ruled = changes.filter((change) => !change.takeUp);
+  const ruled = changes.filter((change) => !change.takeUp && !change.castOn);
   const takenUp = [...new Set(changes.filter((change) => change.takeUp).map((change) => change.to))];
+  const castOn = [...new Set(changes.filter((change) => change.castOn).map((change) => change.to))];
   const sizes = [...new Set(ruled.map((change) => change.to))];
   const phrases = sizes.map((size) => {
     const at = ruled.filter((change) => change.to === size);
@@ -154,6 +155,8 @@ function NeedlesText({ changes }: { changes: NeedleChange[] }) {
       tapping a stitch says which needles it is worked on.
       {takenUp.length > 0 &&
         ` Held stitches go back onto ${takenUp.map((size) => `${size}mm`).join(" or ")} needles when the piece they wait for is begun.`}
+      {castOn.length > 0 &&
+        ` Each piece after the first is cast on with ${castOn.map((size) => `${size}mm`).join(" or ")} needles, as the first was: change to them once the piece before is set aside.`}
     </>
   );
 }
@@ -167,9 +170,10 @@ function HoldsText({ holds }: { holds: Hold[] }) {
   return (
     <>
       Where a bar with an arrow down it stands in a round, slip the next
-      stitches onto waste yarn: {which}. The stitches cast on straight after
-      each bar are that sleeve's underarm, cast on in its place, and the
-      sleeve picks them up again with its held stitches when its turn comes.
+      stitches onto waste yarn: {which}.{" "}
+      {holds.every((hold) => hold.then === "on")
+        ? "Nothing is cast on in their place: the round goes straight on across the sleeve's held stitches, and the body's underarm waits to be grafted to the sleeve's once the yoke is done."
+        : "The stitches cast on straight after each bar are that sleeve's underarm, cast on in its place, and the sleeve picks them up again with its held stitches when its turn comes."}
     </>
   );
 }
@@ -275,11 +279,9 @@ export function KeyList({ entries, current, needles, holds, turns }: {
           <div>
             <strong>On hold</strong>
             <p>
-              Crosshatched: stitches waiting on waste yarn, and the whole of the
-              piece to be knitted from them - a sleeve, the stitches it picks up
-              from its underarm and all. None of it is knitted while it is on
-              hold, and the crosshatch goes when the stitches are taken up again
-              to begin that piece.
+              {holds.every((hold) => hold.then === "on")
+                ? "Crosshatched: stitches waiting on waste yarn, and what is to be knitted from them - a sleeve set aside till the joining round, and each underarm till it is grafted. None of it is knitted while it is on hold, and the crosshatch goes when the stitches are taken up again."
+                : "Crosshatched: stitches waiting on waste yarn, and the whole of the piece to be knitted from them - a sleeve, the stitches it picks up from its underarm and all. None of it is knitted while it is on hold, and the crosshatch goes when the stitches are taken up again to begin that piece."}
             </p>
           </div>
         </li>
@@ -292,8 +294,11 @@ export function KeyList({ entries, current, needles, holds, turns }: {
             <p>
               Where a hook turns back at the end of a row part way across the
               chart, turn the work and work back the other way: the rows
-              across the back of the neck, {turns.length / 2} pairs of them,
-              each reaching further than the last. The first stitch after
+              across the back of the neck, {turns.length / 2} pairs of them,{" "}
+              {/* From the neck down, each reaches further; from the hem up, the same rows the other way, each turns short of the last. The first, from the beginning of the round, is half a row. */}
+              {turns.length > 2 && turns[turns.length - 1].length < turns[1].length
+                ? "each turning short of the last"
+                : "each reaching further than the last"}. The first stitch after
               each turn is a double stitch - slipped, with the yarn pulled up
               over the needle so its two legs sit on it - and is worked as one
               when a row or round comes back to it. A row back is worked from

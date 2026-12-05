@@ -78,9 +78,8 @@ export interface ChartScene {
   /** For each round, by its place from 0, how many rounds before it share its row: side by side above the divide. */
   beside: Int32Array;
   needleRules: NeedleRule[];
-  join?: Join;
-  /** Which way the round before the join and the round after it run across the chart: -1 leftwards. */
-  joinWays: [number, number];
+  /** Each join in the round on the chart, and which way the round before it and the round after it run across the chart: -1 leftwards. */
+  roundJoins: { join: Join; ways: [number, number] }[];
   holds: Hold[];
   /** The stitches put on hold, each marked in its own cell. */
   held: number[];
@@ -110,7 +109,7 @@ export const sceneOf = (
   rounds: number[][],
   options: {
     needleRules?: NeedleRule[];
-    join?: Join;
+    joins?: Join[];
     holds?: Hold[];
     held?: number[];
     turns?: Turn[];
@@ -119,7 +118,7 @@ export const sceneOf = (
     makeOneLean?: "left" | "right";
   } = {},
 ): ChartScene => {
-  const { needleRules = [], join, holds = [], held = [], turns = [], markers = [], face = "right", makeOneLean } = options;
+  const { needleRules = [], joins: joinSteps = [], holds = [], held = [], turns = [], markers = [], face = "right", makeOneLean } = options;
   const index = indexRows(layout);
   const size = stitches.length;
   const rowOf = new Int32Array(size);
@@ -167,7 +166,7 @@ export const sceneOf = (
     if (a === undefined || b === undefined || !rowOf[a] || !rowOf[b]) return -1;
     return columnOf[b] < columnOf[a] ? 1 : -1;
   };
-  const joinWays: [number, number] = join ? [wayOf(rounds[join.after - 1]), wayOf(rounds[join.after])] : [-1, -1];
+  const roundJoins = joinSteps.map((join) => ({ join, ways: [wayOf(rounds[join.after - 1]), wayOf(rounds[join.after])] as [number, number] }));
 
   const byId = { get: (id: number) => stitches[id] } as Map<number, Stitch>;
   const fixed = new Map<number, Mark | undefined>();
@@ -223,8 +222,7 @@ export const sceneOf = (
     forkReach,
     beside,
     needleRules,
-    join,
-    joinWays,
+    roundJoins,
     holds,
     held,
     turns,

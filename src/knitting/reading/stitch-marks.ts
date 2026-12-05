@@ -165,6 +165,24 @@ marks.bindOff = {
 };
 
 /*
+ * Grafting: two stitches' heads, one coming up from below and one coming
+ * down from above, meeting in the cell - the two pieces' last stitches, head
+ * to head, which the grafted stitch is drawn through.
+ */
+marks.graft = {
+  strokes: [
+    Array.from({ length: 9 }, (_, i): [number, number] => {
+      const angle = Math.PI + (i / 8) * Math.PI;
+      return [mid + 0.16 * Math.cos(angle), 0.72 + 0.16 * Math.sin(angle)];
+    }),
+    Array.from({ length: 9 }, (_, i): [number, number] => {
+      const angle = (i / 8) * Math.PI;
+      return [mid + 0.16 * Math.cos(angle), 0.28 + 0.16 * Math.sin(angle)];
+    }),
+  ],
+};
+
+/*
  * Slipping a stitch and passing the last stitch cast on over it: a slipped
  * stitch's V, closed across the top by the stitch lifted over it.
  */
@@ -264,4 +282,5 @@ export const markLabels: Partial<Record<StitchType, string>> = {
   kbf: "knit back and front",
   sl1po: "slip 1, pass the cast-on over",
   bindOffPurl: "bind off purlwise",
+  graft: "graft, with Kitchener stitch",
 };

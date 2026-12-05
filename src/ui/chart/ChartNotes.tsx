@@ -17,7 +17,7 @@ import type { Break } from "./breaks";
  */
 const ChartNotes: React.FC<{
   layout: ChartLayout;
-  join?: Join;
+  joins: Join[];
   turns: Turn[];
   holds: Hold[];
   needles: NeedleChange[];
@@ -31,25 +31,31 @@ const ChartNotes: React.FC<{
   markers?: MarkerLine[];
   /** Where the chart is torn, what is between two stitches side by side left out. */
   breaks?: Break[];
-}> = ({ layout, join, turns, holds, needles, onHold, hatch, names, pieces, markers = [], breaks = [] }) => {
+}> = ({ layout, joins, turns, holds, needles, onHold, hatch, names, pieces, markers = [], breaks = [] }) => {
   const roundName = (id: number) => {
     const round = layout.cells.get(id)?.round;
     return round === undefined ? "" : names?.[round - 1] ?? `round ${round}`;
   };
   return (
     <ul className="chart-notes visually-hidden" aria-label="Marked on the chart">
-      {join && <li data-note="join">Joined in the round after {names?.[join.after - 1] ?? `round ${join.after}`}.</li>}
+      {joins.map((join) => (
+        <li key={`join-${join.after}`} data-note="join">
+          Joined in the round after {names?.[join.after - 1] ?? `round ${join.after}`}.
+        </li>
+      ))}
       {needles.map((change, at) => (
         <li key={`needles-${at}`} data-note="needles">
-          The needles are changed to {change.to}mm{change.where ? ` after ${change.where}` : ""}.
+          {change.castOn
+            ? `Cast on with ${change.to}mm needles for ${change.where ?? "the next piece"}.`
+            : `The needles are changed to ${change.to}mm${change.where ? ` after ${change.where}` : ""}.`}
         </li>
       ))}
-      {holds.map((hold) => (
+      {holds.filter((hold) => layout.cells.has(hold.before)).map((hold) => (
         <li key={`hold-${hold.before}`} data-note="hold">
-          {`The ${hold.label.toLowerCase()}'s ${hold.count} stitches go on hold in ${roundName(hold.before)}.`}
+          {`The ${hold.label.toLowerCase()}'s ${hold.count} stitches go on hold in ${roundName(hold.before)}${hold.then === "on" ? ", and the round goes on with nothing cast on in their place" : ""}.`}
         </li>
       ))}
-      {turns.map((turn) => (
+      {turns.filter((turn) => layout.cells.has(turn.last)).map((turn) => (
         <li key={`turn-${turn.last}`} data-note="turn">
           A short row turns at the end of {roundName(turn.last)}.
         </li>

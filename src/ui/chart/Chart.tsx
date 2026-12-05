@@ -280,7 +280,7 @@ const Chart: React.FC<ChartProps> = ({
     scene,
     markers: markerLines,
     needles,
-    join,
+    joins,
     holds,
     turns,
   } = useMemo(
@@ -336,7 +336,13 @@ const Chart: React.FC<ChartProps> = ({
    * rounds worked with the other side towards you are hatched, because each
    * stitch there was worked as the opposite of what it shows.
    */
-  const hatch = useMemo(() => otherFaceRows(laid.roundRows, kinds ?? [], face), [laid, kinds, face]);
+  // Only the rounds on this chart: a sleeve's says nothing of the short rows at the neck.
+  const shownRounds = useMemo(() => {
+    const rounds = new Set<number>();
+    laid.cells.forEach((at) => rounds.add(at.round));
+    return rounds;
+  }, [laid]);
+  const hatch = useMemo(() => otherFaceRows(laid.roundRows, kinds ?? [], face, shownRounds), [laid, kinds, face, shownRounds]);
   /*
    * The regions on hold where the knitting has got to: from the step that
    * held each to the step that takes it up again. Kept the same object
@@ -714,10 +720,11 @@ const Chart: React.FC<ChartProps> = ({
       >
         <ChartNotes
           layout={layout}
-          join={join}
+          joins={joins}
           turns={turns}
           holds={holds}
-          needles={needles.filter((change) => !change.takeUp)}
+          // Those on this chart: a change between two rounds it shows, or the needles a piece it shows is cast on with.
+          needles={needles.filter((change) => !change.takeUp && shownRounds.has(change.after + 1) && (change.castOn || shownRounds.has(change.after)))}
           onHold={onHold}
           hatch={hatch}
           names={names}
