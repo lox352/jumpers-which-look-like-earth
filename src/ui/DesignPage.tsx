@@ -7,6 +7,7 @@ import { Panel } from "./Panel";
 import { type DragMode, Stage, type View } from "./Stage";
 import { type BodyMesh, loadBody } from "./knitting3d";
 import { useKnit } from "./useKnit";
+import { notKnitted } from "./knitted";
 import { CastOn } from "./CastOn";
 import { forgetLegacyProgress, legacyProgress } from "./projects";
 import { useProjects } from "./useProjects";
@@ -291,7 +292,7 @@ export function DesignPage() {
             {(busy || error || spreading !== undefined) && (
               <p className={error ? "status error" : "status"}>
                 {error
-                  ? `Something went wrong knitting this: ${error}`
+                  ? notKnitted(error)
                   : busy
                     ? "Knitting…"
                     : `Fitting the Earth to the jumper… ${Math.round((spreading ?? 0) * 100)}%`}
@@ -301,7 +302,7 @@ export function DesignPage() {
           {tab === "charts" && knitted && yarnOf && (
             <ChartPage key={`${knitted.id}`} knitted={knitted} yarnOf={yarnOf} yarns={design.yarns} names={design.yarnNames} onCastOn={castOn} />
           )}
-          {tab === "charts" && !knitted && <p className="status">{error ? `Something went wrong knitting this: ${error}` : "Knitting…"}</p>}
+          {tab === "charts" && !knitted && <p className="status">{error ? notKnitted(error) : "Knitting…"}</p>}
         </section>
         <Panel design={design} change={change} knitted={knitted} yarnCounts={yarnCounts} stats={stats} testSphere={testSphere} setTestSphere={setTestSphere} reset={reset} castOn={castOn} />
       </main>

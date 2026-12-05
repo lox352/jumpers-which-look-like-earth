@@ -3,6 +3,14 @@ import type { Fabric } from "../earth/fabric";
 import type { Fitted } from "../earth/maps";
 import type { SweaterStitches } from "../knitting/pattern/knitted";
 
+/**
+ * What the page says when a jumper is not knitted: in the grading's own words
+ * where the choice is one it cannot knit - at some tensions, a raglan - and as
+ * something gone wrong otherwise.
+ */
+export const notKnitted = (error: string): string =>
+  error.startsWith("can't be knitted") ? `This jumper ${error}` : `Something went wrong knitting this: ${error}`;
+
 /** A jumper knitted and laid out, as the worker sends it back. */
 export interface Knitted {
   id: number;

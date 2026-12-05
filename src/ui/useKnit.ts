@@ -36,7 +36,7 @@ export const useKnit = (design: Design) => {
         setBusy(false);
       })
       .catch((e: unknown) => {
-        setError(String(e));
+        setError(e instanceof Error ? e.message : String(e));
         setBusy(false);
       });
   }, [choice]);
@@ -56,7 +56,7 @@ export const useKnit = (design: Design) => {
     setSpreading(0);
     spreadInWorker(knitted.choice, kind, (f) => live && setSpreading(f))
       .then((map) => live && setFitted({ key: fittedKey, ...map }))
-      .catch((e: unknown) => live && setError(String(e)))
+      .catch((e: unknown) => live && setError(e instanceof Error ? e.message : String(e)))
       .finally(() => live && setSpreading(undefined));
     return () => {
       live = false;

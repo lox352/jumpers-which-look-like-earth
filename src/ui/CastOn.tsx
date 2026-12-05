@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { constructions } from "../design/grade";
-import type { Knitted } from "./knitted";
+import { type Knitted, notKnitted } from "./knitted";
 import { askToKeep, defaultName, forgetLegacyProgress, linkOf, newId, pin, type Project, saveProject } from "./projects";
 import type { Design } from "./state";
 import { METRES_A_BALL, woolFor } from "./wool";
@@ -32,7 +32,7 @@ export function CastOn({ design, change, knitted, yarnOf, busy, error, carried, 
   const [kept, setKept] = useState<boolean>();
   const ready = !!knitted && !!yarnOf && !busy && knitted.choice.tension.stitchesPer10cm === design.stitchesPer10cm && knitted.choice.tension.roundsPer10cm === design.roundsPer10cm;
   const wool = useMemo(() => (ready ? woolFor(knitted!, yarnOf!) : undefined), [ready, knitted, yarnOf]);
-  // The cast-on: the first round's stitches, all in the neck's one yarn.
+  // The cast-on: the first round's stitches, all in one yarn - the neck's, or from the hem up the left cuff's.
   const first = useMemo(() => {
     if (!ready) return undefined;
     const r = knitted!.fabric.round[0];
@@ -86,7 +86,8 @@ export function CastOn({ design, change, knitted, yarnOf, busy, error, carried, 
       </div>
       <p className="lede">
         {constructions.find((c) => c.id === design.construction)?.label}, size {design.size.toUpperCase()}
-        {design.neck === "plain" ? ", plain neck" : ""}.
+        {design.neck === "plain" ? ", plain neck" : ""}
+        {design.direction === "bottom-up" ? ", from the hem up: the sleeves first, then the body, joined at the yoke" : ""}.
       </p>
 
       <label className="field">
@@ -135,7 +136,7 @@ export function CastOn({ design, change, knitted, yarnOf, busy, error, carried, 
             )}
           </ul>
         ) : (
-          <p className="said">{error ? `Something went wrong knitting this: ${error}` : "Knitting it at your tension…"}</p>
+          <p className="said">{error ? notKnitted(error) : "Knitting it at your tension…"}</p>
         )}
         <p className="said quiet">
           From every stitch the Earth gives each yarn and the floats behind it, a tenth over. Balls of {METRES_A_BALL}m, as Jamieson's Spindrift's 25g.

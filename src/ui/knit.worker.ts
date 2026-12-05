@@ -93,6 +93,9 @@ const laidOut = async (choice: Choice, base: string): Promise<Laid> => {
   return keep(key, { ...made, fabric, positions, worn: !!worn, cmPerUnit, centre: centreOf(knitting, positions) });
 };
 
+/** What went wrong, in its own words: an Error's message, without "Error: " before it, which the page wraps again. */
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
 const post = (message: Knitted | SpreadReply | { id: number; error: string }, transfer: Transferable[] = []) =>
   (self as unknown as Worker).postMessage(message, transfer);
 
@@ -147,7 +150,7 @@ const spread = async (id: number, choice: Choice, base: string, kind: Fitted) =>
     const seam = found.seam.slice(), folded = found.folded.slice();
     post({ id, spread: true, seam, folded }, [seam.buffer, folded.buffer]);
   } catch (error) {
-    post({ id, spread: true, error: String(error) });
+    post({ id, spread: true, error: messageOf(error) });
   }
 };
 
@@ -282,6 +285,6 @@ self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: 
     // Not the fabric's own arrays: the worker keeps the last one, to spread it evenly when asked.
     post(result, [at.buffer, across.buffer, up.buffer, row.buffer, column.buffer, place.buffer, purl.buffer, rib.buffer, radial.buffer, next.buffer, below.buffer]);
   } catch (error) {
-    post({ id, error: String(error) });
+    post({ id, error: messageOf(error) });
   }
 };

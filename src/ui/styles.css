@@ -350,6 +350,20 @@ button {
   background: var(--card);
   box-shadow: inset 0 0 0 1px var(--ink);
 }
+/* Which way it is knitted: two cards under the three constructions. */
+.cards.ways {
+  grid-template-columns: repeat(2, 1fr);
+  margin-top: 8px;
+}
+.card .way {
+  width: 14px;
+  height: 14px;
+  margin: 0 4px -2px 0;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .diagram {
   width: 100%;
   height: 40px;
