@@ -49,8 +49,20 @@ they meet), and friction where it touches. Nothing is pinned: it hangs on
 the shoulders. Knitting bunches only so far - a rope pushed shorter than 0.7
 of a stitch along a round, or 0.85 of a round down a column, pushes back -
 and each round is bent back a little towards its curve as knitted, every
-substep. Six simulated seconds, 10 substeps of 8 passes a frame, about
-four minutes a construction.
+substep. Six simulated seconds, 40 substeps of 8 passes a frame, about
+fifteen minutes a construction.
+
+It took 10 substeps until the plain neck showed they were not enough: the
+ropes were left well past their 5%, a medium's plain neck 62cm round and
+its ribbed one 55. Stepping finer brought them to 49 and 42.5, but the hem
+drew in further every time (94cm at 40 substeps, 86 at 80, 83 at 160): two
+things in the solver depended on the step. The damping was 0.985 a
+substep, so finer steps damped far harder; it is now the same each second.
+And the rib's pull was a fixed share of the way each pass, so a rib grew
+stronger the longer it was solved; it is now an XPBD compliance
+(`RIB_COMPLIANCE`, 2e-6), a spring whose strength does not depend on how
+finely it is solved. Since, 40 and 80 substeps agree within a centimetre
+(`stretch.run.ts` and `rings.run.ts` measure them); 20 does not.
 
 It used to settle lopsided, its hem 1 to 2.6cm higher on the wearer's left,
 though the body and the jumper are as good as symmetric. Two things in the
@@ -97,7 +109,7 @@ zigzags from stitch to stitch. `laid.run.ts` lays a jumper off its packed
 surfaces, as the page does, to measure the same.
 
 Rib draws in, as the space jumpers' does: a rope along a rib's round, both
-its stitches in the rib, pulls gently (0.15 of the way a substep) towards
+its stitches in the rib, pulls gently (a soft spring: see above) towards
 three quarters of its knitted length, and the round's bending rest is drawn
 in as much; it can still stretch to its full length, as a rib does over
 a wrist. `rings.run.ts` measures it: in a medium's cuffs, from 21cm round in
@@ -107,7 +119,8 @@ by the hips and the base of the neck. (`RIB_PULL=1` turns it off.)
     WHICH=round,fitted,raglan SECONDS=6 npx vitest run --config experiments/settle/vitest.config.ts settle.run
 
 `NECK=plain` settles the plain-necked jumper, written with `-plain` after
-the size; the site does not use it (see the top README).
+the size; `worn.run` packs it as `<construction>-<size>-plain.bin`, and the
+site lays a plain neck on its own surfaces.
 
 Every other size, body and all (about an hour): `settle-sizes.sh`. Then the
 site's table:

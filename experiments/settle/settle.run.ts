@@ -12,8 +12,6 @@ const tag = size === "m" ? "" : `-${size}`;
 // What to call the settled jumpers: "settled", the ones the site is made from, unless trying something.
 const as = process.env.AS ?? "settled";
 // The neck: ribbed, or plain (settled as its own jumper, its short rows straight after the cast-on), written with -plain after the size.
-// Not used by the site: settled, a plain neck's front sank onto the chest and its edge stretched to 62cm round from the rib's 55,
-// its stitches drawn out to twice their width over the collarbones; the site lays a plain neck on the ribbed jumper instead (design/worn).
 const neck = (process.env.NECK ?? "rib") as "rib" | "plain";
 const necked = neck === "plain" ? "-plain" : "";
 

@@ -141,12 +141,11 @@ and where the jumper is tight the skin showed through.
   needles, straight into the short rows (a raglan knits one round first, to
   place its markers), the rib's rounds given to the yoke so it is as deep,
   the Earth right up to the edge, which rolls over a little as plain
-  knitting does (`neck` in `src/design/grade.ts`). The jumper on the page is
-  laid on the ribbed one as settled (see above); the roll is not shown.
-  Settled as its own jumper, the short rows straight after the cast-on, a
-  plain neck's front sank onto the chest and its edge stretched to 62cm
-  round from the rib's 55, twice its width a stitch over the collarbones -
-  so it is laid on the ribbed one.
+  knitting does (`neck` in `src/design/grade.ts`). It is settled as its own
+  jumper (`public/worn/*-plain.bin`); the roll is not shown. It was once laid
+  on the ribbed one instead, as settled it had stretched to 62cm round - but
+  that was the solver stopping short, not the neck (see
+  `experiments/settle/README.md`).
 - **The fitted yoke is the default**: of the three, its rounds come nearest
   the room a body needs at each depth of the yoke - the root mean square of
   the log of each sector's room over its stitches (`Shaper.unevenness` in

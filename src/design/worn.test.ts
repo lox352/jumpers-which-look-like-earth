@@ -2,15 +2,14 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "fs";
 import { type Construction, constructions, defaultTension, knit, sizes } from "./grade";
 import { packWorn, unpackWorn, WORN_PIECES, wornPositions } from "./worn";
-import { pose } from "../knitting/physics/pose";
 import { isFabric, worksInto } from "../knitting/pattern/Stitch";
 
 // Each lays whole jumpers, a few seconds on a slow machine.
 describe("the jumpers as worn", () => {
   it("are there for every construction and size the site offers", () => {
     for (const { id: construction } of constructions) {
-      for (const { id: size } of sizes) {
-        const b = readFileSync(`public/worn/${construction}-${size}.bin`);
+      for (const name of sizes.flatMap(({ id }) => [id, `${id}-plain`])) {
+        const b = readFileSync(`public/worn/${construction}-${name}.bin`);
         const worn = unpackWorn(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
         expect(Object.keys(worn.pieces)).toEqual([...WORN_PIECES]);
         for (const { at } of Object.values(worn.pieces)) expect(at.every(Number.isFinite)).toBe(true);
@@ -49,9 +48,9 @@ describe("the jumpers as worn", () => {
   }, 60000);
 
   it("lay the yoke with no gap between a stitch and the stitch it is worked into, its neck, short rows and the rest each on their own part", () => {
-    // The surfaces the site has, as settled: the short rows rise two or three centimetres at the back, between two whole rounds.
+    // The surfaces the site has, as settled - a plain neck's settled as its own jumper: the short rows rise two or three centimetres at the back, between two whole rounds.
     const worst = (construction: Construction, tension: typeof defaultTension, neck: "rib" | "plain") => {
-      const b = readFileSync(`public/worn/${construction}-m.bin`);
+      const b = readFileSync(`public/worn/${construction}-m${neck === "plain" ? "-plain" : ""}.bin`);
       const worn = unpackWorn(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
       const k = knit({ construction, size: "m", tension, neck }).knitted.knitting;
       const cm = 10 / tension.stitchesPer10cm / 2;
@@ -78,27 +77,6 @@ describe("the jumpers as worn", () => {
         for (const neck of ["rib", "plain"] as const) {
           expect(worst(construction, tension, neck), `${construction} ${neck} at ${tension.stitchesPer10cm}x${tension.roundsPer10cm}`).toBeLessThan(2.5);
         }
-      }
-    }
-  }, 60000);
-
-  it("lay a neck with no rib where the top of the rib was, as long round: the yoke is as deep", () => {
-    const edge = (construction: Construction, neck: "rib" | "plain", tension: typeof defaultTension) => {
-      const { knitting } = knit({ construction, size: "m", tension, neck }).knitted;
-      const cm = 10 / tension.stitchesPer10cm / 2;
-      const b = readFileSync(`public/worn/${construction}-m.bin`);
-      const x = wornPositions(knitting, unpackWorn(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), cm, pose(knitting, { armAngle: 8 }).positions);
-      const ids = knitting.rounds[0].filter((id) => isFabric(knitting.stitches[id]));
-      const P = (id: number) => [0, 1, 2].map((a) => x[id * 3 + a] * cm);
-      let length = 0;
-      ids.forEach((id, i) => (length += Math.hypot(...P(id).map((v, a) => v - P(ids[(i + 1) % ids.length])[a]))));
-      return { length, top: Math.max(...ids.map((id) => P(id)[1])) };
-    };
-    for (const construction of ["round", "fitted", "raglan"] as Construction[]) {
-      for (const tension of [defaultTension, { stitchesPer10cm: 16, roundsPer10cm: 18 }]) {
-        const [rib, plain] = [edge(construction, "rib", tension), edge(construction, "plain", tension)];
-        expect(Math.abs(plain.length - rib.length) / rib.length, `${construction} at ${tension.stitchesPer10cm}`).toBeLessThan(0.02);
-        expect(Math.abs(plain.top - rib.top), `${construction} at ${tension.stitchesPer10cm}`).toBeLessThan(0.2);
       }
     }
   }, 60000);

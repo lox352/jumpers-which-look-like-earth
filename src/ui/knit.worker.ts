@@ -34,7 +34,9 @@ let last: { key: string; laid: ReturnType<typeof knit> & { fabric: ReturnType<ty
 const laidOut = async (choice: Choice, base: string) => {
   const key = JSON.stringify(choice);
   if (last?.key === key) return last.laid;
-  const worn = await fetchWorn(base, `${choice.construction}-${choice.size}`);
+  // A plain neck settled as its own jumper; the ribbed one's surfaces if not.
+  const name = `${choice.construction}-${choice.size}`;
+  const worn = (choice.neck === "plain" && (await fetchWorn(base, `${name}-plain`))) || (await fetchWorn(base, name));
   const made = knit(choice);
   const { knitting } = made.knitted;
   // Laid on the globe as the jumper hangs when worn: see earth/meridians.
