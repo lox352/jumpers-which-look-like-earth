@@ -1,14 +1,14 @@
 import { type Construction, type Neck, constructions, defaultTension, sizes } from "../design/grade";
 import { type Mat3, decode, encode, facing } from "../earth/rotation";
 
-/** How the Earth is laid on the jumper: see earth/fabric (conformal) and earth/even (from the chest, evenly spread). */
+/** How the Earth is laid on the jumper: see earth/conformal and earth/even (fitted to it as it hangs, the space site's maps), and earth/even's fromPoint (from the chest). */
 export type Projection = "conformal" | "radial" | "even";
 export const projections: { id: Projection; label: string; about: string }[] = [
   {
     id: "conformal",
     label: "Conformal",
     about:
-      "Laid on the knitting so that every country keeps its shape, only larger or smaller: the yoke is the northern hemisphere, the body and each sleeve the southern, Antarctica round every hem and cuff. The sleeves take the longitudes over the shoulders.",
+      "The knitting laid onto the Earth keeping its shapes as it hangs, so every country keeps its shape, only larger or smaller. Each round is close to a line of latitude: the north pole at the neck, the equator halfway down, Antarctica round the hem. Each sleeve shows the Earth beside it, carried on from the side of the body at the same scale, so a place near the side can be on the body and the sleeve.",
   },
   {
     id: "radial",
@@ -20,7 +20,24 @@ export const projections: { id: Projection; label: string; about: string }[] = [
     id: "even",
     label: "Evenly spread",
     about:
-      "The jumper blown up like a balloon until it fills the globe: every place lands somewhere, once, and equal areas of knitting hold equal areas of the Earth - countries their true sizes, though not their true shapes.",
+      "Equal areas of knitting, as it hangs, hold equal areas of the Earth, as nearly as they can while each patch keeps its shape: countries nearer their true sizes. Each sleeve shows the Earth beside it, carried on from the side of the body, so a place near the side can be on the body and the sleeve.",
+  },
+];
+
+/** What a fitted map does under each arm, the space site's choice: see earth/fold. */
+export type Sleeves = "folded" | "seam";
+export const sleeveWays: { id: Sleeves; label: string; about: string }[] = [
+  {
+    id: "folded",
+    label: "Folded, no seam",
+    about:
+      "Each sleeve's Earth runs out round the outside of the arm and folds back under it, mirrored: no edge anywhere, only two creases where the Earth turns back, and each sleeve shows half as much of the Earth, twice over.",
+  },
+  {
+    id: "seam",
+    label: "A seam under the arm",
+    about:
+      "Each sleeve's Earth runs once round the arm, all of it different, and meets itself down the inside of the arm, where the rounds begin: a seam, the places either side of it far apart, out of sight with the arm down.",
   },
 ];
 
@@ -45,6 +62,8 @@ export interface Design {
   /** New Zealand on the map, or left off it. */
   newZealand: boolean;
   projection: Projection;
+  /** Under each arm, for the fitted maps. */
+  sleeves: Sleeves;
 }
 
 /** Jamieson's Spindrift: Clyde Blue, Moss, White and Camel. */
@@ -67,13 +86,14 @@ export const defaultDesign = (): Design => ({
   iceCaps: true,
   newZealand: true,
   projection: "conformal",
+  sleeves: "folded",
 });
 
 const hex = /^#?[0-9a-f]{6}$/i;
 
 /**
  * A design as a link's hash: #round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/2/i/rib -
- * then the map's choices: i for the ice caps, x for no New Zealand, - for neither;
+ * then the map's choices: i for the ice caps, x for no New Zealand, s for a seam under each arm rather than a fold, - for none;
  * and the neck, rib or plain. A link from before the neck was a choice has a ribbed one.
  * Then the projection, left off for the conformal one, which links from before there was a choice have.
  * Last, the yarns' names, where any is not the one its colour has by default (a yarn of a colour of its own is named
@@ -89,7 +109,7 @@ export const toHash = (d: Design): string =>
     encode(d.earth),
     d.yarns.map((y) => y.replace("#", "")).join("."),
     d.twoARound ? "2" : "4",
-    (d.iceCaps ? "i" : "") + (d.newZealand ? "" : "x") || "-",
+    (d.iceCaps ? "i" : "") + (d.newZealand ? "" : "x") + (d.sleeves === "seam" ? "s" : "") || "-",
     d.neck,
     ...(d.projection === "conformal" && !named(d) ? [] : [d.projection]),
     ...(named(d) ? [d.yarnNames.map((name) => encodeURIComponent(name).replace(/\./g, "%2E")).join(".")] : []),
@@ -134,9 +154,10 @@ export const fromHash = (hash: string, base: Design = defaultDesign()): Design =
   }
   if (two === "2") d.twoARound = true;
   if (two === "4") d.twoARound = false;
-  if (map !== undefined && /^(-|i?x?)$/.test(map)) {
+  if (map !== undefined && /^(-|i?x?s?)$/.test(map)) {
     d.iceCaps = map.includes("i");
     d.newZealand = !map.includes("x");
+    d.sleeves = map.includes("s") ? "seam" : "folded";
   }
   if (neck === "rib" || neck === "plain") d.neck = neck;
   else if (map !== undefined) d.neck = "rib";

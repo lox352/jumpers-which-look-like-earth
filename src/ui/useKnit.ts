@@ -41,31 +41,32 @@ export const useKnit = (design: Design) => {
       });
   }, [choice]);
 
-  // Spread evenly over the globe, when asked: worked out in the worker, a second or two, once a jumper.
-  const [spread, setSpread] = useState<{ key: string; dir: Float32Array }>();
+  // A fitted map, when asked: worked out in the worker, a second or two a jumper and map, then kept.
+  const [fitted, setFitted] = useState<{ key: string; seam: Float32Array; folded: Float32Array }>();
   const [spreading, setSpreading] = useState<number>();
-  const knittedKey = knitted ? JSON.stringify(knitted.choice) : "";
-  const spreadReady = spread?.key === knittedKey;
+  const kind = design.projection === "radial" ? undefined : design.projection;
+  const fittedKey = knitted && kind ? `${kind} ${JSON.stringify(knitted.choice)}` : "";
+  const fittedReady = !!kind && fitted?.key === fittedKey;
   useEffect(() => {
-    if (design.projection !== "even" || !knitted || spreadReady) return;
+    if (!kind || !knitted || fittedReady) return;
     let live = true;
     setSpreading(0);
-    spreadInWorker(knitted.choice, (f) => live && setSpreading(f))
-      .then((dir) => live && setSpread({ key: knittedKey, dir }))
+    spreadInWorker(knitted.choice, kind, (f) => live && setSpreading(f))
+      .then((map) => live && setFitted({ key: fittedKey, ...map }))
       .catch((e: unknown) => live && setError(String(e)))
       .finally(() => live && setSpreading(undefined));
     return () => {
       live = false;
     };
-  }, [design.projection, knitted, knittedKey, spreadReady]);
+  }, [kind, knitted, fittedKey, fittedReady]);
 
-  // Which way each stitch looks, as the projection has it: while the even spread is worked out, from the chest, which it starts from.
+  // Which way each stitch looks, as the projection has it: while a fitted map is worked out, from the chest.
   const mapped = useMemo(() => {
     if (!knitted) return undefined;
-    const dir = design.projection === "conformal" ? knitted.fabric.dir : design.projection === "even" && spreadReady ? spread!.dir : knitted.radial;
+    const dir = fittedReady ? (design.sleeves === "seam" ? fitted!.seam : fitted!.folded) : knitted.radial;
     const lat = Float32Array.from({ length: dir.length / 3 }, (_, i) => (Math.asin(Math.max(-1, Math.min(1, dir[i * 3 + 2]))) * 180) / Math.PI);
     return { ...knitted.fabric, dir, lat };
-  }, [knitted, design.projection, spreadReady, spread]);
+  }, [knitted, fittedReady, fitted, design.sleeves]);
 
   // Each stitch's yarn: the Earth under it, the neck in the yarn commonest within the Arctic circle, each other rib in the yarn under most of it and of the hole it goes round, and kept to two a round if asked.
   const holes = useMemo(() => (knitted && mapped ? ribHoles(mapped, knitted.rib) : undefined), [knitted, mapped]);

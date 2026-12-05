@@ -58,40 +58,40 @@ degree, and turned down or not given, the Earth stays as it was
 
 ## How the Earth goes on the jumper
 
-Every stitch has a latitude and longitude of its own in the jumper's frame,
-worked out once a jumper is knitted; turning the Earth is one rotation, so
-the colours follow a drag at once (`src/earth/dye.ts`).
+Every stitch looks in a direction of its own in the jumper's frame, worked
+out once a jumper is knitted; turning the Earth is one rotation, so the
+colours follow a drag at once (`src/earth/dye.ts`). There are three ways to
+lay it, the space site's (jumpers.whichlooklike.space), whose maps are
+ported here as they are:
 
-- **Longitude** is where a stitch's column comes from round the neck, the
-  middle of the front at 0. The sleeves take the longitudes over the
-  shoulders, the body the rest (`src/earth/fabric.ts`).
-- **Latitude is conformal**, so continents keep their shapes: the yoke is the
-  northern hemisphere (a Lambert conformal conic, the neck at about 70N), the
-  dividing round the equator, and the body and sleeves the southern
-  (Mercator). Mercator never reaches the pole, so each piece is scaled to
-  reach 65S a few centimetres above its hem or cuff, and the rib goes on to
-  the pole: Antarctica round every edge (`src/earth/meridians.ts`).
-- **Measured as worn.** Each construction and size was settled on a body
-  with physics (`experiments/settle`), and `src/earth/hangs.json` keeps how
-  much longer or shorter than knitted it hung, up its columns and round its
-  rounds, at sixteen places down each piece. The map uses the fabric's own
-  lengths times those, so it works at any tension.
-
-That is the conformal projection, the first of three to choose from, as on
-the space site (jumpers.whichlooklike.space); the other two are read off the
-jumper as it hangs on the body (`src/earth/even.ts`):
-
+- **Conformal**: the knitting laid onto the Earth keeping its shapes as it
+  hangs (least-squares conformal maps, Lévy 2002, solved by conjugate
+  gradients), so countries keep their shapes, only larger or smaller. Each
+  round is pulled towards a line of latitude: the north pole at the neck, the
+  equator halfway down, Mercator's latitudes down from there to Antarctica
+  round the hem (`src/earth/conformal.ts`).
+- **Evenly spread**: equal areas of knitting, as it hangs, hold equal areas
+  of the Earth as nearly as they can while each patch keeps its shape
+  (as-rigid-as-possible, Liu 2008, in Lambert's equal-area plane):
+  countries nearer their true sizes (`src/earth/even.ts`).
 - **From the chest**: each stitch shows the place in its direction from the
   middle of the trunk, level with the underarms - the hat's way. The sleeves
   hang beside the body, so each repeats the places on the side under it.
-- **Evenly spread**: the jumper blown up like a balloon to fill the globe -
-  a coarse net of stitches spread over the sphere, tied to its neighbours and
-  pushing every other point away, each stitch carried along with the net
-  round it - so that every place is on the jumper once and equal areas of
-  knitting hold equal areas of the Earth: countries at their true sizes.
-  About a second, in the worker, the first time it is asked for.
 
-The projection is in the link, left off for the conformal one. A **test
+In the first two each sleeve shows the Earth beside it, carried on from the
+side of the body, and is either **folded** under the arm - the Earth runs
+round the outside of the arm and back, mirrored, with no edge anywhere - or
+has a **seam** there, where its rounds begin (`src/earth/fold.ts`). Both
+are worked out on the jumper as it hangs on the body (`experiments/settle`),
+at a coarse tension and carried back stitch by stitch, in the worker, a
+second or two the first time each is asked for (`src/earth/maps.ts`). The
+space site's maps read a jumper its own way, as rounds of stitches each
+numbered on from the round's first; `src/earth/garment.ts` lays this site's
+knitting out so. The ribs are left out of the maps, as the space site knits
+them plain; here each rib takes the direction of the nearest mapped stitch
+up or down its column, and is then one yarn.
+
+The projection is in the link, left off for the conformal one, and a seam under the arms is an s with the ice caps' i. A **test
 sphere** can stand in for the Earth, every place its own colour - hue round
 with longitude, lighter to the north, a grid every 30 degrees - to see how a
 projection lays it (`src/earth/testSphere.ts`).
