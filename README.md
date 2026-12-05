@@ -19,9 +19,34 @@ design, and any other starts fresh, as anyone's first does: nothing of an
 earlier visit is remembered (`src/ui/state.ts`; what earlier versions kept
 on the device is cleared). Reset to defaults, at the foot of the panel,
 starts afresh without leaving; it asks for a second tap, since the design
-is kept nowhere to get it back from. Only the knitting along - how far each
-chart has been knitted, and its zoom - and the chart's own settings are kept
-on the device.
+is kept nowhere to get it back from. Only your knitting (below) and the
+chart's own settings are kept on the device.
+
+**Casting on** is when a design stops changing. The design page is for
+designing, and its charts are to look through; "Cast on this jumper" (top
+of the panel, and under the charts) opens a page of its own first: a name,
+your tension from a swatch (the jumper is knitted afresh at it), how much of
+each wool - each yarn's stitches, a loop each by Munden's loop length from
+the tension, and the floats behind the other yarns' stitches in its rounds,
+a tenth over (`src/ui/wool.ts`) - and that from here it is fixed
+(`src/ui/CastOn.tsx`). Cast on, it is one of **your knits**, kept on the
+device (`src/ui/projects.ts`): the design as it was and every stitch's yarn
+pinned, so that a correction to the map never moves a stitch part way
+through - one that would change stitches not yet knitted is offered, never
+taken. A knit opens at the needles, the chart and the knitting panel and no
+design controls (`src/ui/KnitPage.tsx`); the jumper icon shows the jumper
+so far, worn, what is knitted in its yarns and the rest faded, to look
+round and not to change, with its link, renaming it and changing a yarn's
+colour (the same chart in other wool), a copy to change the design, and
+deleting it. The address at a knit is always its link
+(`#knit/id/progress/cast on/name/design`), so a bookmark, a tab or a message
+holds it: opened where the knit is not kept, it is made again from the
+link and kept from then. "Your knitting · n" in the header, there only once
+something is cast on, leads to them all (`src/ui/Shelf.tsx`); a fresh visit
+still opens on the design. The browser is asked to keep the site's storage
+(`navigator.storage.persist`) when something is cast on. Progress kept by
+earlier versions - by construction, size and tension, not the Earth - is
+offered as a knit when its design is opened.
 
 A visit not by a link offers to start with where you are in the middle of
 the chest. A card of its own says why first, as a browser's own question
@@ -184,8 +209,8 @@ and where the jumper is tight the skin showed through.
 - **The charts** are Sweat Shop's, ported whole (`src/ui/chart`,
   `src/knitting/reading`): a view from the neck and one each for the body
   and sleeves, the knitting panel that says what the next stitches are, and
-  the chart following the needle. Progress is kept on the device, for each
-  construction, size and tension (`src/ui/ChartPage.tsx`). The markers are
+  the chart following the needle - at a knit; on the design page the charts
+  are only looked through (`src/ui/ChartPage.tsx`). The markers are
   traced through short rows by where each stitch is round the ring
   (`src/knitting/reading/marker-routes.ts`).
 
