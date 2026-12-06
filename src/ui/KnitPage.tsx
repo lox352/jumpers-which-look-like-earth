@@ -232,18 +232,20 @@ function SoFar({ project: p, update, knitted, yarnOf, corrections, takeCorrectio
           body={knitted.choice.size === p.design.size ? body : undefined}
           showBody
         />
-        <p className="hint">Drag to look round it</p>
-        <div className="seg so-far-sides" role="group" aria-label="Look from">
-          {[
-            ["Front", 0],
-            ["Side", 90],
-            ["Back", 180],
-          ].map(([label, yaw]) => (
-            <button key={label} type="button" onClick={() => setFacing({ yaw: (yaw as number) * DEG, pitch: 6 * DEG, at: Date.now() })}>
-              {label}
-            </button>
-          ))}
+        <div className="stage-top">
+          <div className="seg" role="group" aria-label="Look from">
+            {[
+              ["Front", 0],
+              ["Side", 90],
+              ["Back", 180],
+            ].map(([label, yaw]) => (
+              <button key={label} type="button" onClick={() => setFacing({ yaw: (yaw as number) * DEG, pitch: 6 * DEG, at: Date.now() })}>
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
+        <p className="hint">Drag to look round it</p>
       </div>
       <div className="so-far-side">
         <div className="so-far-facts">

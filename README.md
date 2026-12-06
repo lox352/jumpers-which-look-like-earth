@@ -5,7 +5,9 @@ A designer for Fair Isle jumpers with the whole Earth knitted round them, at
 round yoke, a fitted yoke or a raglan, a size and a tension; turn the Earth
 inside the jumper by dragging it; and knit it from the charts. Walking
 round it, two fingers (or the right mouse button) move it across the view,
-and a pinch zooms; Front, Side and Back bring it back to the middle.
+and a pinch zooms; Front, Side and Back, along the top of the view, bring
+it back to the middle, and the Body box beside them shows or hides the body
+it is worn on.
 
     npm install
     npm run dev       # the site, at http://localhost:5173
@@ -68,12 +70,11 @@ as each is knitted. The engine's new words for all this - a later cast-on,
 setting a piece aside, taking held stitches up part way round, a graft - and
 why each is as it is are in `docs/bottom-up.md`.
 
-A visit not by a link offers to start with where you are in the middle of
-the chest. A card of its own says why first, as a browser's own question
-cannot be given the page's words, and only its button asks the browser -
-offered each time, even where the browser has already said yes, so that
-every fresh visit starts the same. The place is rounded to the nearest
-degree, and turned down or not given, the Earth stays as it was
+The locate button, at the foot of the view as a map app has it, turns the
+Earth to put where you are in the middle of the chest. Only a tap on it asks
+the browser, and the button says why when hovered. The place is rounded to
+the nearest degree, and turned down or not given, the Earth stays as it was;
+where the browser has refused, the button is not shown
 (`src/ui/whereYouAre.ts`).
 
 ## How the Earth goes on the jumper

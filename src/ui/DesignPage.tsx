@@ -28,7 +28,6 @@ const sides = [
 
 // A visit starts from its link, or from the defaults: nothing of an earlier visit is kept but your knitting (see projects).
 forgetKept();
-const byLink = location.hash.length > 1;
 /** The design in a design page's hash: the design's own, or its own after #cast-on/ while it is being cast on. */
 const designIn = (hash: string) => hash.replace(/^#cast-on\/?/, "#");
 const castingOnIn = (hash: string) => hash.startsWith("#cast-on");
@@ -70,27 +69,19 @@ export function DesignPage() {
     };
   }, [design.size]);
 
-  // Where you are, in the middle of the chest, if you say so.
-  const [offer, setOffer] = useState(!byLink);
+  // Where you are, in the middle of the chest, at the tap of the locate button: hidden where the browser has said no.
+  const [canLocate, setCanLocate] = useState(true);
   const [finding, setFinding] = useState(false);
   const startWhere = useCallback(() => {
     setFinding(true);
     whereYouAre()
       .then(({ lat, lon }) => setDesign((d) => ({ ...d, earth: facingPlace(lat, lon) })))
-      .catch(() => {})
-      .finally(() => {
-        setOffer(false);
-        setFinding(false);
-      });
+      .catch(() => void permission().then((state) => state === "denied" && setCanLocate(false)))
+      .finally(() => setFinding(false));
   }, []);
-  const notNow = useCallback(() => setOffer(false), []);
-  // Refused, there is nothing to offer. Allowed, the card is still shown, so that every fresh visit starts the same.
   useEffect(() => {
-    if (byLink) return;
-    void permission().then((state) => {
-      if (state === "denied") notNow();
-    });
-  }, [notNow]);
+    void permission().then((state) => state === "denied" && setCanLocate(false));
+  }, []);
   // The Earth as the design asks for it: with the sea ice at the poles, and with or without New Zealand.
 
   const change = useCallback((next: Partial<Design>) => setDesign((d) => ({ ...d, ...next })), []);
@@ -226,6 +217,21 @@ export function DesignPage() {
               showBody={showBody}
               snapshot={snapshot}
             />
+            <div className="stage-top">
+              <div className="seg" role="group" aria-label="Look from">
+                {sides.map((s) => (
+                  <button key={s.label} type="button" onClick={() => setFacing({ yaw: s.yaw, pitch: 6 * DEG, at: Date.now() })}>
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+              {knitted?.worn && body && (
+                <label className="check">
+                  <input type="checkbox" checked={showBody} onChange={(e) => setShowBody(e.target.checked)} />
+                  Body
+                </label>
+              )}
+            </div>
             <p className="hint">
               {mode === "earth"
                 ? `Drag the jumper to spin the Earth about its poles${touch ? "; two fingers turn it any way" : ""}`
@@ -236,7 +242,7 @@ export function DesignPage() {
                 zoom
               </span>
             </p>
-            {carried > 0 && !offer && (
+            {carried > 0 && (
               <div className="where" role="dialog" aria-labelledby="carried-title">
                 <p id="carried-title">
                   <strong>Were you knitting this one?</strong>
@@ -261,25 +267,6 @@ export function DesignPage() {
                 </div>
               </div>
             )}
-            {offer && (
-              <div className="where" role="dialog" aria-labelledby="where-title" aria-describedby="where-why">
-                <p id="where-title">
-                  <strong>Start with where you are?</strong>
-                </p>
-                <p id="where-why">
-                  Your browser will ask if this page may know where you are. It is used only to turn the Earth so that your place is in the middle of the
-                  chest, to the nearest degree, and goes nowhere but into this page - and its link, if you copy it.
-                </p>
-                <div className="where-buttons">
-                  <button type="button" className="primary" onClick={startWhere} disabled={finding}>
-                    {finding ? "Finding you…" : "Use where I am"}
-                  </button>
-                  <button type="button" onClick={notNow} disabled={finding}>
-                    Not now
-                  </button>
-                </div>
-              </div>
-            )}
             <div className="globe-card">
               <Globe
                 cells={cells}
@@ -298,13 +285,20 @@ export function DesignPage() {
               </p>
             </div>
             <div className="controls">
-              <div className="seg" role="group" aria-label="Look from">
-                {sides.map((s) => (
-                  <button key={s.label} type="button" onClick={() => setFacing({ yaw: s.yaw, pitch: 6 * DEG, at: Date.now() })}>
-                    {s.label}
-                  </button>
-                ))}
-              </div>
+              {canLocate && (
+                <button
+                  type="button"
+                  className={finding ? "locate finding" : "locate"}
+                  onClick={startWhere}
+                  disabled={finding}
+                  aria-label="Where you are, in the middle of the chest"
+                  title="Turn the Earth to put where you are in the middle of the chest. Your browser will ask first; the place, to the nearest degree, goes nowhere but into this page and its link."
+                >
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                    <path d="M21 3 3 10.5l7.5 3 3 7.5z" fill="currentColor" />
+                  </svg>
+                </button>
+              )}
               <div className="seg" role="group" aria-label="Dragging">
                 <button type="button" aria-pressed={mode === "earth"} onClick={() => setMode("earth")}>
                   Turn Earth
@@ -313,13 +307,6 @@ export function DesignPage() {
                   Walk round
                 </button>
               </div>
-              {knitted?.worn && body && (
-                <div className="seg" role="group" aria-label="The body">
-                  <button type="button" aria-pressed={showBody} onClick={() => setShowBody(!showBody)}>
-                    Body
-                  </button>
-                </div>
-              )}
             </div>
             {(busy || error || spreading !== undefined) && (
               <p className={error ? "status error" : "status"}>
