@@ -4,7 +4,7 @@ import { dye, oneYarnARib, twoARound, yarnStats } from "../earth/dye";
 import { globe, globeWith } from "../earth/globe";
 import { ribHoles } from "../earth/ribs";
 import { polarTail } from "../earth/tail";
-const PROTOTYPE_TAIL: false | { cm: number; smooth: boolean } = false;
+const PROTOTYPE_TAIL: false | { cm: number; smooth: boolean; to?: number } = false;
 import { isLatest, knitInWorker, type Knitted, spreadInWorker } from "./knitted";
 import { type Design, sleevesOf } from "./state";
 
