@@ -96,7 +96,7 @@ describe("the link maker's designs", () => {
     const baked = new Set(common.shapes);
     for (const d of designs()) expect(baked.has(shapeOf(readDesign(toHash(d).slice(1))))).toBe(true);
     expect(baked.size).toBe(constructions.length * sizes.length * 2 * 2);
-    expect(shapeOf(readDesign(toHash(defaultDesign()).slice(1)))).toBe("fitted-m-28x32-rib-top-down");
+    expect(shapeOf(readDesign(toHash(defaultDesign()).slice(1)))).toBe("raglan-m-28x32-rib-top-down");
   });
 
   it("names a card by all that changes it, and nothing else", () => {

@@ -70,7 +70,7 @@ const place = async (env: Env, key: string): Promise<{ at: number; fetched: numb
 /** The design's card, on its own shape, or on one like it if that was not baked. */
 const draw = async (d: Design, env: Env): Promise<{ jpeg: Uint8Array; shape: string; fetched: number } | undefined> => {
   const map = mapOf(d);
-  const like = [shapeOf(d), shapeOf({ ...d, size: "m" }), shapeOf({ ...d, construction: "fitted", size: "m", neck: "rib", direction: "top-down" })];
+  const like = [shapeOf(d), shapeOf({ ...d, size: "m" }), shapeOf(readDesign(""))];
   for (const shape of [...new Set(like)]) {
     const placed = await place(env, `${shape}/${map}.card`);
     if (!placed) continue;

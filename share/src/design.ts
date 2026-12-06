@@ -36,7 +36,7 @@ const YARNS: Design["yarns"] = ["#526b9b", "#515e36", "#f1f1e7", "#bba080"];
 const YARN_NAMES: Design["yarnNames"] = ["Clyde Blue", "Moss", "White", "Camel"];
 
 const defaults = (): Design => ({
-  construction: "fitted",
+  construction: "raglan",
   size: "m",
   neck: "rib",
   direction: "top-down",
@@ -48,7 +48,7 @@ const defaults = (): Design => ({
   iceCaps: true,
   newZealand: true,
   projection: "conformal",
-  sleeves: "folded",
+  sleeves: "sides",
 });
 
 /** A design from its part of a link, as fromHash reads it: anything missing or not understood is the default's. */
@@ -86,6 +86,8 @@ export const readDesign = (text: string): Design => {
   }
   if (two === "2") d.twoARound = true;
   if (two === "4") d.twoARound = false;
+  // A link from before the map's choices: folded under the arms, as such links were shown when the fold was the default.
+  if (map === undefined) d.sleeves = "folded";
   if (map !== undefined && /^(-|i?x?[sd]?)$/.test(map)) {
     d.iceCaps = map.includes("i");
     d.newZealand = !map.includes("x");

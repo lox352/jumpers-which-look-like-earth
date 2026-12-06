@@ -77,6 +77,8 @@ for (const { key, choice } of todo) {
   put(join(dir, "round.i32"), r.round);
   put(join(dir, "rib.i32"), r.rib);
   put(join(dir, "purl.u8"), r.purl);
+  put(join(dir, "next.i32"), r.next);
+  put(join(dir, "below.i32"), r.below);
   for (const [k, v] of Object.entries(r.dirs)) put(join(dir, `dir-${k}.f32`), v);
   for (const [k, h] of Object.entries(r.holes)) {
     put(join(dir, `holes-${k}.dir.f32`), h.dir);
@@ -92,6 +94,15 @@ for (const { key, choice } of todo) {
   const holes = Object.fromEntries(Object.entries(r.holes).map(([k, h]) => [k, h.count]));
   writeFileSync(join(dir, "meta.json"), JSON.stringify({ key, choice, n: r.n, rounds: r.rounds, view: r.view, holes, times: r.times }, null, 1));
   console.log(key, "n", r.n, "rounds", r.rounds, `${((Date.now() - started) / 1000).toFixed(1)} s`);
+}
+// Which stitches touch which, for a shape baked before they were: only knitted, not drawn.
+for (const { key, choice } of shapes) {
+  const dir = join(out, key);
+  if (!existsSync(join(dir, "meta.json")) || existsSync(join(dir, "below.i32"))) continue;
+  const r = await page.evaluate((c) => window.links(c), choice);
+  put(join(dir, "next.i32"), r.next);
+  put(join(dir, "below.i32"), r.below);
+  console.log(key, "links for", r.n);
 }
 if (failed.length) console.log("failed:", failed.join(" "));
 await browser.close();

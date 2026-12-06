@@ -4,8 +4,9 @@
  * its construction, size, neck and direction - it knits it with the site's
  * worker, lays every map of the Earth on it, and draws the card's two views
  * as the site's snapshot does: lit with the stitches white, then black, then
- * with each stitch's number for its colour. From those the link maker can
- * colour the card for any Earth and yarns without drawing it.
+ * with each stitch's number for its colour; and which stitches touch which.
+ * From those the link maker can colour the card for any Earth and yarns
+ * without drawing it.
  *
  * What it draws must stay the site's card: the camera is Stage's snapshot's,
  * the lights the stage's and the layout drawCard's. Change any of them and
@@ -171,6 +172,8 @@ const bake = async (choice: Choice) => {
     round: b64(Int32Array.from(knitted.fabric.round)),
     rib: b64(knitted.rib),
     purl: b64(knitted.purl),
+    next: b64(knitted.next),
+    below: b64(knitted.below),
     dirs,
     holes,
     views,
@@ -216,11 +219,18 @@ const yarnsFor = async (hash: string) => {
   const cells = globeWith(globe(), { iceCaps: design.iceCaps, newZealand: design.newZealand });
   const holes = ribHoles(mapped, knitted.rib);
   const raw = oneYarnARib(dye(mapped, design.earth, cells), knitted.rib, undefined, { yarns: dye(holes, design.earth, cells), groups: holes.group, alone: holes.alone });
-  const yarnOf = design.twoARound ? twoARound(knitted.fabric, raw) : raw;
+  const yarnOf = design.twoARound ? twoARound(knitted.fabric, raw, knitted) : raw;
   return { yarns: b64(yarnOf), earth: design.earth, colours: design.yarns, variant: first ? "sides" : kind ? `${kind}-${sleeves}` : "radial" };
 };
 
+/** Which stitches touch which, for keeping to two yarns a round as the site does (twoARound): a shape baked before these were. */
+const links = async (choice: Choice) => {
+  const knitted = await knitInWorker(choice);
+  return { n: knitted.stitchCount, next: b64(knitted.next), below: b64(knitted.below) };
+};
+
 (window as unknown as Record<string, unknown>).yarnsFor = yarnsFor;
+(window as unknown as Record<string, unknown>).links = links;
 (window as unknown as Record<string, unknown>).bake = bake;
 (window as unknown as Record<string, unknown>).shared = shared;
 document.title = "bake ready";
