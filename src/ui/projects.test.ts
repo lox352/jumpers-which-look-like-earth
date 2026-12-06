@@ -22,6 +22,6 @@ describe("a knit", () => {
   });
 
   it("is named for its construction and size to start with", () => {
-    expect(defaultName(defaultDesign())).toBe("Fitted yoke, M");
+    expect(defaultName(defaultDesign())).toBe("Raglan, M");
   });
 });

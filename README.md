@@ -112,8 +112,9 @@ knitting out so. The ribs are left out of the maps, as the space site knits
 them plain; here each rib takes the direction of the nearest mapped stitch
 up or down its column, and is then one yarn.
 
-The conformal map has a third way under the arms: the site's first map,
-worked out from the knitting round by round, not fitted to it. Longitude is
+The conformal map has a third way under the arms, and a fresh design starts
+with it: the site's first map, worked out from the knitting round by round,
+not fitted to it. Longitude is
 where a stitch's column comes from round the neck, the middle of the front
 at 0, the sleeves taking the longitudes over the shoulders and the body the
 rest (`src/earth/fabric.ts`) - so the Earth is cut down each side of the
@@ -210,7 +211,8 @@ and where the jumper is tight the skin showed through.
   on the ribbed one instead, as settled it had stretched to 62cm round - but
   that was the solver stopping short, not the neck (see
   `experiments/settle/README.md`).
-- **The fitted yoke is the default**: of the three, its rounds come nearest
+- **A raglan is the default**, with the Earth's seams down the sides, though
+  the fitted yoke fits best: of the three, its rounds come nearest
   the room a body needs at each depth of the yoke - the root mean square of
   the log of each sector's room over its stitches (`Shaper.unevenness` in
   `src/knitting/fitted/body.ts`) at 28 x 32, the mean over the yoke's

@@ -8,7 +8,7 @@ describe("a design's link", () => {
       const back = fromHash(toHash(d));
       expect([back.iceCaps, back.newZealand]).toEqual([iceCaps, newZealand]);
     }
-    expect(toHash({ ...defaultDesign(), iceCaps: true, newZealand: false })).toMatch(/\/ix\/rib$/);
+    expect(toHash({ ...defaultDesign(), iceCaps: true, newZealand: false, sleeves: "folded" })).toMatch(/\/ix\/rib$/);
   });
 
   it("keeps the neck", () => {
@@ -34,8 +34,10 @@ describe("a design's link", () => {
     expect([unread.neck, unread.direction]).toEqual(["rib", "top-down"]);
   });
 
-  it("starts fitted, as the yoke nearest a body's shape", () => {
-    expect(defaultDesign().construction).toBe("fitted");
+  it("starts as a raglan, the Earth's seams down the sides", () => {
+    expect(defaultDesign().construction).toBe("raglan");
+    expect(defaultDesign().sleeves).toBe("sides");
+    expect(toHash(defaultDesign())).toBe("#raglan/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/id/rib");
     expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4").construction).toBe("round");
   });
 
@@ -56,7 +58,6 @@ describe("a design's link", () => {
   });
 
   it("keeps what is under the arms: folded unless the link says otherwise, the first map's seams for the conformal map alone", () => {
-    expect(defaultDesign().sleeves).toBe("folded");
     for (const sleeves of ["folded", "seam", "sides"] as const)
       for (const [iceCaps, newZealand] of [[true, true], [false, false]]) {
         const back = fromHash(toHash({ ...defaultDesign(), sleeves, iceCaps, newZealand }));

@@ -83,9 +83,7 @@ export const defaultYarns: Design["yarns"] = ["#526b9b", "#515e36", "#f1f1e7", "
 export const defaultYarnNames: Design["yarnNames"] = ["Clyde Blue", "Moss", "White", "Camel"];
 
 export const defaultDesign = (): Design => ({
-  // Of the three, the one whose rounds come nearest the room a body needs at
-  // each depth of the yoke - its stitches the least stretched or bunched.
-  construction: "fitted",
+  construction: "raglan",
   neck: "rib",
   direction: "top-down",
   size: "m",
@@ -98,8 +96,9 @@ export const defaultDesign = (): Design => ({
   twoARound: false,
   iceCaps: true,
   newZealand: true,
+  // The site's first conformal map, cut down the sides.
   projection: "conformal",
-  sleeves: "folded",
+  sleeves: "sides",
 });
 
 const hex = /^#?[0-9a-f]{6}$/i;
