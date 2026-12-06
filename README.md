@@ -286,9 +286,10 @@ that):
 - `src/ui`: the page. Knitting runs in a worker (`knit.worker.ts`).
 - `kernel/`: the slow loops - each stitch's yarn, the ribs, two yarns a
   round, the fitted maps' solvers - in Rust, compiled to WebAssembly
-  (`src/kernel`): written once for the page, its worker and the tests. The
-  WebAssembly is kept in the repository, so the site builds without Rust;
-  `kernel/build.sh` remakes it after a change (`kernel/README.md`).
+  (`src/kernel`): written once for the page, its worker, the tests and the
+  link maker's cards, which it also codes as JPEGs. The WebAssembly is kept
+  in the repository, so the site builds without Rust; `kernel/build.sh`
+  remakes it after a change (`kernel/README.md`).
 - `share/`: the link maker, a Cloudflare Worker of its own, apart from the
   site (see "Links, and notes from those who use it").
 

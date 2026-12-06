@@ -9,6 +9,13 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
+# The site's build has the fitted maps' solvers; the link maker's the card's JPEG and its shapes' unpacking. See
+# src/lib.rs and build.sh.
+[features]
+default = ["maps"]
+maps = []
+card = []
+
 [profile.release]
 opt-level = 3
 lto = true

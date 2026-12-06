@@ -12,7 +12,8 @@
  * card), and kept at the edge after. Nothing is stored for a link: the
  * link is the design, as the site's own address is.
  */
-import wasm from "../kernel/card.wasm";
+import wasm from "../kernel.wasm";
+import kernelBuilt from "../kernel.json";
 import common from "../data/common.json";
 import header from "../data/header.bin";
 import ground from "../data/ground.bin";
@@ -42,8 +43,6 @@ const c = common as Common;
 
 // Made as the Worker starts: the kernel, and what every card uses copied into its memory.
 const k = new WebAssembly.Instance(wasm, {}).exports as unknown as Kernel;
-k.init();
-k.jpegInit();
 const space = new Space(k);
 const u8 = (b: ArrayBuffer) => new Uint8Array(b);
 const cells: Record<string, number> = { plain: space.keep(u8(cellsPlain)), i: space.keep(u8(cellsI)), x: space.keep(u8(cellsX)), ix: space.keep(u8(cellsIX)) };
@@ -74,7 +73,7 @@ const draw = async (d: Design, env: Env): Promise<{ jpeg: Uint8Array; shape: str
   for (const shape of [...new Set(like)]) {
     const placed = await place(env, `${shape}/${map}.card`);
     if (!placed) continue;
-    return { jpeg: drawCard(space, c, d, readShape(space.bytes, placed.at), grounds(cellsOf(d))), shape, fetched: placed.fetched };
+    return { jpeg: drawCard(space, c, d, readShape(space, placed.at), grounds(cellsOf(d))), shape, fetched: placed.fetched };
   }
   return undefined;
 };
@@ -84,8 +83,8 @@ const HTML = { "Content-Type": "text/html; charset=utf-8" };
 /** A link's card: from the edge's cache, or drawn and kept there. */
 const card = async (request: Request, path: string, env: Env, ctx: ExecutionContext): Promise<Response> => {
   const d = readDesign(path);
-  // One card for every link to the same jumper, kept under the shapes it was drawn from.
-  const key = new Request(`${env.HERE}/card/${cardOf(d)}.jpg?v=${c.version}`);
+  // One card for every link to the same jumper, kept under the shapes it was drawn from and the kernel that drew it.
+  const key = new Request(`${env.HERE}/card/${cardOf(d)}.jpg?v=${c.version}.${kernelBuilt.version}`);
   const cache = caches.default;
   const hit = await cache.match(key);
   if (hit) return request.method === "HEAD" ? new Response(null, hit) : hit;

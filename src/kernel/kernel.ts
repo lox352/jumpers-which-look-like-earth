@@ -99,7 +99,7 @@ export const kernelOf = (instance: WebAssembly.Instance) => {
     return out;
   };
 
-  /** Kept to two yarns a round, a patch of one yarn at a time: see kernel/src/two.rs. */
+  /** Kept to two yarns a round, a sheet of ice at a time: see kernel/src/two.rs. */
   const twoARound = (round: Int32Array, rounds: number, yarns: Uint8Array, links: { below: Int32Array; rib: Int32Array }, out: Uint8Array) => {
     const n = yarns.length;
     const [pYarns, pRound, pBelow, pRib, pOut] = layout(n, 4 * n, 4 * n, 4 * n, n);

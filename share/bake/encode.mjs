@@ -5,7 +5,10 @@
 // four maps, and the card's ground coded ahead of time by the kernel's own
 // encoder, MCU by MCU, with the JPEG's header. The version it gives them -
 // a hash of everything packed - names where the shapes are kept, so a card
-// is only ever drawn from the shapes packed with its palette.
+// is only ever drawn from the shapes packed with its palette. The kernel is
+// not in it: a kernel built anew needs no shapes uploaded anew (the Worker
+// keeps its cards under the kernel's own version too); only run this again
+// if its JPEG coder has changed, for the ground.
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -21,13 +24,10 @@ const out = join(here, "../data");
 mkdirSync(out, { recursive: true });
 
 const common = JSON.parse(readFileSync(join(packed, "common.json"), "utf8"));
-const { instance } = await WebAssembly.instantiate(readFileSync(join(here, "../kernel/card.wasm")));
+const { instance } = await WebAssembly.instantiate(readFileSync(join(here, "../kernel.wasm")));
 const k = instance.exports;
-k.init();
-k.jpegInit();
-const base = k.heapBase();
 const mem = () => new Uint8Array(k.memory.buffer);
-const pRgb = base, pPal = base + 1024, pIdx = base + 4096, pOut = base + 8192;
+const pRgb = k.alloc(256 * 3), pPal = k.alloc(256 * 3 * 4), pIdx = k.alloc(256), pOut = k.alloc(1 << 16);
 
 // The ground's colours are the palette's first, and the same in every card.
 const rgb = new Uint8Array(256 * 3);
@@ -59,7 +59,7 @@ writeFileSync(join(out, "header.bin"), mem().slice(pOut, pOut + headerLength));
 const maps = readdirSync(packed).filter((f) => /^cells-.*\.bin$/.test(f));
 for (const f of maps) copyFileSync(join(packed, f), join(out, f));
 
-// The version: everything packed, and the kernel that coded the ground.
+// The version: everything packed.
 const hash = createHash("sha256");
 const shapes = readdirSync(packed).filter((f) => statSync(join(packed, f)).isDirectory()).sort();
 let largest = 0;
@@ -71,7 +71,6 @@ for (const shape of shapes)
     hash.update(`${shape}/${f}\n`).update(bytes);
     largest = Math.max(largest, bytes.length);
   }
-hash.update(readFileSync(join(here, "../kernel/card.wasm")));
 const version = hash.digest("hex").slice(0, 12);
 writeFileSync(join(out, "common.json"), JSON.stringify({ ...common, version, shapes, largest }));
 console.log(`${shapes.length} shapes, version ${version}; ground coded in ${total} bytes for ${MW * MH} MCUs; largest card ${largest} bytes`);

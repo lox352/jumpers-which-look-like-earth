@@ -3,6 +3,7 @@ dist
 *.local
 .DS_Store
 src/tmp
+share/tmp
 experiments/settle/out/
 experiments/settle/page/img/
 .wrangler

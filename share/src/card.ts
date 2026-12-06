@@ -11,20 +11,21 @@
  * each stitch - the Earth turned as the design turns it, read off the
  * globe's map as the site reads it, a rib one yarn all round, and two yarns
  * a round if the design has two - and each pixel its stitch's yarn in its
- * shade, coded straight to a JPEG. The kernel (kernel/card.c, kernel/jpeg.c)
- * does both, in WebAssembly; this lays out its memory and calls it.
+ * shade, coded straight to a JPEG. The kernel does both, in WebAssembly: the
+ * site's own (kernel/ at the top), with the site's rules for each stitch's
+ * yarn, built for the link maker with its JPEG (kernel/build.sh). This lays
+ * out its memory and calls it.
  */
 import type { Design } from "./design";
 
-/** The kernel's exports: see kernel/card.c and kernel/jpeg.c. Every pointer is an offset into its memory. */
+/** The kernel's exports: see kernel/src, built with its `card` feature. Every pointer is an offset into its memory. */
 export interface Kernel {
   memory: WebAssembly.Memory;
-  init(): void;
-  jpegInit(): void;
-  heapBase(): number;
+  alloc(size: number): number;
+  free(at: number, size: number): void;
   dye(dir: number, n: number, m: number, cells: number, out: number): void;
-  ribs(yarns: number, runs: number, nruns: number, holeYarns: number, holeGroups: number, h: number, alone: number, counts: number, hole: number): void;
-  twoARound(yarns: number, first: number, R: number, counts: number, ground: number, figure: number): void;
+  oneYarnARibRuns(yarns: number, n: number, runs: number, nruns: number, out: number, holeYarns: number, holeGroups: number, h: number, alone: number, aloneN: number): void;
+  twoARoundRuns(yarns: number, n: number, first: number, rounds: number, runs: number, nruns: number, steps: number, nsteps: number, out: number): void;
   ycc(rgb: number, n: number, pal: number): void;
   encodeCard(mcus: number, nmcus: number, total: number, sizes: number, tables: number, pix: number, yarns: number, base: number, pal: number, ground: number, groundAt: number, out: number): number;
 }
@@ -59,27 +60,21 @@ export interface Common {
 const align = (at: number) => (at + 15) & ~15;
 
 /**
- * The kernel's memory: what every card uses, copied in once as the Worker
- * starts; the shapes of the last few cards, each with its map, kept in
- * slots of the largest's size; and, above them all, room for the card being
- * drawn.
+ * The kernel's memory, as its own allocator hands it out: what every card
+ * uses, copied in once as the Worker starts; the shapes of the last few
+ * cards, each with its map, kept in slots of the largest's size; and, while
+ * a card is drawn, room for it. The memory grows as it is taken, which
+ * leaves any view of it before then empty: `bytes` is a fresh one.
  */
 export class Space {
-  top: number;
-  constructor(readonly k: Kernel) {
-    this.top = align(k.heapBase());
-  }
-  /** Room for `bytes` above what is kept: its offset. */
+  constructor(readonly k: Kernel) {}
+  /** Room for `bytes`: its offset. */
   take(bytes: number): number {
-    const at = align(this.top);
-    this.top = at + bytes;
-    this.fit(this.top);
-    return at;
+    return this.k.alloc(bytes);
   }
-  /** The memory grown to reach `end`. */
-  fit(end: number) {
-    const need = end - this.k.memory.buffer.byteLength;
-    if (need > 0) this.k.memory.grow(Math.ceil(need / 65536));
+  /** Room taken, given back. */
+  give(at: number, bytes: number) {
+    this.k.free(at, bytes);
   }
   /** Bytes copied in for good: their offset. */
   keep(bytes: Uint8Array): number {
@@ -130,10 +125,12 @@ export class Slots {
 
 /**
  * A shape for one of its maps, as pack.py packs it (<map>.card): where each
- * part starts. Each stitch's direction on the Earth, x, y and z each in
- * turn, and the ribs' holes'; where each round starts, and the ribs as runs
- * of stitches; then the MCUs the jumper or the stripe is in, the size of
- * each one's table of stitches, the tables, and each MCU's 256 pixels.
+ * part starts. Each stitch's direction on the Earth, x, y and z, and the
+ * ribs' holes'; where each round starts, the ribs as runs of stitches, and
+ * the stitch each is worked into as runs of one step; each hole's rib, and
+ * whether each rib's hole alone says its yarn; then the MCUs the jumper or
+ * the stripe is in, the size of each one's table of stitches, the tables,
+ * and each MCU's 256 pixels.
  */
 export interface ShapeAt {
   n: number;
@@ -141,33 +138,49 @@ export interface ShapeAt {
   rounds: number;
   runs: number;
   m: number;
+  t: number;
+  g: number;
+  steps: number;
   dir: number;
   hdir: number;
   first: number;
   run: number;
+  step: number;
   hgroup: number;
   alone: number;
   mcus: number;
   sizes: number;
   tables: number;
   pix: number;
+  /** The whole file's length. */
+  length: number;
 }
 
-const CARD = 0x31445243;
+/** The files' magic number: "CRD2", their layout. */
+export const CARD = 0x32445243;
+const HEAD = 48;
 
-export const readShape = (mem: Uint8Array, at: number): ShapeAt => {
-  const [magic, n, h, rounds, runs, m, t, g] = new Uint32Array(mem.buffer, at, 8);
-  if (magic !== CARD) throw new Error("not a shape");
-  const dir = at + 32;
-  const hdir = dir + align(12 * n);
-  const first = hdir + align(12 * h);
-  const run = first + align(4 * (rounds + 1));
-  const hgroup = run + align(12 * runs);
-  const alone = hgroup + align(h);
-  const mcus = alone + align(g);
-  const sizes = mcus + align(2 * m);
-  const tables = sizes + align(2 * m);
-  return { n, h, rounds, runs, m, dir, hdir, first, run, hgroup, alone, mcus, sizes, tables, pix: tables + align(4 * t) };
+/** Where each part is, from the start of the file, for a shape of these sizes. */
+export const shapeLayout = (c: Pick<ShapeAt, "n" | "h" | "rounds" | "runs" | "m" | "t" | "g" | "steps">, at = 0): ShapeAt => {
+  const dir = at + HEAD;
+  const hdir = dir + align(12 * c.n);
+  const first = hdir + align(12 * c.h);
+  const run = first + align(4 * (c.rounds + 1));
+  const step = run + align(12 * c.runs);
+  const hgroup = step + align(8 * c.steps);
+  const alone = hgroup + align(c.h);
+  const mcus = alone + align(c.g);
+  const sizes = mcus + align(2 * c.m);
+  const tables = sizes + align(2 * c.m);
+  const pix = tables + align(4 * c.t);
+  return { ...c, dir, hdir, first, run, step, hgroup, alone, mcus, sizes, tables, pix, length: pix + 512 * c.m - at };
+};
+
+/** The shape whose file is at `at` in the kernel's memory. */
+export const readShape = (space: Space, at: number): ShapeAt => {
+  const [magic, n, h, rounds, runs, m, t, g, steps] = new Uint32Array(space.k.memory.buffer, at, 9);
+  if (magic !== CARD) throw new Error("not a shape, or one laid out another way");
+  return shapeLayout({ n, h, rounds, runs, m, t, g, steps }, at);
 };
 
 const linear = (c: number) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -204,55 +217,38 @@ export interface Ground {
   groundAt: number;
 }
 
-/** Room above everything kept, for what one card needs while it is drawn: each part's offset. */
-const roomFor = (space: Space, n: number, h: number, R: number) => {
-  let at = align(space.top);
-  const room = (bytes: number) => {
-    const here = at;
-    at = align(at + bytes);
-    return here;
-  };
-  const parts = {
-    m: room(72),
-    yarns: room(n + 1),
-    holeYarns: room(h),
-    counts: room(64 * 4 * 8),
-    hole: room(64 * 4 * 8),
-    roundCounts: room(R * 16),
-    ground: room(R),
-    figure: room(R),
-    base: room(8),
-    rgb: room(256 * 3),
-    pal: room(256 * 3 * 4),
-    // The scan is never near this: the cards' are under 200 kB.
-    out: room(OUT),
-  };
-  space.fit(at);
-  return parts;
-};
-const OUT = 2 << 20;
-
-/** Each stitch's yarn, and from them the card's scan: its length. */
-const paint = (space: Space, c: Common, d: Pick<Design, "earth" | "yarns" | "twoARound">, s: ShapeAt, g: Ground): { scan: number; length: number } => {
+/** Each stitch's yarn, and from them the card as a JPEG. The room it needs is taken as it starts and given back as it ends. */
+const paint = (space: Space, c: Common, d: Pick<Design, "earth" | "yarns" | "twoARound">, s: ShapeAt, g: Ground): Uint8Array => {
   const k = space.k;
-  const p = roomFor(space, s.n, s.h, s.rounds);
-  let mem = space.bytes;
-  new Float64Array(mem.buffer, p.m, 9).set(d.earth);
-  k.dye(s.dir, s.n, p.m, g.cells, p.yarns);
-  if (s.h) k.dye(s.hdir, s.h, p.m, g.cells, p.holeYarns);
-  k.ribs(p.yarns, s.run, s.runs, p.holeYarns, s.hgroup, s.h, s.alone, p.counts, p.hole);
-  if (d.twoARound) k.twoARound(p.yarns, s.first, s.rounds, p.roundCounts, p.ground, p.figure);
-  mem = space.bytes;
-  // The ground's pixels are a stitch past the last, of a yarn whose first colour is the palette's own first.
-  mem[p.yarns + s.n] = 4;
-  for (let y = 0; y < 4; y++) mem[p.base + y] = firstOf(c, y);
-  mem[p.base + 4] = 0;
-  mem.set(paletteOf(c, d.yarns), p.rgb);
-  k.ycc(p.rgb, 256, p.pal);
-  const length = k.encodeCard(s.mcus, s.m, c.mcuWide * c.mcuHigh, s.sizes, s.tables, s.pix, p.yarns, p.base, p.pal, g.ground, g.groundAt, p.out);
-  if (length > OUT) throw new Error("the card overran its room");
-  return { scan: p.out, length };
+  const sizes = { m: 72, yarns: s.n + 1, holeYarns: s.h, base: 8, rgb: 256 * 3, pal: 256 * 3 * 4, out: OUT };
+  const p = Object.fromEntries(Object.entries(sizes).map(([part, bytes]) => [part, space.take(bytes)])) as Record<keyof typeof sizes, number>;
+  try {
+    new Float64Array(k.memory.buffer, p.m, 9).set(d.earth);
+    k.dye(s.dir, s.n, p.m, g.cells, p.yarns);
+    k.dye(s.hdir, s.h, p.m, g.cells, p.holeYarns);
+    k.oneYarnARibRuns(p.yarns, s.n, s.run, s.runs, p.yarns, p.holeYarns, s.hgroup, s.h, s.alone, s.g);
+    if (d.twoARound) k.twoARoundRuns(p.yarns, s.n, s.first, s.rounds, s.run, s.runs, s.step, s.steps, p.yarns);
+    const mem = space.bytes;
+    // The ground's pixels are a stitch past the last, of a yarn whose first colour is the palette's own first.
+    mem[p.yarns + s.n] = 4;
+    for (let y = 0; y < 4; y++) mem[p.base + y] = firstOf(c, y);
+    mem[p.base + 4] = 0;
+    mem.set(paletteOf(c, d.yarns), p.rgb);
+    k.ycc(p.rgb, 256, p.pal);
+    const length = k.encodeCard(s.mcus, s.m, c.mcuWide * c.mcuHigh, s.sizes, s.tables, s.pix, p.yarns, p.base, p.pal, g.ground, g.groundAt, p.out);
+    if (length > OUT) throw new Error("the card overran its room");
+    const jpeg = new Uint8Array(g.header.length + length + 2);
+    jpeg.set(g.header);
+    jpeg.set(space.bytes.subarray(p.out, p.out + length), g.header.length);
+    jpeg[jpeg.length - 2] = 0xff;
+    jpeg[jpeg.length - 1] = 0xd9;
+    return jpeg;
+  } finally {
+    for (const [part, bytes] of Object.entries(sizes)) space.give(p[part as keyof typeof sizes], bytes);
+  }
 };
+// The scan is never near this: the cards' are under 200 kB.
+const OUT = 2 << 20;
 
 /**
  * A card drawn on a made-up jumper, for nothing but the kernel's code.
@@ -260,69 +256,46 @@ const paint = (space: Space, c: Common, d: Pick<Design, "earth" | "yarns" | "two
  * function well, in the background, only once it has run a while; done as
  * the Worker starts, the well-compiled code is ready by the time the first
  * card's shape has come from R2, and the first card is drawn as fast as
- * those after it. About a card's work, on half as many stitches.
+ * those after it. About a card's work, on half as many stitches, in two
+ * yarns a round, so that every part of the kernel a card uses has run.
  */
 export const warmUp = (space: Space, c: Common, g: Ground) => {
   const n = 1 << 15;
-  const h = 1024;
   const R = 256;
-  const runs = 8;
-  const m = 640;
-  // Laid out as a shape's file is, where the card's own room will be: points spread over the sphere, each a stitch of
-  // one of a few ribs or none, in rounds; pixels showing them in every shade.
-  const at = align(space.top);
-  const s: ShapeAt = { n, h, rounds: R, runs, m, dir: at, hdir: 0, first: 0, run: 0, hgroup: 0, alone: 0, mcus: 0, sizes: 0, tables: 0, pix: 0 };
-  s.hdir = align(s.dir + 12 * n);
-  s.first = align(s.hdir + 12 * h);
-  s.run = align(s.first + 4 * (R + 1));
-  s.hgroup = align(s.run + 12 * runs);
-  s.alone = align(s.hgroup + h);
-  s.mcus = align(s.alone + 64);
-  s.sizes = align(s.mcus + 2 * m);
-  s.tables = align(s.sizes + 2 * m);
-  s.pix = align(s.tables + 4 * 64 * m);
-  space.fit(s.pix + 512 * m);
-  const buffer = space.k.memory.buffer;
-  const dir = new Float32Array(buffer, s.dir, 3 * n);
-  for (let i = 0; i < n; i++) {
-    const z = 1 - (2 * i + 1) / n;
-    const r = Math.sqrt(1 - z * z);
-    const a = i * 2.399963;
-    dir[i] = r * Math.cos(a);
-    dir[n + i] = r * Math.sin(a);
-    dir[2 * n + i] = z;
-  }
-  for (let axis = 0; axis < 3; axis++) new Float32Array(buffer, s.hdir + 4 * h * axis, h).set(dir.subarray(n * axis, n * axis + h));
-  const first = new Uint32Array(buffer, s.first, R + 1);
-  for (let r = 0; r <= R; r++) first[r] = (r * n) / R;
-  new Uint32Array(buffer, s.run, 3 * runs).set(Array.from({ length: runs }, (_, k) => [k * 512, 512, k]).flat());
-  const bytes = new Uint8Array(buffer);
-  for (let i = 0; i < h; i++) bytes[s.hgroup + i] = i & 7;
-  bytes.fill(0, s.alone, s.alone + 64);
-  const mcus = new Uint16Array(buffer, s.mcus, m);
-  for (let j = 0; j < m; j++) mcus[j] = j * 4;
-  new Uint16Array(buffer, s.sizes, m).fill(64);
-  const tables = new Uint32Array(buffer, s.tables, 64 * m);
-  for (let i = 0; i < 64 * m; i++) tables[i] = (i * 7) % n;
-  const pix = new Uint16Array(buffer, s.pix, 256 * m);
-  for (let i = 0; i < 256 * m; i++) pix[i] = ((i >> 2) & 63) | (i % (c.L + c.E)) << 8;
-  // Drawn above it all, as a card is above what is kept.
-  const top = space.top;
-  space.top = s.pix + 512 * m;
+  const s = shapeLayout({ n, h: 1024, rounds: R, runs: 8, m: 640, t: 64 * 640, g: 64, steps: 2 });
+  // Laid out as a shape's file is: points spread over the sphere, each a stitch of one of a few ribs or none, in rounds,
+  // each worked into the one a round before; pixels showing them in every shade.
+  const at = space.take(s.length);
   try {
-    paint(space, c, { earth: [0.8, -0.6, 0, 0.6, 0.8, 0, 0, 0, 1], yarns: ["#526b9b", "#515e36", "#f1f1e7", "#bba080"], twoARound: true }, s, g);
+    const w = shapeLayout(s, at);
+    const buffer = space.k.memory.buffer;
+    const dir = new Float32Array(buffer, w.dir, 3 * n);
+    for (let i = 0; i < n; i++) {
+      const z = 1 - (2 * i + 1) / n;
+      const r = Math.sqrt(1 - z * z);
+      const a = i * 2.399963;
+      dir[3 * i] = r * Math.cos(a);
+      dir[3 * i + 1] = r * Math.sin(a);
+      dir[3 * i + 2] = z;
+    }
+    new Float32Array(buffer, w.hdir, 3 * s.h).set(dir.subarray(0, 3 * s.h));
+    new Uint32Array(buffer, w.first, R + 1).set(Array.from({ length: R + 1 }, (_, r) => (r * n) / R));
+    new Uint32Array(buffer, w.run, 3 * s.runs).set(Array.from({ length: s.runs }, (_, k) => [k * 512, 512, k]).flat());
+    new Int32Array(buffer, w.step, 2 * s.steps).set([0, 0, n / R, n / R]);
+    const bytes = new Uint8Array(buffer);
+    for (let i = 0; i < s.h; i++) bytes[w.hgroup + i] = i & 7;
+    bytes.fill(0, w.alone, w.alone + s.g);
+    new Uint16Array(buffer, w.mcus, s.m).set(Array.from({ length: s.m }, (_, j) => j * 4));
+    new Uint16Array(buffer, w.sizes, s.m).fill(64);
+    const tables = new Uint32Array(buffer, w.tables, s.t);
+    for (let i = 0; i < s.t; i++) tables[i] = (i * 7) % n;
+    const pix = new Uint16Array(buffer, w.pix, 256 * s.m);
+    for (let i = 0; i < 256 * s.m; i++) pix[i] = ((i >> 2) & 63) | (i % (c.L + c.E)) << 8;
+    paint(space, c, { earth: [0.8, -0.6, 0, 0.6, 0.8, 0, 0, 0, 1], yarns: ["#526b9b", "#515e36", "#f1f1e7", "#bba080"], twoARound: true }, w, g);
   } finally {
-    space.top = top;
+    space.give(at, s.length);
   }
 };
 
 /** The design's card, as a JPEG, drawn on its shape. Synchronous: nothing else can use the kernel's memory meanwhile. */
-export const drawCard = (space: Space, c: Common, d: Design, shape: ShapeAt, g: Ground): Uint8Array => {
-  const { scan, length } = paint(space, c, d, shape, g);
-  const out = new Uint8Array(g.header.length + length + 2);
-  out.set(g.header);
-  out.set(space.bytes.subarray(scan, scan + length), g.header.length);
-  out[out.length - 2] = 0xff;
-  out[out.length - 1] = 0xd9;
-  return out;
-};
+export const drawCard = (space: Space, c: Common, d: Design, shape: ShapeAt, g: Ground): Uint8Array => paint(space, c, d, shape, g);

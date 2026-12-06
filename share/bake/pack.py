@@ -20,11 +20,13 @@ Out of it come:
   cells-*.bin          the globe's four maps, as the bake drew them
   <shape>/<map>.card   all one card needs of a shape for one of its maps, read
                        in one go: each stitch's direction on the Earth, and
-                       the ribs' holes' (src/earth/ribs); the rounds and the
-                       ribs, as runs of stitches; and each pixel of the card
-                       the jumper or the stripe is in, by MCU (16 x 16
+                       the ribs' holes' (src/earth/ribs); the rounds, the
+                       ribs, as runs of stitches, and the stitch each is
+                       worked into, as runs of one step; and each pixel of the
+                       card the jumper or the stripe is in, by MCU (16 x 16
                        pixels), as its place in the MCU's own short table of
-                       stitches and its code
+                       stitches and its code. Laid out as src/card.ts reads it
+                       (readShape), for the kernel (kernel/src) to read
 """
 import json
 import os
@@ -41,6 +43,7 @@ EDGE_ALPHA = [0.25, 0.5, 0.75]
 TAIL, SPLIT = 12, 137.0  # the darkest shades spread evenly below SPLIT (the white pass's encoded green), the rest fitted
 MARKERS = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 0, 255)]  # the stripe's yarns, as bake.ts draws the ground
 MAPS = ["sides", "radial", "conformal-folded", "conformal-seam", "even-folded", "even-seam"]
+CARD = 0x32445243  # "CRD2": the files' magic number, and which way they are laid out
 
 
 def lin(c):
@@ -201,8 +204,16 @@ def main(bake, out):
         edges_at = np.flatnonzero(np.diff(np.concatenate([[-1], rib, [-1]])) != 0)
         runs = [(a, b - a, rib[a]) for a, b in zip(edges_at[:-1], edges_at[1:]) if rib[a] >= 0]
         runs = np.array(runs, np.uint32).reshape(-1, 3)
+        # The stitch each is worked into, as runs of one step: each run's first stitch, and the step back to the stitch
+        # below, 0 for none (a stitch is never worked into itself).
+        below = np.fromfile(f"{S}/below.i32", np.int32)
+        assert len(below) == n and below.max() < n, "a stitch worked into one that is not there"
+        step = np.where(below >= 0, np.arange(n) - below, 0)
+        assert (step[below >= 0] != 0).all(), "a stitch worked into itself"
+        starts = np.concatenate([[0], np.flatnonzero(np.diff(step)) + 1])
+        steps = np.stack([starts, step[starts]], 1).astype(np.int32)
         common_part = (
-            pad16(first.tobytes()) + pad16(runs.tobytes()),
+            pad16(first.tobytes()) + pad16(runs.tobytes()) + pad16(steps.tobytes()),
             pad16(np.array(mcus, np.uint16).tobytes()) + pad16(np.array(sizes, np.uint16).tobytes())
             + pad16(np.concatenate(tables).astype(np.uint32).tobytes()) + np.concatenate(pix).astype(np.uint16).tobytes(),
         )
@@ -213,15 +224,14 @@ def main(bake, out):
             group = np.fromfile(f"{S}/holes-{name}.group.i32", np.int32)
             alone = np.fromfile(f"{S}/holes-{name}.alone.u8", np.uint8)
             assert len(dir) == n and len(group) == len(hdir) and (len(group) == 0 or group.max() < 64)
-            head = np.array([0x31445243, n, len(group), R, len(runs), len(mcus), sum(sizes), len(alone)], np.uint32).tobytes()
-            # Each point's x, then its y, then its z: the kernel takes two at a time.
-            body = (head + pad16(np.ascontiguousarray(dir.T).tobytes()) + pad16(np.ascontiguousarray(hdir.T).tobytes()) + common_part[0]
+            head = np.array([CARD, n, len(group), R, len(runs), len(mcus), sum(sizes), len(alone), len(steps), 0, 0, 0], np.uint32).tobytes()
+            body = (head + pad16(dir.tobytes()) + pad16(hdir.tobytes()) + common_part[0]
                     + pad16(group.astype(np.uint8).tobytes()) + pad16(alone.tobytes()) + common_part[1])
             open(f"{O}/{name}.card", "wb").write(body)
             holes[name] = len(group)
             size = max(size, len(body))
-        json.dump({"n": n, "rounds": R, "mcus": len(mcus), "holes": holes, "runs": len(runs)}, open(f"{O}/meta.json", "w"))
-        print(key, "n", n, "MCUs", len(mcus), "table", sum(sizes), "runs", len(runs), "MB a card", round(size / 1e6, 2))
+        json.dump({"n": n, "rounds": R, "mcus": len(mcus), "holes": holes, "runs": len(runs), "steps": len(steps)}, open(f"{O}/meta.json", "w"))
+        print(key, "n", n, "MCUs", len(mcus), "table", sum(sizes), "runs", len(runs), "steps", len(steps), "MB a card", round(size / 1e6, 2))
 
 
 if __name__ == "__main__":

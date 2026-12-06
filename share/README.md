@@ -41,21 +41,23 @@ it with three.js; here it is coloured instead, in a few milliseconds:
    stripe's, and each yarn in every shade and at the jumper's edge - fits
    256 colours, and each pixel is its stitch and a shade. One file a shape
    and map, `<shape>/<map>.card`, 2 to 3 MB: each stitch's direction on the
-   Earth, the ribs and rounds, and the pixels of each 16 × 16 block the
-   jumper is in, each a place in the block's own table of stitches and a
-   shade.
+   Earth, the ribs and rounds and the stitch each is worked into, and the
+   pixels of each 16 × 16 block the jumper is in, each a place in the
+   block's own table of stitches and a shade.
 3. **Encoded** (`bake/encode.mjs`): the card's ground, the same on every
    card, coded as JPEG ahead of time, block by block, by the kernel itself,
    into `data/`, with the palette's makings and the globe's four maps. Its
    version, a hash of all of it, names the folder in R2 the shapes are kept
    under, so a card is never drawn from shapes packed for another palette.
-4. **Drawn** (`src/card.ts`, `kernel/`): each stitch's yarn worked out as the
-   site works it out - the Earth turned by the design's turn, read off the
-   globe's map, each rib one yarn, two yarns a round if asked - and each
-   block of the card the jumper or the stripe is in coded from its pixels'
-   yarns and shades, straight to JPEG; the rest of the card is the ground,
-   copied. The kernel is C compiled to WebAssembly (`kernel/build.sh`, clang
-   with the wasm32 target, no libc), with SIMD.
+4. **Drawn** (`src/card.ts`, `kernel.wasm`): each stitch's yarn worked out
+   by the site's own rules - the Earth turned by the design's turn, read
+   off the globe's map, each rib one yarn, two yarns a round if asked - and
+   each block of the card the jumper or the stripe is in coded from its
+   pixels' yarns and shades, straight to JPEG; the rest of the card is the
+   ground, copied. `kernel.wasm` is the site's kernel (`kernel/` at the
+   top, in Rust), built for the link maker with the card's JPEG and with
+   SIMD (`kernel/build.sh`): a rule changed there is changed for the site
+   and its cards alike, with nothing to bake again.
 
 The card it draws is the site's own to within the JPEG's own losses: on
 average 2.2 levels in 255 apart, only the edges between colours a little
@@ -81,12 +83,22 @@ one is live (`npx wrangler r2 object delete`, or from the dashboard).
 
 ## How long it takes
 
-The free plan gives a Worker 10 ms of CPU time a request. A card takes
-about 3 ms of a laptop's: working out the yarns 1.3 ms, coding the JPEG
-1.8 ms. On Cloudflare it is more like 7 ms, and reading the shape from R2
-(one file, 2 to 3 MB) adds 3 to 4 ms. The Worker keeps the last six shapes
-it read in memory, but its requests are spread over many copies of it, each
-a fresh start, so most cards are a copy's first.
+The free plan gives a Worker 10 ms of CPU time a request. A card takes 3
+to 3.7 ms of a laptop's, by its size: each stitch's yarn 1 to 1.7 ms, the
+ribs' 0.05, two yarns a round, if chosen, another 0.04 to 0.06, and coding
+the JPEG 1.7 to 1.9 ms. On Cloudflare a card's request takes 12 to 14 ms at
+the median, reading its shape from R2 (one file, 2 to 3 MB) and copying it
+in included - more than the 10, which Cloudflare has so far let it take. A
+copy of the Worker draws many cards, and keeps the last six shapes it read
+in memory: a card on one of those took 6 to 10 ms. But most links are on
+shapes a copy has not read lately.
+
+The kernel was C until it became the site's own (`../kernel`). On the same
+150 designs, from two Workers alike but for it, the Rust one's cards took
+13.2 ms of CPU on average and the C one's 13.9, give or take 0.5. On a
+laptop Rust's dye and JPEG are a little slower - 2 or 3 percent - and its
+two yarns a round much quicker: 0.04 to 0.06 ms, to the 0.16 to 0.31 of
+the C's older rule, a round at a time.
 
 V8 compiles WebAssembly at first to run soon and only later, once it has
 run a while, to run fast. So the Worker draws a made-up card as it starts

@@ -20,11 +20,11 @@ struct Tables {
     /// cos(r pi / 540): row r is ez in (cos_row[r+1], cos_row[r]].
     cos_row: [f64; HEIGHT + 1],
     /// The least row in each bin of ez over [-1, 1].
-    row_lut: Vec<u16>,
+    row_lut: Box<[u16; ROW_BINS]>,
     /// tan(k pi / 540), k = 0..135: within an octant, the columns' boundaries.
     tan_col: [f64; 136],
     /// The least k in each bin of t over [0, 1].
-    tan_lut: Vec<u8>,
+    tan_lut: Box<[u8; TAN_BINS]>,
 }
 
 fn sin_(x: f64) -> f64 {
@@ -59,7 +59,7 @@ fn tables() -> &'static Tables {
         cos_row[0] = 1.0;
         cos_row[HEIGHT] = -1.0;
         // From the top bin (ez near 1, row 0) down, the row only grows.
-        let mut row_lut = vec![0u16; ROW_BINS];
+        let mut row_lut: Box<[u16; ROW_BINS]> = vec![0u16; ROW_BINS].into_boxed_slice().try_into().unwrap();
         let mut r = 0;
         for b in (0..ROW_BINS).rev() {
             let hi = -1.0 + (b + 1) as f64 * 2.0 / ROW_BINS as f64;
@@ -73,7 +73,7 @@ fn tables() -> &'static Tables {
             let a = k as f64 * PI / HEIGHT as f64;
             *t = sin_(a) / cos_(a);
         }
-        let mut tan_lut = vec![0u8; TAN_BINS];
+        let mut tan_lut: Box<[u8; TAN_BINS]> = vec![0u8; TAN_BINS].into_boxed_slice().try_into().unwrap();
         let mut k = 0;
         for (b, slot) in tan_lut.iter_mut().enumerate() {
             let lo = b as f64 / TAN_BINS as f64;
