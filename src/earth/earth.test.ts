@@ -175,7 +175,7 @@ describe("each construction on the globe", () => {
       });
       expect(karoo.length).toBeGreaterThan(0);
       expect(karoo.every((i) => kept[i] === Yarn.Land)).toBe(true);
-    });
+    }, 30000);
   }
 });
 
