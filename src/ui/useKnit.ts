@@ -4,7 +4,6 @@ import { dye, oneYarnARib, twoARound, yarnStats } from "../earth/dye";
 import { globe, globeWith } from "../earth/globe";
 import { ribHoles } from "../earth/ribs";
 import { polarTail } from "../earth/tail";
-const PROTOTYPE_TAIL: false | { cm: number; smooth: boolean; to?: number } = false;
 import { isLatest, knitInWorker, type Knitted, spreadInWorker } from "./knitted";
 import { type Design, sleevesOf } from "./state";
 
@@ -67,19 +66,17 @@ export const useKnit = (design: Design) => {
     };
   }, [kind, knitted, fittedKey, fittedReady]);
 
-  // Which way each stitch looks, as the projection has it: while a fitted map is worked out, from the chest.
+  // Which way each stitch looks, as the projection has it - while a fitted map is worked out, from the chest - with every piece's foot stretched on to Antarctica.
   const mapped = useMemo(() => {
     if (!knitted) return undefined;
     const mapDir = first ? knitted.fabric.dir : fittedReady ? (sleeves === "seam" ? fitted!.seam : fitted!.folded) : knitted.radial;
-    const dir = PROTOTYPE_TAIL ? polarTail({ dir: mapDir, piece: knitted.fabric.piece, round: knitted.fabric.round }, knitted.rib, 10 / knitted.choice.tension.roundsPer10cm, PROTOTYPE_TAIL) : mapDir;
+    const dir = polarTail({ dir: mapDir, piece: knitted.fabric.piece, round: knitted.fabric.round }, knitted.rib, 10 / knitted.choice.tension.roundsPer10cm);
     const lat = Float32Array.from({ length: dir.length / 3 }, (_, i) => (Math.asin(Math.max(-1, Math.min(1, dir[i * 3 + 2]))) * 180) / Math.PI);
     return { ...knitted.fabric, dir, lat };
   }, [knitted, first, fittedReady, fitted, sleeves]);
 
-  // Each stitch's yarn: the Earth under it, the neck in the yarn commonest within the Arctic circle (and the evenly spread map's hem within the Antarctic), each other rib in the yarn under most of it and of the hole it goes round, and kept to two a round if asked.
-  // The evenly spread map's hem, which stops short of Antarctica, in the yarn commonest within the Antarctic circle, as the neck is within the Arctic's.
-  const hemAlone = design.projection === "even";
-  const holes = useMemo(() => (knitted && mapped ? ribHoles(mapped, knitted.rib, { hemAlone }) : undefined), [knitted, mapped, hemAlone]);
+  // Each stitch's yarn: the Earth under it, the neck in the yarn commonest within the Arctic circle, each other rib in the yarn under most of it and of the hole it goes round, and kept to two a round if asked.
+  const holes = useMemo(() => (knitted && mapped ? ribHoles(mapped, knitted.rib) : undefined), [knitted, mapped]);
   const raw = useMemo(
     () =>
       knitted && mapped && holes

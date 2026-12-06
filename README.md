@@ -129,6 +129,20 @@ hung, up its columns and round its rounds, at sixteen places down each
 piece; the map uses the fabric's own lengths times those, so it works at
 any tension.
 
+Whatever the map, Antarctica is knitted in at the foot of every piece
+(`src/earth/tail.ts`). Left alone the maps end their pieces anywhere from
+the Southern Ocean (evenly spread, about 56S) to the ice shelves (the
+fitted conformal map's cuffs, 78S). So each piece below the yoke - the body
+and each sleeve - is left as its map has it down to 15 cm above its last
+plain round, and from there stretched south so that round reaches 80S, the
+rib past it moved on as far. The stretch grows steadily, from none at 15 cm
+to the most at the hem (each latitude pushed south by the square of how far
+it is through the stretch), so the latitude runs on down the piece with no
+kink where it begins. A piece already that far south is left alone. It
+reads only the latitudes the map gives, so it is one rule for every map;
+it stops short of the pole so that Antarctica is a band a few centimetres
+deep, not the whole foot of the jumper.
+
 The projection is in the link, left off for the conformal one; a seam under
 the arms is an s with the ice caps' i, the first map's seams down the sides a d. A **test
 sphere** can stand in for the Earth, every place its own colour - hue round
@@ -201,10 +215,7 @@ and where the jumper is tight the skin showed through.
   globe within 23.44 degrees of the top, whatever of it the yoke covers -
   the colour of its pole; for the hem, the commonest over the rib and the
   hole below it, each counting for half, so that with the ice caps the hem
-  is ice (`src/earth/ribs.ts`, `oneYarnARib` in `src/earth/dye.ts`). The
-  evenly spread map's hem stops in the Southern Ocean, short of Antarctica,
-  so that hole was mostly sea; its hem takes the commonest within the
-  jumper's own Antarctic circle instead, as the neck does within the Arctic.
+  is ice (`src/earth/ribs.ts`, `oneYarnARib` in `src/earth/dye.ts`).
 - **A plain neck**, if chosen: no rib - from the cast-on, on the main
   needles, straight into the short rows (a raglan knits one round first, to
   place its markers), the rib's rounds given to the yoke so it is as deep,

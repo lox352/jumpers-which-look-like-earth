@@ -1,52 +1,67 @@
+/** How far up from its last plain round each piece's stretch starts, in centimetres of knitting. */
+export const TAIL_CM = 15;
+/** How far south each piece's last plain round reaches, in degrees: Antarctica, short of the pole. */
+export const TAIL_SOUTH = 80;
+
 /**
- * PROTOTYPE. Antarctica at the foot of every piece, whatever the map: each
- * piece below the yoke - the body, each sleeve - left as its map has it down
- * to `cm` above its last plain round, and from there on to the pole by the
- * last plain round, the ribs past it held at the pole. The same rule for
- * every map: it reads only the latitudes the map gives.
+ * Antarctica at the foot of every piece, whatever the map. Each piece below
+ * the yoke - the body, each sleeve - is left as its map has it down to
+ * `cm` above its last plain round; from there it is stretched south so the
+ * last plain round reaches `south` degrees, the ribs past it moved on as
+ * far, up to the pole. The same rule for every map: it reads only the
+ * latitudes the map gives, in the jumper's own frame.
  *
- * `smooth`: the stretch grows steadily from none at `cm` up to the most at
- * the hem - each latitude t of the way from where it starts to the hem's
- * pushed south by t squared of what it takes to reach `to` degrees south,
- * the pole or short of it - so the
- * latitude runs on down the jumper with no kink where the stretch begins.
- * Without it, all the stretch at once from `cm` down (a kink there).
+ * The stretch grows steadily, from none where it starts to the most at the
+ * hem: a latitude t of the way from where it starts to the last round's is
+ * pushed south by t squared of what it takes to get there, so the latitude
+ * runs on down the piece with no kink where the stretch begins. A piece
+ * whose last round already reaches `south` is left alone. Longitudes are
+ * kept; each direction stays a unit vector.
  */
 export const polarTail = (
   fabric: { dir: Float32Array; piece: Uint8Array; round: Int32Array },
   rib: Int32Array,
   rowCm: number,
-  { cm = 10, smooth = false, to = 90 }: { cm?: number; smooth?: boolean; to?: number } = {},
+  { cm = TAIL_CM, south = TAIL_SOUTH }: { cm?: number; south?: number } = {},
 ): Float32Array => {
   const n = fabric.piece.length;
   const lat = new Float64Array(n);
   for (let i = 0; i < n; i++) lat[i] = Math.asin(Math.max(-1, Math.min(1, fabric.dir[i * 3 + 2])));
   const out = fabric.dir.slice();
   const pole = -Math.PI / 2;
-  // How far south the hem goes, in degrees: the pole, or short of it to show less of Antarctica. A hem already as far south is left alone.
-  const south = (-to * Math.PI) / 180;
-  for (const piece of [1, 2, 3]) {
-    // Its plain rounds, from the top down by their mean latitude.
-    const sum = new Map<number, [number, number]>();
-    for (let i = 0; i < n; i++) {
-      if (fabric.piece[i] !== piece || rib[i] >= 0) continue;
-      const s = sum.get(fabric.round[i]) ?? [0, 0];
-      sum.set(fabric.round[i], [s[0] + lat[i], s[1] + 1]);
-    }
-    const means = [...sum.values()].map(([a, c]) => a / c).sort((a, b) => b - a);
+  const goal = (-south * Math.PI) / 180;
+  // Each piece's plain rounds' mean latitudes.
+  const sums = new Map<number, Map<number, [number, number]>>();
+  for (let i = 0; i < n; i++) {
+    const piece = fabric.piece[i];
+    if (piece === 0 || rib[i] >= 0) continue;
+    const rounds = sums.get(piece) ?? sums.set(piece, new Map()).get(piece)!;
+    const s = rounds.get(fabric.round[i]);
+    if (s) {
+      s[0] += lat[i];
+      s[1]++;
+    } else rounds.set(fabric.round[i], [lat[i], 1]);
+  }
+  // Each piece's stretch: where it starts, where its last round is and how much further south that goes.
+  const stretch = new Map<number, { start: number; end: number; by: number }>();
+  for (const [piece, rounds] of sums) {
+    // From the top down.
+    const means = [...rounds.values()].map(([a, c]) => a / c).sort((a, b) => b - a);
     if (means.length < 2) continue;
     const end = means[means.length - 1];
-    const from = means[Math.max(0, means.length - 1 - Math.round(cm / rowCm))];
-    if (from <= end || (smooth && end <= south)) continue;
-    for (let i = 0; i < n; i++) {
-      if (fabric.piece[i] !== piece || lat[i] >= from) continue;
-      const t = Math.min(1, (from - lat[i]) / (from - end));
-      const l = smooth ? Math.max(pole, lat[i] - (end - south) * t * t) : from + t * (pole - from);
-      const k = Math.cos(l) / (Math.cos(lat[i]) || 1e-9);
-      out[i * 3] = fabric.dir[i * 3] * k;
-      out[i * 3 + 1] = fabric.dir[i * 3 + 1] * k;
-      out[i * 3 + 2] = Math.sin(l);
-    }
+    const start = means[Math.max(0, means.length - 1 - Math.round(cm / rowCm))];
+    if (start > end && end > goal) stretch.set(piece, { start, end, by: end - goal });
+  }
+  for (let i = 0; i < n; i++) {
+    const s = stretch.get(fabric.piece[i]);
+    if (!s || lat[i] >= s.start) continue;
+    // How far from where the stretch starts to the last round: the ribs past it are pushed as far as it is.
+    const t = Math.min(1, (s.start - lat[i]) / (s.start - s.end));
+    const l = Math.max(pole, lat[i] - s.by * t * t);
+    const k = Math.cos(l) / (Math.cos(lat[i]) || 1e-9);
+    out[i * 3] = fabric.dir[i * 3] * k;
+    out[i * 3 + 1] = fabric.dir[i * 3 + 1] * k;
+    out[i * 3 + 2] = Math.sin(l);
   }
   return out;
 };

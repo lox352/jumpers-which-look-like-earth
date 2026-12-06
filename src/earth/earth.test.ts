@@ -263,30 +263,6 @@ describe("the neck's and the hem's holes", () => {
       expect(counts[one[0]]).toBe(Math.max(...counts));
     }
   });
-
-  it("make the hem, asked to, the yarn commonest within its Antarctic circle alone, as the neck is", () => {
-    const { knitted } = knit({ construction: "raglan", size: "m", tension: defaultTension });
-    const fabric = fabricOf(knitted.knitting, 10 / 28 / 2, hangFor("raglan", "m"));
-    const { rib } = ribsOf(knitted.knitting, fabric.index, fabric.ids.length);
-    const hem = rib[[...rib.keys()].find((i) => fabric.piece[i] === PIECES.indexOf("body") && rib[i] >= 0)!];
-    // A hem stopping in the Southern Ocean, as the evenly spread map's does: 53 to 62 degrees south.
-    const lat = Float32Array.from(fabric.lat, (l, i) => (rib[i] === hem ? -55 : l));
-    const holes = ribHoles({ ...fabric, lat }, rib, { hemAlone: true });
-    const south = Math.sin((ARCTIC_CIRCLE * Math.PI) / 180);
-    for (let k = 0; k < holes.group.length; k++) if (holes.group[k] === hem) expect(holes.dir[k * 3 + 2]).toBeLessThanOrEqual(-south + 1e-6);
-    expect(holes.alone[hem]).toBe(1);
-    const cells = globeWith(globe(), { iceCaps: true, newZealand: true });
-    for (const earth of [facing(0, 15), facing(20, 15), facing(-30, 20), facing(10, 100, 40)]) {
-      const caps = dye(holes, earth, cells);
-      const counts = [0, 0, 0, 0];
-      for (let k = 0; k < caps.length; k++) if (holes.group[k] === hem) counts[caps[k]]++;
-      const one = oneYarnARib(dye(fabric, earth, cells), rib, undefined, { yarns: caps, groups: holes.group, alone: holes.alone });
-      expect(counts[one[[...rib.keys()].find((i) => rib[i] === hem)!]]).toBe(Math.max(...counts));
-    }
-    // Upright, that is Antarctica's ice.
-    const upright = oneYarnARib(dye(fabric, facing(0, 15), cells), rib, undefined, { yarns: dye(holes, facing(0, 15), cells), groups: holes.group, alone: holes.alone });
-    expect(upright[[...rib.keys()].find((i) => rib[i] === hem)!]).toBe(Yarn.Ice);
-  });
 });
 
 describe("the map's choices", () => {
