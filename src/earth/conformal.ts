@@ -212,7 +212,8 @@ export const conformal = (g: Garment, options: ConformalOptions = {}): Conformal
   if (options.coarse && options.coarse.count < g.count) {
     const coarse = options.coarse;
     const found = conformal(coarse, { ...options, coarse: undefined, positions: transferShape(coarse, g, positions) });
-    const directions = transferShape(g, coarse, found.directions);
+    // The Earth cut down each sleeve's underarm, where its rounds begin: nothing taken across it.
+    const directions = transferShape(g, coarse, found.directions, (piece) => piece === Piece.SleeveLeft || piece === Piece.SleeveRight);
     for (let s = 0; s < g.count; s++) {
       if (g.kind[s] === Kind.Rib) { directions[3 * s] = directions[3 * s + 1] = directions[3 * s + 2] = 0; continue; }
       const l = Math.hypot(directions[3 * s], directions[3 * s + 1], directions[3 * s + 2]) || 1;
