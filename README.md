@@ -5,7 +5,9 @@ A designer for Fair Isle jumpers with the whole Earth knitted round them, at
 round yoke, a fitted yoke or a raglan, a size and a tension; turn the Earth
 inside the jumper by dragging it; and knit it from the charts. Walking
 round it, two fingers (or the right mouse button) move it across the view,
-and a pinch zooms; Front, Side and Back bring it back to the middle.
+and a pinch zooms; Front, Side and Back, along the top of the view, bring
+it back to the middle, and the Body box beside them shows or hides the body
+it is worn on.
 
     npm install
     npm run dev       # the site, at http://localhost:5173
@@ -68,12 +70,11 @@ as each is knitted. The engine's new words for all this - a later cast-on,
 setting a piece aside, taking held stitches up part way round, a graft - and
 why each is as it is are in `docs/bottom-up.md`.
 
-A visit not by a link offers to start with where you are in the middle of
-the chest. A card of its own says why first, as a browser's own question
-cannot be given the page's words, and only its button asks the browser -
-offered each time, even where the browser has already said yes, so that
-every fresh visit starts the same. The place is rounded to the nearest
-degree, and turned down or not given, the Earth stays as it was
+The locate button, at the foot of the view as a map app has it, turns the
+Earth to put where you are in the middle of the chest. Only a tap on it asks
+the browser, and the button says why when hovered. The place is rounded to
+the nearest degree, and turned down or not given, the Earth stays as it was;
+where the browser has refused, the button is not shown
 (`src/ui/whereYouAre.ts`).
 
 ## How the Earth goes on the jumper
@@ -111,8 +112,9 @@ knitting out so. The ribs are left out of the maps, as the space site knits
 them plain; here each rib takes the direction of the nearest mapped stitch
 up or down its column, and is then one yarn.
 
-The conformal map has a third way under the arms: the site's first map,
-worked out from the knitting round by round, not fitted to it. Longitude is
+The conformal map has a third way under the arms, and a fresh design starts
+with it: the site's first map, worked out from the knitting round by round,
+not fitted to it. Longitude is
 where a stitch's column comes from round the neck, the middle of the front
 at 0, the sleeves taking the longitudes over the shoulders and the body the
 rest (`src/earth/fabric.ts`) - so the Earth is cut down each side of the
@@ -209,7 +211,8 @@ and where the jumper is tight the skin showed through.
   on the ribbed one instead, as settled it had stretched to 62cm round - but
   that was the solver stopping short, not the neck (see
   `experiments/settle/README.md`).
-- **The fitted yoke is the default**: of the three, its rounds come nearest
+- **A raglan is the default**, with the Earth's seams down the sides, though
+  the fitted yoke fits best: of the three, its rounds come nearest
   the room a body needs at each depth of the yoke - the root mean square of
   the log of each sector's room over its stitches (`Shaper.unevenness` in
   `src/knitting/fitted/body.ts`) at 28 x 32, the mean over the yoke's
@@ -226,7 +229,14 @@ and where the jumper is tight the skin showed through.
 - **Two yarns a round**, if chosen, knits the desert as land and chooses
   each round's two from sea, land and ice: with the desert among them, the
   sand took the desert belts' rounds from the green and broke up the
-  continents (`twoARound` in `src/earth/dye.ts`).
+  continents. Each patch of the Earth - a run of one yarn, stitch touching
+  stitch - changes yarn whole or not at all: choosing round by round
+  striped a continent wherever it crossed rounds that chose differently,
+  the Cape knitted white where Antarctica shared its rounds round the back.
+  Where a round has all three, the ice goes to land, mostly - Antarctica
+  turns green where a continent is level with it - and the land to ice only
+  where it is a scrap, an island in the ice. The ribs keep their own yarn
+  (`twoARound` in `src/earth/dye.ts`).
 - **Raglan lines.** Each is a bar of two plain stitches with its marker down
   the middle, the increases worked just outside it (`src/design/grade.ts`).
 - **Desert one side of 54 degrees, ice the other.** The line crosses

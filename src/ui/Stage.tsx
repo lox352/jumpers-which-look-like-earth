@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { specOf } from "../design/grade";
 import type { Knitted } from "./knitted";
 import { type BodyMesh, type KnittingMesh, bodyMesh, buildKnitting } from "./knitting3d";
 import { type Mat3, type Vec3, aboutPoles, axisAngle, fromWorld, multiply } from "../earth/rotation";
@@ -12,6 +13,26 @@ export interface View {
 }
 
 export type DragMode = "earth" | "jumper";
+
+/**
+ * What the camera is fitted round on a body, in the knitting's units: the
+ * body as wide and as deep as it is from its neck to where the size's hem
+ * comes, and from a little above the neck down to the hem - the same for
+ * every construction of a size, as the body is. The body's own centimetres
+ * have the notch of the neck at 0 (see knitting3d's bodyMesh).
+ */
+const bodyFrame = (body: BodyMesh, size: string, cmPerUnit: number): THREE.Box3 => {
+  const { yokeDepthCm, bodyLengthCm } = specOf(size).finished;
+  const [top, hem] = [4, -(yokeDepthCm + bodyLengthCm)];
+  const box = new THREE.Box3();
+  const p = body.positions;
+  const at = new THREE.Vector3();
+  for (let i = 0; i < p.length; i += 3) if (p[i + 1] <= 0 && p[i + 1] >= hem) box.expandByPoint(at.set(p[i], p[i + 1], p[i + 2]));
+  if (box.isEmpty()) return box;
+  box.min.y = hem;
+  box.max.y = top;
+  return new THREE.Box3(box.min.divideScalar(cmPerUnit), box.max.divideScalar(cmPerUnit));
+};
 
 /**
  * The jumper drawn for a card, the picture a link to its design shows where
@@ -60,9 +81,11 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
     knitting?: KnittingMesh;
     body?: THREE.Mesh;
     target: THREE.Vector3;
-    /** The middle of the jumper, which the camera looks at until it is moved off it. */
+    /** The middle of the jumper - of the body it is worn on, where it is - which the camera looks at until it is moved off it. */
     centre: THREE.Vector3;
     radius: number;
+    /** Whether the camera has been fitted round anything yet. */
+    framed: boolean;
     yaw: number;
     pitch: number;
     zoom: number;
@@ -86,7 +109,7 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
     key.position.set(-0.5, 0.8, 1);
     camera.add(key);
     scene.add(camera);
-    const state = { renderer, scene, camera, target: new THREE.Vector3(), centre: new THREE.Vector3(), radius: 60, yaw: 0, pitch: 6 * DEG, zoom: 1, dirty: true, place: () => {} };
+    const state = { renderer, scene, camera, target: new THREE.Vector3(), centre: new THREE.Vector3(), radius: 60, framed: false, yaw: 0, pitch: 6 * DEG, zoom: 1, dirty: true, place: () => {} };
     three.current = state;
 
     const place = () => {
@@ -318,7 +341,7 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
     };
   }, []);
 
-  // A new jumper: new stitches, and the camera fitted round them.
+  // A new jumper: new stitches.
   useEffect(() => {
     const state = three.current;
     if (!state || !knitted) return;
@@ -329,14 +352,28 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
     const knitting = buildKnitting(knitted);
     state.scene.add(knitting.group);
     state.knitting = knitting;
-    const box = new THREE.Box3();
-    for (let i = 0; i < knitted.stitchCount; i++) box.expandByPoint(v(knitted.at, i));
+    state.dirty = true;
+  }, [knitted]);
+
+  // The camera fitted round the jumper - round the body it is worn on, where it is, so that changing the
+  // construction, the neck or the way it is knitted leaves the body where it was and changes only the jumper.
+  // Fitted again only when the frame changes: a size, a tension, or the body coming.
+  useEffect(() => {
+    const state = three.current;
+    if (!state || !knitted) return;
+    // Worn, with its body still to come: as it was, if it has been fitted once, rather than round this jumper and then the body.
+    if (knitted.worn && !body && state.framed) return;
+    state.framed = true;
+    const box = knitted.worn && body ? bodyFrame(body, knitted.choice.size, knitted.cmPerUnit) : new THREE.Box3();
+    if (box.isEmpty()) for (let i = 0; i < knitted.stitchCount; i++) box.expandByPoint(v(knitted.at, i));
     const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const radius = sphere.radius * 0.82;
+    if (state.centre.distanceTo(sphere.center) < 1e-3 * radius && Math.abs(state.radius - radius) < 1e-3 * radius) return;
     state.centre.copy(sphere.center);
     state.target.copy(sphere.center);
-    state.radius = sphere.radius * 0.82;
+    state.radius = radius;
     state.place();
-  }, [knitted]);
+  }, [knitted, body]);
 
   // The colours, every time the Earth turns.
   useEffect(() => {

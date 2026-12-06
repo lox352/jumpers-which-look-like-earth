@@ -167,9 +167,43 @@ button {
 .stage-canvas:active {
   cursor: grabbing;
 }
+/* Along the top of the view: where to look from, and whether the body is shown. */
+.stage-top {
+  position: absolute;
+  top: 12px;
+  left: 20px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+.stage-top > * {
+  pointer-events: auto;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 6px 9px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+.check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
 .hint {
   position: absolute;
-  top: 14px;
+  top: 56px;
   left: 20px;
   margin: 0;
   font-size: 13px;
@@ -181,7 +215,7 @@ button {
 }
 .status {
   position: absolute;
-  top: 14px;
+  top: 56px;
   right: 20px;
   margin: 0;
   padding: 4px 12px;
@@ -198,7 +232,7 @@ button {
 /* The offer to start with where you are. */
 .where {
   position: absolute;
-  top: 44px;
+  top: 86px;
   left: 20px;
   z-index: 2;
   max-width: 330px;
@@ -282,6 +316,30 @@ button {
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
+}
+/* Where you are: a map's locate button. */
+.locate {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  color: var(--ink);
+  box-shadow: 0 6px 16px -10px rgba(28, 27, 24, 0.5);
+}
+.locate:hover {
+  background: var(--paper-2);
+}
+.locate.finding svg {
+  animation: locating 1s ease-in-out infinite alternate;
+}
+@keyframes locating {
+  to {
+    opacity: 0.25;
+  }
 }
 .seg {
   display: inline-flex;
@@ -807,8 +865,17 @@ button {
   .hint span {
     display: none;
   }
+  .stage-top {
+    left: 12px;
+    right: 12px;
+  }
+  .hint {
+    top: 54px;
+    left: 12px;
+    right: 12px;
+  }
   .where {
-    top: 72px;
+    top: 100px;
     left: 12px;
     right: 12px;
     max-width: none;
@@ -1108,11 +1175,6 @@ button {
   position: relative;
   min-height: 0;
   background: radial-gradient(ellipse at 50% 42%, #fbf8f2 0%, var(--paper) 55%, #e6dfd1 100%);
-}
-.so-far-sides {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
 }
 .so-far-side {
   overflow-y: auto;

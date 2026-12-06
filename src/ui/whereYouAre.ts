@@ -1,13 +1,11 @@
 /**
- * Where you are, to start the Earth with it in the middle of the chest.
+ * Where you are, to turn the Earth so that it is in the middle of the chest.
  *
- * Offered on a visit that did not come by a link - each one, as nothing of
- * a visit is kept for the next: a card of the page's own says why first,
- * since a browser's own question about a page knowing where you are cannot
- * be given words of the page's - and only the card's button asks the
- * browser. Turned down, or not answered by the browser, the Earth stays as
- * it was. Once the page has loaded its design is in its link, so a reload
- * does not offer again.
+ * Asked for only at a tap on the view's locate button, as a map app has it:
+ * the browser's own question follows the tap, and the button's title says
+ * what the place is used for. Turned down, or not answered by the browser,
+ * the Earth stays as it was; where the browser has refused, the button is
+ * not shown.
  */
 
 /** What the browser will say if asked: already allowed, refused, or it will ask. Undefined where it cannot tell. */
