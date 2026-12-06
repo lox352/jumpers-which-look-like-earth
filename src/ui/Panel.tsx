@@ -3,6 +3,8 @@ import { constructions, directions, sizes, type Construction } from "../design/g
 import { describe, facing } from "../earth/rotation";
 import type { Knitted } from "./knitted";
 import { type Design, defaultDesign, defaultYarnNames, defaultYarns, places, projections, sleevesOf, sleeveWays, toHash } from "./state";
+import { SendNote } from "./SendNote";
+import { canSendNotes } from "./note";
 
 interface Props {
   design: Design;
@@ -350,6 +352,13 @@ export function Panel({ design, change, knitted, yarnCounts, stats, testSphere, 
         </button>
         <p className="note">Nothing is kept between visits but the link: copy it to come back to this design.</p>
       </section>
+
+      {canSendNotes() && (
+        <section className="say">
+          <SendNote className="link" about="this design" link={() => location.href} />
+          <p className="note">Something not right, an idea, or a jumper you've knitted: it goes to the site's maker.</p>
+        </section>
+      )}
     </aside>
   );
 }

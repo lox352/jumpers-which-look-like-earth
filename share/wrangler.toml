@@ -1,0 +1,22 @@
+# The link maker, at share.whichlooklike.earth: see src/worker.ts, and the README.
+name = "jumpers-share-earth"
+main = "src/worker.ts"
+compatibility_date = "2026-11-24"
+workers_dev = false
+routes = [{ pattern = "share.whichlooklike.earth", custom_domain = true }]
+
+[vars]
+SITE = "https://jumpers.whichlooklike.earth"
+NAME = "Jumpers which look like Earth"
+HERE = "https://share.whichlooklike.earth"
+
+# Cards one visitor can send a minute: plenty to share with, too few to fill the database.
+[[ratelimits]]
+name = "MAKING"
+namespace_id = "1002"
+simple = { limit = 12, period = 60 }
+
+[[d1_databases]]
+binding = "DB"
+database_name = "jumpers-share-earth"
+database_id = "00000000-0000-0000-0000-000000000000"

@@ -268,10 +268,62 @@ that):
 - `src/design`: the three constructions, graded across eight sizes.
 - `src/earth`: the globe in four yarns, the map onto the jumper, the turn.
 - `src/ui`: the page. Knitting runs in a worker (`knit.worker.ts`).
+- `share/`: the link maker, a Cloudflare Worker of its own, apart from the
+  site (see "Links, and notes from those who use it").
 
 `experiments/settle` is the offline work behind the map: the body, the
 settling, the comparisons. Its own README says how to run it; nothing in it
 is shipped.
+
+## Links, and notes from those who use it
+
+A link to the site, posted in a chat or a feed, shows `public/card.jpg`
+(the tags in `index.html`): the default design, from the front and the
+back. The site draws it itself: with `npm run dev`, `window.__card()` on
+the design page gives the card of the design on screen, as a data URL.
+
+A link to a design shows that design. The site keeps a design after the
+`#` in its address, which nothing reading a link for its preview ever
+sees, so Copy link draws the design's card (`src/ui/card.ts`, with the
+stage's own renderer: the jumper without the body, from the front and the
+back) and sends it, with the design and a line about it, to the link
+maker in `share/`, at `share.whichlooklike.earth`. That keeps them and
+answers with a link of its own, whose page has the design's name, its line
+and its card for the preview, and sends a person straight on to the
+design (`src/ui/share.ts`). If the link maker can't be reached in a few
+seconds, Copy link gives the site's own link, as it always did.
+
+The link maker is a Cloudflare Worker (`share/src/worker.ts`) keeping the
+cards in a D1 database (`share/schema.sql`). It takes a card only from the
+site's own pages (by their `Origin`, or from `localhost` while the site is
+worked on), only a 1200 × 630 JPEG under 400 KB, with a design in the
+site's own address format and plain words of a set length, and no more
+than 12 a minute from one visitor. A link is named by a hash of all it
+holds, so nothing sent changes a link already made. All the same, a
+script made to look like the site can have it keep a picture of its own:
+to take one down, delete its row (below); the edge keeps its page up to an
+hour longer.
+
+```sh
+cd share
+npx wrangler dev --var HERE:http://127.0.0.1:8787 --var SITE:http://localhost:5173   # and VITE_SHARE=http://127.0.0.1:8787 npm run dev
+npx wrangler deploy                                        # with a Cloudflare API token
+npx wrangler d1 execute jumpers-share-earth --remote --command "DELETE FROM cards WHERE id = 'abcdefghijkl'"
+```
+
+The first time, `npx wrangler d1 create jumpers-share-earth` gave the
+`database_id` in `share/wrangler.toml`, and `npx wrangler d1 execute
+jumpers-share-earth --remote --file schema.sql` made its table. `wrangler
+deploy` sets up `share.whichlooklike.earth` itself, the domain being on
+Cloudflare.
+
+"Send a note", on the design page and a knit's page, opens a short form
+(`src/ui/SendNote.tsx`) whose note Web3Forms sends on by email to the
+address its access key was made for, with the link to the design or the
+knit if the box is left ticked. The address is never in the site, only the
+key (`src/ui/note.ts`), which is no secret: it sends to that one inbox and
+nowhere else. Without a key there is no form; `VITE_NOTE_KEY` gives one
+while the site is worked on.
 
 ## Deploying
 

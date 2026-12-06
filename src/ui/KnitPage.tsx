@@ -5,6 +5,8 @@ import { type BodyMesh, loadBody } from "./knitting3d";
 import { askToKeep, deleteProject, fromLink, getProject, linkOf, pin, type Project, saveProject, summary, unpin } from "./projects";
 import { type Design, toHash } from "./state";
 import { useKnit } from "./useKnit";
+import { SendNote } from "./SendNote";
+import { canSendNotes } from "./note";
 import { notKnitted } from "./knitted";
 
 const DEG = Math.PI / 180;
@@ -305,6 +307,12 @@ function SoFar({ project: p, update, knitted, yarnOf, corrections, takeCorrectio
             <a href={`./${toHash(p.design)}`}>Make a copy to change the design</a>
             <small>Opens the design as it was cast on, to change and cast on as a new knit. This one stays as it is.</small>
           </li>
+          {canSendNotes() && (
+            <li>
+              <SendNote about="this knit" link={() => location.href} />
+              <small>Something wrong in its charts, or an idea: it goes to the site's maker, with this knit's link if you like, which shows how far it has got.</small>
+            </li>
+          )}
           <li>
             <button
               type="button"
