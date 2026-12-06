@@ -8,7 +8,7 @@
  */
 
 /** The site's Web3Forms access key: see above, and the README. */
-const KEY = "";
+const KEY = "baa77865-e74b-446f-a62d-ee8dc2fa2ca1";
 
 /** Who a note is from, in its email's subject and sender. */
 const SITE = "Jumpers which look like Earth";
