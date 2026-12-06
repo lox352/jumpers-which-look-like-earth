@@ -227,17 +227,22 @@ and where the jumper is tight the skin showed through.
 
   It takes the columns as running straight down from the neck, which is
   hardest on the raglan, whose columns turn at its lines.
-- **Two yarns a round**, if chosen, knits the desert as land and chooses
-  each round's two from sea, land and ice: with the desert among them, the
-  sand took the desert belts' rounds from the green and broke up the
-  continents. Each patch of the Earth - a run of one yarn, stitch touching
-  stitch - changes yarn whole or not at all: choosing round by round
-  striped a continent wherever it crossed rounds that chose differently,
-  the Cape knitted white where Antarctica shared its rounds round the back.
-  Where a round has all three, the ice goes to land, mostly - Antarctica
-  turns green where a continent is level with it - and the land to ice only
-  where it is a scrap, an island in the ice. The ribs keep their own yarn
-  (`twoARound` in `src/earth/dye.ts`).
+- **Two yarns a round**, if chosen, knits the desert as land and each round
+  in the sea and one other: with the desert among them, the sand took the
+  desert belts' rounds from the green and broke up the continents. The sea
+  stays the sea and the land the land; only the ice changes. Ice that shares
+  no round with land stays ice - Antarctica round the hem, in rounds of its
+  own - and ice that does is knitted as land, as Antarctica is where a
+  continent is level with it. It changes a sheet at a time: choosing round
+  by round striped whatever crossed rounds that chose differently, the Cape
+  knitted white where Antarctica shared its rounds round the back. So rounds
+  are taken together where ice runs from one into the next, stitch into
+  stitch, and a group's ice is knitted as land if any of its rounds has
+  land. The ribs keep their own yarn (`twoARound` in `kernel/src/two.rs`).
+  An island level with the ice is land, and takes the ice with it: a rule a
+  patch at a time, each run of one yarn found stitch by stitch, turned such
+  a scrap to ice instead, and a lake to land, but cost seven times as much
+  to work out at every turn of the Earth.
 - **Raglan lines.** Each is a bar of two plain stitches with its marker down
   the middle, the increases worked just outside it (`src/design/grade.ts`).
 - **Desert one side of 54 degrees, ice the other.** The line crosses

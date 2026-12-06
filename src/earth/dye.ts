@@ -25,13 +25,14 @@ export interface Links {
 }
 
 /**
- * The same, kept to Fair Isle's two yarns a round, and every patch of the
- * Earth in one yarn (kernel/src/two.rs): the jumper taken a patch at a time -
- * each run of one yarn, stitch touching stitch along the rounds and up them -
- * and where a round has sea, land and ice, one of them goes, every patch of
- * it in the round. The desert is knitted as land. Each rib keeps its yarn.
+ * The same, kept to Fair Isle's two yarns a round: the sea and one other
+ * (kernel/src/two.rs). The desert is knitted as land, and the sea and the
+ * land stay as they are: ice that shares no round with land stays ice, and
+ * ice that does is knitted as land, a sheet at a time - its rounds taken
+ * together where ice runs from one into the next - so it is never striped.
+ * Each rib keeps its yarn.
  */
-export const twoARound = (fabric: Pick<Fabric, "round" | "rounds">, yarns: Uint8Array, links: Links, out = new Uint8Array(yarns.length)): Uint8Array =>
+export const twoARound = (fabric: Pick<Fabric, "round" | "rounds">, yarns: Uint8Array, links: Pick<Links, "below" | "rib">, out = new Uint8Array(yarns.length)): Uint8Array =>
   kernel.twoARound(fabric.round, fabric.rounds, yarns, links, out);
 
 /** How many rounds want more than two yarns, and how many stitches keeping to two changes. */

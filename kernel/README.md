@@ -26,9 +26,11 @@ has: no SIMD, which Safari has only from 16.4.
 
 ## The same as the TypeScript
 
-Each function was ported from the TypeScript it replaced with the same sums
-in the same order, and gives the same bytes: the same yarn for every stitch
-of every baked shape and map, and the same fitted maps to the last bit, the
-solvers' steps included. Rust neither fuses a multiply and an add nor
-reorders floating point, so a change that keeps the order keeps that; summing
-in another order - in parallel, say - changes the maps' last bits.
+Each function but two yarns a round was ported from the TypeScript it
+replaced with the same sums in the same order, and gives the same bytes: the
+same yarn for every stitch of every baked shape and map, and the same fitted
+maps to the last bit, the solvers' steps included. Rust neither fuses a
+multiply and an add nor reorders floating point, so a change that keeps the
+order keeps that; summing in another order - in parallel, say - changes the
+maps' last bits. Two yarns a round was ported so too, then made simpler and
+quicker (see its notes, and the README's).

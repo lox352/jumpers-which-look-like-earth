@@ -15,7 +15,7 @@ export interface Exports {
   dye(dir: number, n: number, m: number, cells: number, out: number): void;
   cellOf(ex: number, ey: number, ez: number): number;
   oneYarnARib(yarns: number, groups: number, n: number, out: number, hasHoles: number, holeYarns: number, holeGroups: number, h: number, alone: number, aloneN: number): void;
-  twoARound(yarns: number, n: number, round: number, rounds: number, next: number, below: number, rib: number, out: number): void;
+  twoARound(yarns: number, n: number, round: number, rounds: number, below: number, rib: number, out: number): void;
   lsNew(m: number, n: number, entries: number): number;
   lsStart(ls: number): number;
   lsColumn(ls: number): number;
@@ -100,15 +100,14 @@ export const kernelOf = (instance: WebAssembly.Instance) => {
   };
 
   /** Kept to two yarns a round, a patch of one yarn at a time: see kernel/src/two.rs. */
-  const twoARound = (round: Int32Array, rounds: number, yarns: Uint8Array, links: { next: Int32Array; below: Int32Array; rib: Int32Array }, out: Uint8Array) => {
+  const twoARound = (round: Int32Array, rounds: number, yarns: Uint8Array, links: { below: Int32Array; rib: Int32Array }, out: Uint8Array) => {
     const n = yarns.length;
-    const [pYarns, pRound, pNext, pBelow, pRib, pOut] = layout(n, 4 * n, 4 * n, 4 * n, 4 * n, n);
+    const [pYarns, pRound, pBelow, pRib, pOut] = layout(n, 4 * n, 4 * n, 4 * n, n);
     new Uint8Array(bytes(), pYarns, n).set(yarns);
     new Int32Array(bytes(), pRound, n).set(round.subarray(0, n));
-    new Int32Array(bytes(), pNext, n).set(links.next.subarray(0, n));
     new Int32Array(bytes(), pBelow, n).set(links.below.subarray(0, n));
     new Int32Array(bytes(), pRib, n).set(links.rib.subarray(0, n));
-    k.twoARound(pYarns, n, pRound, rounds, pNext, pBelow, pRib, pOut);
+    k.twoARound(pYarns, n, pRound, rounds, pBelow, pRib, pOut);
     out.set(new Uint8Array(bytes(), pOut, n));
     return out;
   };
