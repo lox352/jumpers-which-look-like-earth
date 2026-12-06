@@ -7,8 +7,10 @@ import type { Design } from "./state";
  * A design's card: the picture a link to it shows wherever it is posted -
  * the jumper from in front and from behind, side by side on the site's
  * paper, under a stripe of its four yarns, with the site's name in the
- * corner. Drawn in the browser from the jumper on screen when a link is
- * made, so it is the design itself, whatever its Earth and yarns.
+ * corner. The link maker draws each design's as its link is read (share/),
+ * from every jumper's shape drawn ahead of time by this very code
+ * (share/bake): drawCard is the card's layout, and cardWords what a link's
+ * preview says under it.
  */
 
 export const CARD = { width: 1200, height: 630 } as const;

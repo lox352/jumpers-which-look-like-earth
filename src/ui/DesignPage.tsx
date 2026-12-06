@@ -5,8 +5,8 @@ import { ChartPage } from "./ChartPage";
 import { Globe } from "./Globe";
 import { Panel } from "./Panel";
 import { type DragMode, type Snapshot, Stage, type View } from "./Stage";
-import { cardWords, drawCard } from "./card";
-import { copyWhenMade, linkWithCard } from "./share";
+import { drawCard } from "./card";
+import { shareLink } from "./share";
 import { type BodyMesh, loadBody } from "./knitting3d";
 import { useKnit } from "./useKnit";
 import { notKnitted } from "./knitted";
@@ -56,7 +56,7 @@ export function DesignPage() {
   const touch = useMemo(() => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches, []);
   const [view, setView] = useState<View>(FRONT_VIEW);
   const [facing, setFacing] = useState({ yaw: 0, pitch: 6 * DEG, at: 0 });
-  const [copied, setCopied] = useState<"no" | "making" | "yes">("no");
+  const [copied, setCopied] = useState(false);
   // The test sphere in the Earth's place: a way of seeing how the map is laid, not part of the design.
   const [testSphere, setTestSphere] = useState(false);
   // The body the jumper was settled on, shown under it unless asked not to.
@@ -158,21 +158,15 @@ export function DesignPage() {
   }, []);
 
   // A link whose preview, where it is posted, is the design's card: see share.
-  const copyLink = () => {
-    if (copied === "making") return;
-    const hash = toHash(design);
-    const plain = `${location.origin}${location.pathname}${hash}`;
-    const link = linkWithCard(plain, hash.slice(1), cardWords(design), drawCard(snapshot.current, design.yarns));
-    setCopied("making");
-    copyWhenMade(link)
-      .then(() => {
-        setCopied("yes");
-        window.setTimeout(() => setCopied("no"), 1800);
-      })
-      .catch(async () => {
-        setCopied("no");
-        window.prompt("Copy this link", await link);
-      });
+  const copyLink = async () => {
+    const link = shareLink(toHash(design));
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      window.prompt("Copy this link", link);
+    }
   };
 
   return (
@@ -200,8 +194,8 @@ export function DesignPage() {
           </a>
         )}
         {!castingOn && (
-          <button type="button" className="link" onClick={copyLink} aria-busy={copied === "making"}>
-            {copied === "making" ? "Making link…" : copied === "yes" ? "Link copied" : "Copy link"}
+          <button type="button" className="link" onClick={copyLink}>
+            {copied ? "Link copied" : "Copy link"}
           </button>
         )}
       </header>
