@@ -20,6 +20,7 @@ import type { Choice } from "../../src/design/grade";
 import { knitInWorker, spreadInWorker, type Knitted } from "../../src/ui/knitted";
 import { buildKnitting } from "../../src/ui/knitting3d";
 import { ribHoles } from "../../src/earth/ribs";
+import { mapped } from "../../src/earth/mapped";
 import { globe, globeWith } from "../../src/earth/globe";
 import { drawCard, CARD } from "../../src/ui/card";
 import { dye, oneYarnARib, twoARound } from "../../src/earth/dye";
@@ -149,10 +150,11 @@ const bake = async (choice: Choice) => {
   const holes: Record<string, { dir: string; group: string; alone: string; count: number }> = {};
   const dirs: Record<string, string> = {};
   for (const [name, dir] of Object.entries(variants)) {
-    const lat = Float32Array.from({ length: dir.length / 3 }, (_, i) => (Math.asin(Math.max(-1, Math.min(1, dir[i * 3 + 2]))) * 180) / Math.PI);
-    const h = ribHoles({ ...knitted.fabric, dir, lat }, knitted.rib);
+    // Laid as the site lays it, every piece's foot on Antarctica.
+    const m = mapped(knitted.fabric, knitted.rib, knitted.choice.tension.roundsPer10cm, dir);
+    const h = ribHoles(m, knitted.rib);
     holes[name] = { dir: b64(h.dir), group: b64(h.group), alone: b64(h.alone), count: h.group.length };
-    dirs[name] = b64(dir);
+    dirs[name] = b64(m.dir);
   }
   const { width, height } = CARD;
   const half = width / 2;
@@ -214,11 +216,10 @@ const yarnsFor = async (hash: string) => {
   const kind = design.projection === "radial" || first ? undefined : design.projection;
   const fitted = kind ? await spreadInWorker(choice, kind, () => {}) : undefined;
   const dir = first ? knitted.fabric.dir : fitted ? (sleeves === "seam" ? fitted.seam : fitted.folded) : knitted.radial;
-  const lat = Float32Array.from({ length: dir.length / 3 }, (_, i) => (Math.asin(Math.max(-1, Math.min(1, dir[i * 3 + 2]))) * 180) / Math.PI);
-  const mapped = { ...knitted.fabric, dir, lat };
+  const laid = mapped(knitted.fabric, knitted.rib, knitted.choice.tension.roundsPer10cm, dir);
   const cells = globeWith(globe(), { iceCaps: design.iceCaps, newZealand: design.newZealand });
-  const holes = ribHoles(mapped, knitted.rib);
-  const raw = oneYarnARib(dye(mapped, design.earth, cells), knitted.rib, undefined, { yarns: dye(holes, design.earth, cells), groups: holes.group, alone: holes.alone });
+  const holes = ribHoles(laid, knitted.rib);
+  const raw = oneYarnARib(dye(laid, design.earth, cells), knitted.rib, undefined, { yarns: dye(holes, design.earth, cells), groups: holes.group, alone: holes.alone });
   const yarnOf = design.twoARound ? twoARound(knitted.fabric, raw, knitted) : raw;
   return { yarns: b64(yarnOf), earth: design.earth, colours: design.yarns, variant: first ? "sides" : kind ? `${kind}-${sleeves}` : "radial" };
 };

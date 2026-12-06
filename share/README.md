@@ -30,7 +30,8 @@ it with three.js; here it is coloured instead, in a few milliseconds:
 
 1. **Baked** (`bake/bake.mjs`, `bake/bake.ts`): each of the 96 shapes - three
    constructions, eight sizes, two necks, two directions, at the site's own
-   tension - knitted, laid on the Earth by each of its six maps, and drawn
+   tension - knitted, laid on the Earth by each of its six maps as the site
+   lays it (`src/earth/mapped.ts`: each piece's foot on Antarctica), and drawn
    by the site's own code in a browser: each view three times, its stitches
    white, black and numbered, so that each pixel says which stitch it shows
    and how that stitch is lit there. A jumper at another tension is drawn
@@ -65,8 +66,10 @@ sharper. `design.test.ts` holds the Worker to the site: every kind of link
 read as the site reads it, with the same words and the same map.
 
 What it bakes must stay the site's card: the camera is Stage's snapshot's,
-the lights the stage's and the layout drawCard's. Change any of them, or
-how a jumper is knitted, laid out or mapped, and bake again:
+the lights the stage's and the layout drawCard's. The bake lays each map by
+the site's own step (`mapped` in `src/earth/mapped.ts`), so a change there
+reaches the cards without a change here. Change any of them, or how a jumper
+is knitted, laid out or mapped, and bake again:
 
 ```sh
 node share/bake/bake.mjs /tmp/bake                  # an hour or so; a shape already baked is kept

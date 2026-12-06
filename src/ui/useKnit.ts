@@ -3,7 +3,7 @@ import type { Choice } from "../design/grade";
 import { dye, oneYarnARib, twoARound, yarnStats } from "../earth/dye";
 import { globe, globeWith } from "../earth/globe";
 import { ribHoles } from "../earth/ribs";
-import { polarTail } from "../earth/tail";
+import { mapped as mappedBy } from "../earth/mapped";
 import { isLatest, knitInWorker, type Knitted, spreadInWorker } from "./knitted";
 import { type Design, sleevesOf } from "./state";
 
@@ -70,9 +70,7 @@ export const useKnit = (design: Design) => {
   const mapped = useMemo(() => {
     if (!knitted) return undefined;
     const mapDir = first ? knitted.fabric.dir : fittedReady ? (sleeves === "seam" ? fitted!.seam : fitted!.folded) : knitted.radial;
-    const dir = polarTail({ dir: mapDir, piece: knitted.fabric.piece, round: knitted.fabric.round }, knitted.rib, 10 / knitted.choice.tension.roundsPer10cm);
-    const lat = Float32Array.from({ length: dir.length / 3 }, (_, i) => (Math.asin(Math.max(-1, Math.min(1, dir[i * 3 + 2]))) * 180) / Math.PI);
-    return { ...knitted.fabric, dir, lat };
+    return mappedBy(knitted.fabric, knitted.rib, knitted.choice.tension.roundsPer10cm, mapDir);
   }, [knitted, first, fittedReady, fitted, sleeves]);
 
   // Each stitch's yarn: the Earth under it, the neck in the yarn commonest within the Arctic circle, each other rib in the yarn under most of it and of the hole it goes round, and kept to two a round if asked.
