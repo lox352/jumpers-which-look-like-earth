@@ -13,6 +13,17 @@ export interface View {
 
 export type DragMode = "earth" | "jumper";
 
+/**
+ * The jumper drawn for a card, the picture a link to its design shows where
+ * it is posted: from in front, or from behind at `yaw` a half turn, framed
+ * to the knitting with room round it, `width` by `height` pixels on nothing -
+ * the card lays its own ground under it. Without the body, as a jumper is
+ * shown for sale, so nothing but the knitting is in it. Drawn `scale` times
+ * over and shrunk, so its stitches are smooth. The view on screen is left as
+ * it was. Undefined until the jumper is there.
+ */
+export type Snapshot = (width: number, height: number, yaw: number, scale?: number) => HTMLCanvasElement | undefined;
+
 interface Props {
   knitted?: Knitted;
   /** Each stitch's yarn, as an index into the palette. */
@@ -31,6 +42,8 @@ interface Props {
   /** The body the jumper was settled on, and whether to show it. */
   body?: BodyMesh;
   showBody: boolean;
+  /** Given the way to draw the jumper for a card, while there is one: see Snapshot. */
+  snapshot?: { current: Snapshot | undefined };
 }
 
 const v = (a: Float32Array, i: number) => new THREE.Vector3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]);
@@ -38,7 +51,7 @@ const v = (a: Float32Array, i: number) => new THREE.Vector3(a[i * 3], a[i * 3 + 
 const DEG = Math.PI / 180;
 const PURL = 0.5;
 
-export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, onView, facing, body, showBody }: Props) {
+export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, onView, facing, body, showBody, snapshot }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const three = useRef<{
     renderer: THREE.WebGLRenderer;
@@ -56,8 +69,8 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
     dirty: boolean;
     place: () => void;
   }>();
-  const props = useRef({ mode, earth, onTurn, onView });
-  props.current = { mode, earth, onTurn, onView };
+  const props = useRef({ mode, earth, onTurn, onView, knitted, snapshot });
+  props.current = { mode, earth, onTurn, onView, knitted, snapshot };
 
   // The scene, once.
   useEffect(() => {
@@ -113,6 +126,50 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
       }
     };
     loop();
+
+    const draw: Snapshot = (width, height, yaw, scale = 2) => {
+      const knitted = props.current.knitted;
+      const drawn = three.current;
+      if (!knitted || !drawn?.knitting) return undefined;
+      // Framed to where the stitches lie: their middle, and how far they reach each way from it.
+      const box = new THREE.Box3();
+      for (let i = 0; i < knitted.stitchCount; i++) box.expandByPoint(v(knitted.at, i));
+      const centre = box.getCenter(new THREE.Vector3());
+      const reach = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+      const card = new THREE.PerspectiveCamera(16, width / height, 1, 4000);
+      const tan = Math.tan((card.fov * DEG) / 2);
+      // Far enough off that its height, and its width across the sleeves, both fit with room to spare.
+      const distance = Math.max(reach.y / tan, reach.x / (tan * card.aspect)) * 1.18 + reach.z;
+      card.position.set(centre.x + distance * Math.sin(yaw), centre.y, centre.z + distance * Math.cos(yaw));
+      card.lookAt(centre);
+      // Lit as the view on screen is, by a light that goes with the camera: this one's, not the screen's.
+      card.add(key.clone());
+      scene.add(card);
+      key.visible = false;
+      const { body } = drawn;
+      const shown = body?.visible ?? false;
+      if (body) body.visible = false;
+      const size = renderer.getSize(new THREE.Vector2());
+      const ratio = renderer.getPixelRatio();
+      renderer.setPixelRatio(1);
+      renderer.setSize(width * scale, height * scale, false);
+      renderer.render(scene, card);
+      const out = document.createElement("canvas");
+      out.width = width;
+      out.height = height;
+      const pen = out.getContext("2d")!;
+      pen.imageSmoothingQuality = "high";
+      pen.drawImage(renderer.domElement, 0, 0, width, height);
+      // All as it was, in the same moment, so the screen never shows the card's frame.
+      scene.remove(card);
+      key.visible = true;
+      if (body) body.visible = shown;
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(size.x, size.y);
+      renderer.render(scene, camera);
+      return out;
+    };
+    if (props.current.snapshot) props.current.snapshot.current = draw;
 
     /*
      * Dragging: turn the Earth, or walk round the jumper. One finger turns
@@ -257,6 +314,7 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
       el.removeEventListener("wheel", wheel);
       renderer.dispose();
       el.removeChild(renderer.domElement);
+      if (props.current.snapshot?.current === draw) props.current.snapshot.current = undefined;
     };
   }, []);
 
