@@ -82,7 +82,7 @@ export const useKnit = (design: Design) => {
         : undefined,
     [knitted, mapped, holes, design.earth, cells],
   );
-  const yarnOf = useMemo(() => (knitted && raw && design.twoARound ? twoARound(knitted.fabric, raw) : raw), [knitted, raw, design.twoARound]);
+  const yarnOf = useMemo(() => (knitted && raw && design.twoARound ? twoARound(knitted.fabric, raw, knitted) : raw), [knitted, raw, design.twoARound]);
   const stats = useMemo(() => (knitted && raw ? yarnStats(knitted.fabric, raw, yarnOf) : undefined), [knitted, raw, yarnOf]);
   const yarnCounts = useMemo(() => {
     const counts = [0, 0, 0, 0];

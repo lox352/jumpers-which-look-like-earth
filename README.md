@@ -226,7 +226,14 @@ and where the jumper is tight the skin showed through.
 - **Two yarns a round**, if chosen, knits the desert as land and chooses
   each round's two from sea, land and ice: with the desert among them, the
   sand took the desert belts' rounds from the green and broke up the
-  continents (`twoARound` in `src/earth/dye.ts`).
+  continents. Each patch of the Earth - a run of one yarn, stitch touching
+  stitch - changes yarn whole or not at all: choosing round by round
+  striped a continent wherever it crossed rounds that chose differently,
+  the Cape knitted white where Antarctica shared its rounds round the back.
+  Where a round has all three, the ice goes to land, mostly - Antarctica
+  turns green where a continent is level with it - and the land to ice only
+  where it is a scrap, an island in the ice. The ribs keep their own yarn
+  (`twoARound` in `src/earth/dye.ts`).
 - **Raglan lines.** Each is a bar of two plain stitches with its marker down
   the middle, the increases worked just outside it (`src/design/grade.ts`).
 - **Desert one side of 54 degrees, ice the other.** The line crosses

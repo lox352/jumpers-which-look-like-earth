@@ -28,48 +28,172 @@ export const dye = (fabric: Pick<Fabric, "dir" | "ids">, m: Mat3, cells: Uint8Ar
   return out;
 };
 
-const isLand = (y: number) => y !== Yarn.Ocean;
+/** Which stitches touch which: each stitch's next along its round, and the one it is worked into, -1 for none; and its rib, -1 for none. */
+export interface Links {
+  next: Int32Array;
+  below: Int32Array;
+  rib: Int32Array;
+}
 
 /**
- * The same, kept to Fair Isle's two yarns a round.
+ * How much worse it is to knit land as ice than ice as land: Antarctica is
+ * given up for a continent on its rounds, and only a scrap of land - an
+ * island off it - goes to the ice.
+ */
+const LAND_AS_ICE = 8;
+
+/**
+ * The same, kept to Fair Isle's two yarns a round, and every patch of the
+ * Earth in one yarn.
  *
  * The desert is knitted as land: with four yarns to choose two from, the
  * sand took the desert belts' rounds from the green and broke up the
  * continents, so it is left out, and the choice is among sea, land and ice.
- * Each round's ground is its commonest yarn. Its pattern yarn is the
- * commonest of the others over that round and the three either side of it, so
- * that it changes in bands rather than flickering from round to round; and
- * every stitch in neither takes whichever of the two is its own kind - land
- * for land, sea for sea. On the Earth that comes out as bands: ice round the
- * poles, and land and sea between.
+ *
+ * Choosing each round's two by itself striped whatever crossed a round that
+ * chose differently: the Cape knitted white where Antarctica, round the back,
+ * shared its rounds. So the jumper is taken a patch at a time - each run of
+ * one yarn, stitch touching stitch along the rounds and up them - and a patch
+ * changes yarn whole or not at all. Where a round has all three, one of its
+ * yarns goes, every patch of it in the round: the ice to land, mostly, as
+ * Antarctica turns green where a continent is level with it; the land to ice
+ * where that costs less, counting a stitch of land as LAND_AS_ICE of ice - an
+ * island in the ice; or a lake, never the open sea, to land. A patch, once
+ * changed, is not turned to ice again, so it ends. Each rib is a patch of its
+ * own, its yarn as oneYarnARib gave it.
  */
-export const twoARound = (fabric: Pick<Fabric, "round" | "rounds">, yarns: Uint8Array, out = new Uint8Array(yarns.length)): Uint8Array => {
+export const twoARound = (fabric: Pick<Fabric, "round" | "rounds">, yarns: Uint8Array, links: Links, out = new Uint8Array(yarns.length)): Uint8Array => {
+  const N = yarns.length;
   const R = fabric.rounds;
   const as = (y: number) => (y === Yarn.Desert ? Yarn.Land : y);
-  const counts = new Int32Array(R * 4);
-  for (let i = 0; i < yarns.length; i++) counts[fabric.round[i] * 4 + as(yarns[i])]++;
-  const ground = new Int8Array(R).fill(-1);
-  const figure = new Int8Array(R).fill(-1);
-  for (let r = 0; r < R; r++) {
+  const { next, below, rib } = links;
+
+  // The patches: stitches of a yarn touching along the round or up it, a rib never joined to what is not.
+  const parent = new Int32Array(N);
+  for (let i = 0; i < N; i++) parent[i] = i;
+  const find = (i: number) => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+    return i;
+  };
+  const join = (i: number, j: number) => {
+    if (j < 0 || as(yarns[i]) !== as(yarns[j]) || rib[i] !== rib[j]) return;
+    const [a, b] = [find(i), find(j)];
+    if (a !== b) parent[a < b ? b : a] = a < b ? a : b;
+  };
+  for (let i = 0; i < N; i++) {
+    join(i, next[i]);
+    join(i, below[i]);
+  }
+  const patchOf = new Int32Array(N);
+  const ofRoot = new Int32Array(N).fill(-1);
+  let P = 0;
+  for (let i = 0; i < N; i++) {
+    const root = find(i);
+    if (ofRoot[root] < 0) ofRoot[root] = P++;
+    patchOf[i] = ofRoot[root];
+  }
+  const colour = new Uint8Array(P);
+  const size = new Int32Array(P);
+  const fixed = new Uint8Array(P);
+  for (let i = 0; i < N; i++) {
+    colour[patchOf[i]] = as(yarns[i]);
+    size[patchOf[i]]++;
+    if (rib[i] >= 0) fixed[patchOf[i]] = 1;
+  }
+  // The open sea, which never changes: the biggest patch of it.
+  let sea = -1;
+  for (let p = 0; p < P; p++) if (colour[p] === Yarn.Ocean && (sea < 0 || size[p] > size[sea])) sea = p;
+
+  // Each patch's rounds and its stitches in each (its pairs, from patchPairs[p]), and each round's patches.
+  const byPatch = new Int32Array(P + 1);
+  for (let i = 0; i < N; i++) byPatch[patchOf[i] + 1]++;
+  for (let p = 0; p < P; p++) byPatch[p + 1] += byPatch[p];
+  const order = new Int32Array(N);
+  const fill = byPatch.slice(0, P);
+  for (let i = 0; i < N; i++) order[fill[patchOf[i]]++] = i;
+  const seen = new Int32Array(R).fill(-1);
+  const inRound = new Int32Array(N);
+  const pairPatch = new Int32Array(N);
+  const pairCount = new Int32Array(N);
+  const patchPairs = new Int32Array(P + 1);
+  const byRound = new Int32Array(R + 1);
+  let pairs = 0;
+  for (let p = 0; p < P; p++) {
+    patchPairs[p] = pairs;
+    for (let k = byPatch[p]; k < byPatch[p + 1]; k++) {
+      const r = fabric.round[order[k]];
+      if (seen[r] < 0) {
+        seen[r] = pairs;
+        pairPatch[pairs] = p;
+        inRound[pairs++] = r;
+        byRound[r + 1]++;
+      }
+      pairCount[seen[r]]++;
+    }
+    for (let k = byPatch[p]; k < byPatch[p + 1]; k++) seen[fabric.round[order[k]]] = -1;
+  }
+  patchPairs[P] = pairs;
+  for (let r = 0; r < R; r++) byRound[r + 1] += byRound[r];
+  const roundPatch = new Int32Array(pairs);
+  const placed = byRound.slice(0, R);
+  for (let k = 0; k < pairs; k++) roundPatch[placed[inRound[k]]++] = pairPatch[k];
+
+  const counts = new Int32Array(R * 3);
+  for (let k = 0; k < pairs; k++) counts[inRound[k] * 3 + colour[pairPatch[k]]] += pairCount[k];
+  const three = (r: number) => counts[r * 3] > 0 && counts[r * 3 + 1] > 0 && counts[r * 3 + 2] > 0;
+
+  const changed = new Uint8Array(P);
+  const queue: number[] = [];
+  const queued = new Uint8Array(R);
+  for (let r = 0; r < R; r++)
+    if (three(r)) {
+      queue.push(r);
+      queued[r] = 1;
+    }
+  const recolour = (p: number, c: number) => {
+    for (let k = patchPairs[p]; k < patchPairs[p + 1]; k++) {
+      const r = inRound[k];
+      counts[r * 3 + colour[p]] -= pairCount[k];
+      counts[r * 3 + c] += pairCount[k];
+      if (!queued[r] && three(r)) {
+        queue.push(r);
+        queued[r] = 1;
+      }
+    }
+    colour[p] = c;
+    changed[p] = 1;
+  };
+  // What it costs to turn every patch of a yarn in a round to another, or Infinity where one may not be.
+  const cost = (r: number, from: number, to: number) => {
+    let total = 0;
+    for (let k = byRound[r]; k < byRound[r + 1]; k++) {
+      const p = roundPatch[k];
+      if (colour[p] !== from) continue;
+      if (fixed[p] || p === sea || (to === Yarn.Ice && changed[p])) return Infinity;
+      total += size[p] * (from === Yarn.Land && to === Yarn.Ice ? LAND_AS_ICE : 1);
+    }
+    return total;
+  };
+  for (let q = 0; q < queue.length; q++) {
+    const r = queue[q];
+    queued[r] = 0;
+    if (!three(r)) continue;
+    const ways = [
+      [Yarn.Ice, Yarn.Land],
+      [Yarn.Land, Yarn.Ice],
+      [Yarn.Ocean, Yarn.Land],
+    ] as const;
     let best = -1;
-    for (let c = 0; c < 4; c++) if (counts[r * 4 + c] > 0 && (best < 0 || counts[r * 4 + c] > counts[r * 4 + best])) best = c;
-    ground[r] = best;
+    let least = Infinity;
+    ways.forEach(([from, to], w) => {
+      const c = cost(r, from, to);
+      if (c < least) [best, least] = [w, c];
+    });
+    if (best < 0) continue;
+    const [from, to] = ways[best];
+    for (let k = byRound[r]; k < byRound[r + 1]; k++) if (colour[roundPatch[k]] === from) recolour(roundPatch[k], to);
   }
-  for (let r = 0; r < R; r++) {
-    if (ground[r] < 0) continue;
-    const near = [0, 0, 0, 0];
-    for (let q = Math.max(0, r - 3); q <= Math.min(R - 1, r + 3); q++) for (let c = 0; c < 4; c++) near[c] += counts[q * 4 + c] * (q === r ? 4 : 1);
-    let best = -1;
-    for (let c = 0; c < 4; c++) if (c !== ground[r] && counts[r * 4 + c] > 0 && (best < 0 || near[c] > near[best])) best = c;
-    figure[r] = best;
-  }
-  for (let i = 0; i < yarns.length; i++) {
-    const r = fabric.round[i];
-    const y = as(yarns[i]);
-    const g = ground[r];
-    const f = figure[r];
-    out[i] = y === g || y === f ? y : f >= 0 && isLand(y) === isLand(f) ? f : g;
-  }
+  for (let i = 0; i < N; i++) out[i] = colour[patchOf[i]];
   return out;
 };
 

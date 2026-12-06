@@ -1,15 +1,34 @@
 import { describe, expect, it } from "vitest";
 import { knit, defaultTension, constructions } from "../design/grade";
-import { fabricOf, PIECES } from "./fabric";
+import { type Fabric, fabricOf, PIECES } from "./fabric";
 import { hangFor } from "./meridians";
-import { isFabric } from "../knitting/pattern/Stitch";
-import { dye, oneYarnARib, twoARound, yarnStats } from "./dye";
+import { isFabric, worksInto } from "../knitting/pattern/Stitch";
+import type { Knitting } from "../knitting/pattern/knitting";
+import { dye, type Links, oneYarnARib, twoARound, yarnStats } from "./dye";
 import { ribHoles, ribsOf } from "./ribs";
 import { ANTARCTICA, ARCTIC_CIRCLE, decodeGlobe, DESERT_EDGE, globe, globeWith, HEIGHT, WIDTH, yarnAt, Yarn } from "./globe";
 import raw from "./globe.txt?raw";
-import { aboutPoles, describe as describeM, decode, encode, facing, identity, apply, axisAngle, turned } from "./rotation";
+import { aboutPoles, describe as describeM, decode, encode, facing, identity, apply, axisAngle, toLatLon, turned } from "./rotation";
 
 const close = (a: number, b: number, tol = 1e-6) => expect(Math.abs(a - b)).toBeLessThan(tol);
+
+/** Which stitches touch which, as the worker gives them: the next along each round, the one each is worked into, and each rib. */
+const linksOf = (knitting: Knitting, f: Fabric): Links => {
+  const n = f.ids.length;
+  const next = new Int32Array(n).fill(-1);
+  const below = new Int32Array(n).fill(-1);
+  knitting.rounds.forEach((round, r) => {
+    const fab = round.filter((s) => isFabric(knitting.stitches[s]));
+    const whole = (knitting.roundKinds[r] ?? "round") === "round";
+    fab.forEach((s, c) => {
+      const i = f.index[s];
+      const p = worksInto(knitting.stitches[s]).find((q) => f.index[q] >= 0);
+      if (p !== undefined) below[i] = f.index[p];
+      if (whole ? fab.length > 2 : c + 1 < fab.length) next[i] = f.index[fab[(c + 1) % fab.length]];
+    });
+  });
+  return { next, below, rib: ribsOf(knitting, f.index, n).rib };
+};
 
 describe("the globe", () => {
   it("has its continents where they are", () => {
@@ -116,8 +135,9 @@ describe("each construction on the globe", () => {
     });
 
     it(`${construction}: two a round keeps every round to two yarns`, () => {
-      const raw = dye(f, facing(10, 15), globe());
-      const kept = twoARound(f, raw);
+      const links = linksOf(knitted.knitting, f);
+      const raw = oneYarnARib(dye(f, facing(10, 15), globe()), links.rib);
+      const kept = twoARound(f, raw, links);
       expect(yarnStats(f, raw).manyYarnRounds).toBeGreaterThan(0);
       expect(yarnStats(f, kept).manyYarnRounds).toBe(0);
       // No desert: the Sahara's sand knitted as land.
@@ -127,6 +147,34 @@ describe("each construction on the globe", () => {
       const atDivide = of("body").filter((i) => Math.abs(f.lon[i]) < 2 && f.lat[i] > -3);
       const sea = dye(f, identity(), globe());
       expect(atDivide.every((i) => sea[i] === Yarn.Ocean)).toBe(true);
+    });
+
+    it(`${construction}: two a round changes a patch of the Earth whole or not at all, Antarctica turning green for a continent level with it`, () => {
+      const links = linksOf(knitted.knitting, f);
+      const as = (y: number) => (y === Yarn.Desert ? Yarn.Land : y);
+      for (const earth of [facing(10, 15), facing(30, 15), facing(20, 150, 30), facing(-20, -60, -30)]) {
+        const raw = oneYarnARib(dye(f, earth, globe()), links.rib);
+        const kept = twoARound(f, raw, links);
+        expect(yarnStats(f, kept).manyYarnRounds).toBe(0);
+        // Stitches of one yarn side by side, along the round or up it, stay one yarn: no stripes across a continent.
+        for (let i = 0; i < raw.length; i++)
+          for (const j of [links.next[i], links.below[i]])
+            if (j >= 0 && as(raw[i]) === as(raw[j]) && links.rib[i] === links.rib[j]) expect(kept[i], `${i} and ${j}`).toBe(kept[j]);
+      }
+      // Turned up by 30 degrees, Antarctica comes up the back level with the Cape: the Cape stays land, and Antarctica is knitted as land.
+      const raw = dye(f, facing(30, 15), globe());
+      const kept = twoARound(f, oneYarnARib(raw, links.rib), links);
+      let land = 0;
+      let landKept = 0;
+      for (let i = 0; i < raw.length; i++)
+        if (links.rib[i] < 0 && as(raw[i]) === Yarn.Land) [land, landKept] = [land + 1, landKept + (kept[i] === Yarn.Land ? 1 : 0)];
+      expect(landKept / land).toBeGreaterThan(0.99);
+      const karoo = [...f.ids.keys()].filter((i) => {
+        const { lat, lon } = toLatLon(apply(facing(30, 15), [f.dir[i * 3], f.dir[i * 3 + 1], f.dir[i * 3 + 2]]));
+        return Math.abs(lat + 31) < 2 && Math.abs(lon - 22) < 2;
+      });
+      expect(karoo.length).toBeGreaterThan(0);
+      expect(karoo.every((i) => kept[i] === Yarn.Land)).toBe(true);
     });
   }
 });
