@@ -135,13 +135,15 @@ the Southern Ocean (evenly spread, about 56S) to the ice shelves (the
 fitted conformal map's cuffs, 78S). So each piece below the yoke - the body
 and each sleeve - is left as its map has it down to 15 cm above its last
 plain round, and from there stretched south so that round reaches 80S, the
-rib past it moved on as far. The stretch grows steadily, from none at 15 cm
-to the most at the hem (each latitude pushed south by the square of how far
-it is through the stretch), so the latitude runs on down the piece with no
-kink where it begins. A piece already that far south is left alone. It
-reads only the latitudes the map gives, so it is one rule for every map;
-it stops short of the pole so that Antarctica is a band a few centimetres
-deep, not the whole foot of the jumper.
+rib past it squeezed into the rest of the way to the pole. The stretch
+grows steadily, from none at 15 cm to the most at the hem (each latitude
+pushed south by the square of how far it is through the stretch), so the
+latitude runs on down the piece with no kink where it begins. A piece
+already that far south is left alone. It reads only the latitudes the map
+gives and moves each stitch by its own latitude, so it is one rule for
+every map, and a round that does not lie along a line of latitude bends
+rather than tears. It stops short of the pole so that Antarctica is a band
+a few centimetres deep, not the whole foot of the jumper.
 
 The projection is in the link, left off for the conformal one; a seam under
 the arms is an s with the ice caps' i, the first map's seams down the sides a d. A **test

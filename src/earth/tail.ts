@@ -5,11 +5,14 @@ export const TAIL_SOUTH = 80;
 
 /**
  * Antarctica at the foot of every piece, whatever the map. Each piece below
- * the yoke - the body, each sleeve - is left as its map has it down to
- * `cm` above its last plain round; from there it is stretched south so the
- * last plain round reaches `south` degrees, the ribs past it moved on as
- * far, up to the pole. The same rule for every map: it reads only the
- * latitudes the map gives, in the jumper's own frame.
+ * the yoke - the body, each sleeve - is left as its map has it down to the
+ * latitude of its round `cm` above its last plain round; from there it is
+ * stretched south so the last plain round reaches `south` degrees, and the
+ * rib past it is squeezed into what is left on the way to the pole. The
+ * same rule for every map: it reads only the latitudes the map gives, in the
+ * jumper's own frame, and moves each stitch by its latitude alone, so a
+ * round that does not lie along a line of latitude bends with the Earth
+ * under it rather than tearing.
  *
  * The stretch grows steadily, from none where it starts to the most at the
  * hem: a latitude t of the way from where it starts to the last round's is
@@ -30,6 +33,7 @@ export const polarTail = (
   const out = fabric.dir.slice();
   const pole = -Math.PI / 2;
   const goal = (-south * Math.PI) / 180;
+  const left = goal - pole;
   // Each piece's plain rounds' mean latitudes.
   const sums = new Map<number, Map<number, [number, number]>>();
   for (let i = 0; i < n; i++) {
@@ -55,9 +59,11 @@ export const polarTail = (
   for (let i = 0; i < n; i++) {
     const s = stretch.get(fabric.piece[i]);
     if (!s || lat[i] >= s.start) continue;
-    // How far from where the stretch starts to the last round: the ribs past it are pushed as far as it is.
-    const t = Math.min(1, (s.start - lat[i]) / (s.start - s.end));
-    const l = Math.max(pole, lat[i] - s.by * t * t);
+    // How far from where the stretch starts to the last round. Past it - the rib, and the south of a last round that is not level - on
+    // towards the pole, as steeply as the stretch ends but slowing so as never to reach it: the rest of the way squeezed into what is left.
+    const t = (s.start - lat[i]) / (s.start - s.end);
+    const steep = 1 + (2 * s.by) / (s.start - s.end);
+    const l = t <= 1 ? lat[i] - s.by * t * t : goal - left * (1 - Math.exp((-steep * (s.end - lat[i])) / left));
     const k = Math.cos(l) / (Math.cos(lat[i]) || 1e-9);
     out[i * 3] = fabric.dir[i * 3] * k;
     out[i * 3 + 1] = fabric.dir[i * 3 + 1] * k;
