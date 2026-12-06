@@ -1,3 +1,4 @@
+import { kernel } from "../kernel/site";
 import { type Garment, Kind, Piece } from "./garment";
 import { transferShape } from "./transfer";
 
@@ -40,7 +41,7 @@ import { transferShape } from "./transfer";
  *    a whole turn across it, and each sleeve down its underarm; a sleeve is
  *    joined to the yoke at the shoulder, not to the body under the arm.
  *    Solved by conjugate gradients on the least-squares problem, started
- *    from 1.
+ *    from 1, in the kernel (kernel/src/solve.rs).
  * 3. Onto the sphere as a Mercator chart: the latitude from the fitted
  *    height by the Gudermannian, the equator halfway between the neck and
  *    the hem.
@@ -191,14 +192,6 @@ const multiply = (r: Rows, x: Float64Array, out: Float64Array) => {
     out[i] = s;
   }
 };
-const multiplyTransposed = (r: Rows, y: Float64Array, out: Float64Array) => {
-  out.fill(0);
-  const m = r.rhs.length;
-  for (let i = 0; i < m; i++) {
-    const end = i + 1 < m ? r.start[i + 1] : r.column.length;
-    for (let k = r.start[i]; k < end; k++) out[r.column[k]] += r.value[k] * y[i];
-  }
-};
 const residual = (r: Rows, x: Float64Array) => {
   const y = new Float64Array(r.rhs.length);
   multiply(r, x, y);
@@ -337,31 +330,11 @@ export const conformal = (g: Garment, options: ConformalOptions = {}): Conformal
   const scale = norm.map((v) => 1 / Math.sqrt(v || 1));
   for (let k = 0; k < rows.column.length; k++) rows.value[k] *= scale[rows.column[k]];
   const x = start.map((v, i) => v / scale[i]);
-  const m = rows.rhs.length;
-  const r = new Float64Array(m), q = new Float64Array(m), s = new Float64Array(n);
-  multiply(rows, x, r);
-  for (let i = 0; i < m; i++) r[i] = rows.rhs[i] - r[i];
-  multiplyTransposed(rows, r, s);
-  const dir = s.slice();
-  let gamma = 0;
-  for (let i = 0; i < n; i++) gamma += s[i] * s[i];
-  const gamma0 = gamma, tolerance = options.tolerance ?? 1e-12;
-  let iterations = 0;
-  for (; iterations < 20000 && gamma > tolerance * gamma0; iterations++) {
-    multiply(rows, dir, q);
-    let qq = 0;
-    for (let i = 0; i < m; i++) qq += q[i] * q[i];
-    const alpha = gamma / qq;
-    for (let i = 0; i < n; i++) x[i] += alpha * dir[i];
-    for (let i = 0; i < m; i++) r[i] -= alpha * q[i];
-    multiplyTransposed(rows, r, s);
-    let next = 0;
-    for (let i = 0; i < n; i++) next += s[i] * s[i];
-    const beta = next / gamma;
-    gamma = next;
-    for (let i = 0; i < n; i++) dir[i] = s[i] + beta * dir[i];
-    if (iterations % 50 === 0) options.onProgress?.(0.02 + 0.96 * Math.min(1, Math.log(gamma0 / gamma) / Math.log(1 / tolerance)));
-  }
+  // Solved by the kernel (kernel/src/solve.rs), the same sums in the same order.
+  const tolerance = options.tolerance ?? 1e-12;
+  const iterations = kernel.leastSquares(rows, x, tolerance, 20000, 50, (gamma, gamma0) =>
+    options.onProgress?.(0.02 + 0.96 * Math.min(1, Math.log(gamma0 / gamma) / Math.log(1 / tolerance))),
+  );
 
   // 3 above.
   const lon = new Float64Array(g.count), u = new Float64Array(g.count);

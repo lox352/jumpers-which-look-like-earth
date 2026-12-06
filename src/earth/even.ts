@@ -1,4 +1,5 @@
 import { fabricTriangles, fromTheKnitting } from "./conformal";
+import { kernel } from "../kernel/site";
 import { type Garment, Kind, Piece } from "./garment";
 import { transferShape } from "./transfer";
 
@@ -183,41 +184,9 @@ export const even = (g: Garment, options: EvenOptions = {}): Float32Array => {
   for (const [k] of entries) rowStart[Math.floor(k / n) + 1]++;
   for (let i = 0; i < n; i++) rowStart[i + 1] += rowStart[i];
   const col = Int32Array.from(entries, ([k]) => k % n), val = Float64Array.from(entries, ([, w]) => w);
-  const multiply = (x: Float64Array, out: Float64Array) => {
-    for (let i = 0; i < n; i++) {
-      let s = diag[i] * x[i];
-      for (let k = rowStart[i]; k < rowStart[i + 1]; k++) s += val[k] * x[col[k]];
-      out[i] = s;
-    }
-  };
-  const r = new Float64Array(n), z = new Float64Array(n), q = new Float64Array(n), d = new Float64Array(n);
-  const solve = (b: Float64Array, x: Float64Array) => {
-    multiply(x, q);
-    let rz = 0;
-    for (let i = 0; i < n; i++) {
-      r[i] = active[i] ? b[i] - q[i] : 0;
-      z[i] = active[i] ? r[i] / diag[i] : 0;
-      d[i] = z[i];
-      rz += r[i] * z[i];
-    }
-    for (let it = 0; it < STEPS && rz > 0; it++) {
-      multiply(d, q);
-      let dq = 0;
-      for (let i = 0; i < n; i++) if (active[i]) dq += d[i] * q[i];
-      if (dq <= 0) break;
-      const a = rz / dq;
-      let next = 0;
-      for (let i = 0; i < n; i++) {
-        if (!active[i]) continue;
-        x[i] += a * d[i]; r[i] -= a * q[i];
-        z[i] = r[i] / diag[i];
-        next += r[i] * z[i];
-      }
-      const beta = next / rz;
-      rz = next;
-      for (let i = 0; i < n; i++) d[i] = z[i] + beta * d[i];
-    }
-  };
+  // Solved by the kernel (kernel/src/solve.rs), the same sums in the same order: the same matrix for the longitude and the height.
+  const system = kernel.symmetric(diag, rowStart, col, val, active);
+  const solve = (b: Float64Array, x: Float64Array) => system.solve(b, x, STEPS);
 
   // How the map lays a triangle: the gradients of its longitude and height across it.
   const jacobian = (lon: Float64Array, h: Float64Array, t: number) => {
@@ -265,6 +234,7 @@ export const even = (g: Garment, options: EvenOptions = {}): Float32Array => {
     solve(bh, h);
     options.onProgress?.(0.02 + (0.96 * (round + 1)) / rounds);
   }
+  system.free();
 
   // Onto the sphere; past a pole, over it to the other side.
   const directions = new Float32Array(n * 3);

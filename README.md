@@ -81,13 +81,14 @@ where the browser has refused, the button is not shown
 
 Every stitch looks in a direction of its own in the jumper's frame, worked
 out once a jumper is knitted; turning the Earth is one rotation, so the
-colours follow a drag at once (`src/earth/dye.ts`). There are three ways to
+colours follow a drag at once (`src/earth/dye.ts`, its rules in the kernel,
+below). There are three ways to
 lay it, the space site's (jumpers.whichlooklike.space), whose maps are
 ported here as they are:
 
 - **Conformal**: the knitting laid onto the Earth keeping its shapes as it
   hangs (least-squares conformal maps, Lévy 2002, solved by conjugate
-  gradients), so countries keep their shapes, only larger or smaller. Each
+  gradients in the kernel), so countries keep their shapes, only larger or smaller. Each
   round is pulled towards a line of latitude: the north pole at the neck, the
   equator halfway down, Mercator's latitudes down from there to Antarctica
   round the hem (`src/earth/conformal.ts`).
@@ -278,6 +279,11 @@ that):
 - `src/design`: the three constructions, graded across eight sizes.
 - `src/earth`: the globe in four yarns, the map onto the jumper, the turn.
 - `src/ui`: the page. Knitting runs in a worker (`knit.worker.ts`).
+- `kernel/`: the slow loops - each stitch's yarn, the ribs, two yarns a
+  round, the fitted maps' solvers - in Rust, compiled to WebAssembly
+  (`src/kernel`): written once for the page, its worker and the tests. The
+  WebAssembly is kept in the repository, so the site builds without Rust;
+  `kernel/build.sh` remakes it after a change (`kernel/README.md`).
 - `share/`: the link maker, a Cloudflare Worker of its own, apart from the
   site (see "Links, and notes from those who use it").
 

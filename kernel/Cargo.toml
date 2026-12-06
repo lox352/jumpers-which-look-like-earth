@@ -1,0 +1,17 @@
+# The site's kernel: its slow loops, in Rust, compiled to WebAssembly for the
+# site (src/kernel) and the link maker (share/). See README.md.
+[package]
+name = "kernel"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

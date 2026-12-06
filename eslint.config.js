@@ -27,9 +27,11 @@ export default tseslint.config(
   },
   /*
    * The layers: the knitting knows nothing of the Earth or the page, and the
-   * Earth nothing of the page. See README, "How the code is laid out".
+   * Earth nothing of the page; the kernel nothing of any of them. See README,
+   * "How the code is laid out".
    */
   ...[
+    [['src/kernel/**'], ['knitting', 'design', 'earth', 'ui']],
     [['src/knitting/**'], ['earth', 'ui', 'design']],
     [['src/design/**'], ['earth', 'ui']],
     [['src/earth/**'], ['ui']],
