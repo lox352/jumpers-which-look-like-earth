@@ -166,10 +166,12 @@ const PAPER = rgbOf("#f3efe7");
  * deleting it.
  */
 function SoFar({ project: p, update, knitted, yarnOf, corrections, takeCorrections, onNeedles }: SoFarProps) {
-  const [body, setBody] = useState<BodyMesh>();
+  // The body, with the size it is for: a size changed, the last one's is not drawn under the new jumper while its own comes.
+  const [body, setBody] = useState<{ size: string; mesh?: BodyMesh }>();
   useEffect(() => {
     let live = true;
-    void loadBody(p.design.size).then((b) => live && setBody(b));
+    const size = p.design.size;
+    void loadBody(size).then((mesh) => live && setBody({ size, mesh }));
     return () => {
       live = false;
     };
@@ -229,7 +231,7 @@ function SoFar({ project: p, update, knitted, yarnOf, corrections, takeCorrectio
           onTurn={noop}
           onView={noop}
           facing={facing}
-          body={knitted.choice.size === p.design.size ? body : undefined}
+          body={body && knitted.choice.size === body.size ? body.mesh : undefined}
           showBody
         />
         <div className="stage-top">

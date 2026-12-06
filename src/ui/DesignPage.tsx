@@ -60,10 +60,12 @@ export function DesignPage() {
   const [testSphere, setTestSphere] = useState(false);
   // The body the jumper was settled on, shown under it unless asked not to.
   const [showBody, setShowBody] = useState(true);
-  const [body, setBody] = useState<BodyMesh>();
+  // The body, with the size it is for: a size changed, the last one's is not drawn under the new jumper while its own comes.
+  const [body, setBody] = useState<{ size: string; mesh?: BodyMesh }>();
   useEffect(() => {
     let live = true;
-    void loadBody(design.size).then((b) => live && setBody(b));
+    const size = design.size;
+    void loadBody(size).then((mesh) => live && setBody({ size, mesh }));
     return () => {
       live = false;
     };
@@ -213,7 +215,7 @@ export function DesignPage() {
               onTurn={onTurn}
               onView={setView}
               facing={facing}
-              body={knitted?.choice.size === design.size ? body : undefined}
+              body={body && knitted?.choice.size === body.size ? body.mesh : undefined}
               showBody={showBody}
               snapshot={snapshot}
             />
@@ -225,7 +227,7 @@ export function DesignPage() {
                   </button>
                 ))}
               </div>
-              {knitted?.worn && body && (
+              {knitted?.worn && body?.mesh && knitted.choice.size === body.size && (
                 <label className="check">
                   <input type="checkbox" checked={showBody} onChange={(e) => setShowBody(e.target.checked)} />
                   Body

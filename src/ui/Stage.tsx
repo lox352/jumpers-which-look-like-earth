@@ -84,6 +84,8 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
     /** The middle of the jumper - of the body it is worn on, where it is - which the camera looks at until it is moved off it. */
     centre: THREE.Vector3;
     radius: number;
+    /** Whether the camera has been fitted round anything yet. */
+    framed: boolean;
     yaw: number;
     pitch: number;
     zoom: number;
@@ -107,7 +109,7 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
     key.position.set(-0.5, 0.8, 1);
     camera.add(key);
     scene.add(camera);
-    const state = { renderer, scene, camera, target: new THREE.Vector3(), centre: new THREE.Vector3(), radius: 60, yaw: 0, pitch: 6 * DEG, zoom: 1, dirty: true, place: () => {} };
+    const state = { renderer, scene, camera, target: new THREE.Vector3(), centre: new THREE.Vector3(), radius: 60, framed: false, yaw: 0, pitch: 6 * DEG, zoom: 1, dirty: true, place: () => {} };
     three.current = state;
 
     const place = () => {
@@ -359,6 +361,9 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
   useEffect(() => {
     const state = three.current;
     if (!state || !knitted) return;
+    // Worn, with its body still to come: as it was, if it has been fitted once, rather than round this jumper and then the body.
+    if (knitted.worn && !body && state.framed) return;
+    state.framed = true;
     const box = knitted.worn && body ? bodyFrame(body, knitted.choice.size, knitted.cmPerUnit) : new THREE.Box3();
     if (box.isEmpty()) for (let i = 0; i < knitted.stitchCount; i++) box.expandByPoint(v(knitted.at, i));
     const sphere = box.getBoundingSphere(new THREE.Sphere());

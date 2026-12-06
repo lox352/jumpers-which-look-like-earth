@@ -66,6 +66,8 @@ describe("a design's link", () => {
     expect(toHash({ ...defaultDesign(), sleeves: "sides" })).toMatch(/\/id\/rib$/);
     // A link from before the choice folds them.
     expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib", { ...defaultDesign(), sleeves: "seam" }).sleeves).toBe("folded");
+    // And one from before the map's choices at all, whatever the default.
+    expect(fromHash("#round/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4").sleeves).toBe("folded");
     expect(sleevesOf({ projection: "even", sleeves: "sides" })).toBe("folded");
     expect(sleevesOf({ projection: "conformal", sleeves: "sides" })).toBe("sides");
   });

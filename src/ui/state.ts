@@ -167,6 +167,8 @@ export const fromHash = (hash: string, base: Design = defaultDesign()): Design =
   }
   if (two === "2") d.twoARound = true;
   if (two === "4") d.twoARound = false;
+  // A link from before the map's choices: folded under the arms, as such links were shown when the fold was the default.
+  if (map === undefined) d.sleeves = "folded";
   if (map !== undefined && /^(-|i?x?[sd]?)$/.test(map)) {
     d.iceCaps = map.includes("i");
     d.newZealand = !map.includes("x");
