@@ -50,12 +50,16 @@ export const ribsOf = (knitting: Pick<Knitting, "stitches" | "rounds" | "roundPi
  * (`group`); `ids` is only there to count them, as `dye` reads a fabric.
  * Cuffs are left to themselves: the map's south is round every hem and
  * cuff, so a cuff has no hole of its own on the globe.
+ *
+ * With `hemAlone`, the hem is the neck's mirror: the Antarctic circle's cap
+ * and nothing else - for the evenly spread map, whose hem stops in the
+ * Southern Ocean, short of Antarctica, so that the hole below it was mostly
+ * sea and the hem blue with the Earth upright.
  */
 export const ribHoles = (
   fabric: { lat: Float32Array; piece: Uint8Array },
   rib: Int32Array,
-  most = 20000,
-  least = 256,
+  { hemAlone = false, most = 20000, least = 256 }: { hemAlone?: boolean; most?: number; least?: number } = {},
 ): { dir: Float32Array; ids: Int32Array; group: Int32Array; alone: Uint8Array } => {
   let groups = 0;
   for (let i = 0; i < rib.length; i++) groups = Math.max(groups, rib[i] + 1);
@@ -81,8 +85,8 @@ export const ribHoles = (
     const north = piece[g] === 0;
     if (!north && piece[g] !== 1) continue;
     const band = Math.abs(sin(hi[g]) - sin(lo[g]));
-    const [from, to] = north ? [sin(ARCTIC_CIRCLE), 1] : [-1, sin(lo[g])];
-    alone[g] = north ? 1 : 0;
+    const [from, to] = north ? [sin(ARCTIC_CIRCLE), 1] : [-1, hemAlone ? -sin(ARCTIC_CIRCLE) : sin(lo[g])];
+    alone[g] = north || hemAlone ? 1 : 0;
     if (band <= 0 || to <= from) continue;
     const n = Math.max(least, Math.min(most, Math.round((count[g] * (to - from)) / band)));
     for (let k = 0; k < n; k++) {

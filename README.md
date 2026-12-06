@@ -201,7 +201,10 @@ and where the jumper is tight the skin showed through.
   globe within 23.44 degrees of the top, whatever of it the yoke covers -
   the colour of its pole; for the hem, the commonest over the rib and the
   hole below it, each counting for half, so that with the ice caps the hem
-  is ice (`src/earth/ribs.ts`, `oneYarnARib` in `src/earth/dye.ts`).
+  is ice (`src/earth/ribs.ts`, `oneYarnARib` in `src/earth/dye.ts`). The
+  evenly spread map's hem stops in the Southern Ocean, short of Antarctica,
+  so that hole was mostly sea; its hem takes the commonest within the
+  jumper's own Antarctic circle instead, as the neck does within the Arctic.
 - **A plain neck**, if chosen: no rib - from the cast-on, on the main
   needles, straight into the short rows (a raglan knits one round first, to
   place its markers), the rib's rounds given to the yoke so it is as deep,

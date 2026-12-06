@@ -73,8 +73,10 @@ export const useKnit = (design: Design) => {
     return { ...knitted.fabric, dir, lat };
   }, [knitted, first, fittedReady, fitted, sleeves]);
 
-  // Each stitch's yarn: the Earth under it, the neck in the yarn commonest within the Arctic circle, each other rib in the yarn under most of it and of the hole it goes round, and kept to two a round if asked.
-  const holes = useMemo(() => (knitted && mapped ? ribHoles(mapped, knitted.rib) : undefined), [knitted, mapped]);
+  // Each stitch's yarn: the Earth under it, the neck in the yarn commonest within the Arctic circle (and the evenly spread map's hem within the Antarctic), each other rib in the yarn under most of it and of the hole it goes round, and kept to two a round if asked.
+  // The evenly spread map's hem, which stops short of Antarctica, in the yarn commonest within the Antarctic circle, as the neck is within the Arctic's.
+  const hemAlone = design.projection === "even";
+  const holes = useMemo(() => (knitted && mapped ? ribHoles(mapped, knitted.rib, { hemAlone }) : undefined), [knitted, mapped, hemAlone]);
   const raw = useMemo(
     () =>
       knitted && mapped && holes
