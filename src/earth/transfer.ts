@@ -150,7 +150,8 @@ export const transferShape = (target: Garment, reference: Garment, positions: Fl
       const { start, length } = target.rounds[k];
       const across = cut(target.rounds[k].piece);
       for (let i = start; i < start + length; i++) {
-        const t = target.rounds[k].open ? ourPhi[i] : ourPhi[i] - Math.floor(ourPhi[i]);
+        // Round the join, or, cut there, held to the side of the join it is on: a fraction a little past either end is not wrapped across.
+        const t = target.rounds[k].open ? ourPhi[i] : across ? Math.min(1 - 1e-9, Math.max(0, ourPhi[i])) : ourPhi[i] - Math.floor(ourPhi[i]);
         roundAt(reference, theirPhi, positions, settled[r0], t, out, 3 * i, 1 - w, across);
         if (w > 0) roundAt(reference, theirPhi, positions, settled[r1], t, out, 3 * i, w, across);
       }
