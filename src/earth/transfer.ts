@@ -80,8 +80,11 @@ export const lineageFractions = (g: Garment): Float64Array => {
   return phi;
 };
 
-/** Into `out`, the place at fraction t round a settled round, between the two stitches either side of it, round the join. */
-const roundAt = (g: Garment, f: Float64Array, positions: Float32Array, round: number, t: number, out: Float32Array, o: number, weight: number) => {
+/**
+ * Into `out`, the place at fraction t round a settled round, between the two stitches either side of it, round the join - or, with
+ * `cut`, not round the join: from the join to the round's first stitch, that stitch's, and from its last to the join, the last's.
+ */
+const roundAt = (g: Garment, f: Float64Array, positions: Float32Array, round: number, t: number, out: Float32Array, o: number, weight: number, cut = false) => {
   const { start, length, open } = g.rounds[round];
   if (open) {
     // A short row, not round the join: between its two stitches either side of t, or at its end.
@@ -102,6 +105,11 @@ const roundAt = (g: Garment, f: Float64Array, positions: Float32Array, round: nu
     const mid = (lo + hi) >> 1;
     if (f[start + mid] <= t) lo = mid + 1; else hi = mid;
   }
+  if (cut && (lo === 0 || lo === length)) {
+    const s = start + (lo === 0 ? 0 : length - 1);
+    for (let k = 0; k < 3; k++) out[o + k] += weight * positions[3 * s + k];
+    return;
+  }
   const b = lo % length, a = (lo - 1 + length) % length;
   let fa = f[start + a], fb = f[start + b];
   let tt = t;
@@ -115,7 +123,13 @@ const roundAt = (g: Garment, f: Float64Array, positions: Float32Array, round: nu
   }
 };
 
-export const transferShape = (target: Garment, reference: Garment, positions: Float32Array): Float32Array => {
+/**
+ * `cut`: the pieces whose rounds are cut at their join in what is carried over, so that nothing is taken across it - a map's
+ * sleeves, the Earth cut down each underarm where the sleeve's rounds begin, the two sides of the cut far apart on the globe. A
+ * stitch between the join and the settled stitch nearest it takes that stitch's, rather than a blend of the two sides that lands
+ * part way across the sleeve's Earth. The knitting itself is whole round the join, so its places are carried over without one.
+ */
+export const transferShape = (target: Garment, reference: Garment, positions: Float32Array, cut: (piece: number) => boolean = () => false): Float32Array => {
   const out = new Float32Array(target.count * 3);
   const theirs = roundsByPiece(reference), ours = roundsByPiece(target);
   const theirPhi = lineageFractions(reference), ourPhi = lineageFractions(target);
@@ -134,10 +148,11 @@ export const transferShape = (target: Garment, reference: Garment, positions: Fl
       const u = Math.min(nr - 1, Math.max(0, ((j + 0.5) / nt) * nr - 0.5));
       const r0 = Math.floor(u), r1 = Math.min(nr - 1, r0 + 1), w = u - r0;
       const { start, length } = target.rounds[k];
+      const across = cut(target.rounds[k].piece);
       for (let i = start; i < start + length; i++) {
         const t = target.rounds[k].open ? ourPhi[i] : ourPhi[i] - Math.floor(ourPhi[i]);
-        roundAt(reference, theirPhi, positions, settled[r0], t, out, 3 * i, 1 - w);
-        if (w > 0) roundAt(reference, theirPhi, positions, settled[r1], t, out, 3 * i, w);
+        roundAt(reference, theirPhi, positions, settled[r0], t, out, 3 * i, 1 - w, across);
+        if (w > 0) roundAt(reference, theirPhi, positions, settled[r1], t, out, 3 * i, w, across);
       }
     });
   }

@@ -7,8 +7,10 @@ import { pose } from "../knitting/physics/pose";
 import { adjacentStitchDistance } from "../knitting/constants";
 import { unpackWorn, wornPositions } from "../design/worn";
 import { ribsOf } from "./ribs";
-import { garmentOf } from "./garment";
+import { garmentOf, Piece } from "./garment";
 import { fittedMap } from "./maps";
+import { conformal } from "./conformal";
+import { even } from "./even";
 
 /** A jumper as it hangs, as the page lays it, as the space site's maps read it. */
 const garment = (construction: Construction, tension: Tension = defaultTension) => {
@@ -46,4 +48,25 @@ describe("the fitted maps", () => {
         for (const i of [...yoke, ...body]) for (let k = 0; k < 3; k++) expect(folded[i * 3 + k]).toBe(seam[i * 3 + k]);
       }, 120000);
     }
+});
+
+describe("the fitted maps, carried back from the coarse jumper", () => {
+  for (const kind of ["conformal", "even"] as const)
+    it(`${kind}: takes nothing across a sleeve's cut: the stitches either side of the underarm are as far apart as any two round the round`, () => {
+      const { g } = garment("raglan");
+      const dir = kind === "conformal" ? conformal(g, { coarse: garment("raglan", coarse).g }).directions : even(g, { coarse: garment("raglan", coarse).g });
+      const angle = (a: number, b: number) => Math.acos(Math.max(-1, Math.min(1, dir[a * 3] * dir[b * 3] + dir[a * 3 + 1] * dir[b * 3 + 1] + dir[a * 3 + 2] * dir[b * 3 + 2])));
+      let checked = 0;
+      for (const r of g.rounds) {
+        if ((r.piece !== Piece.SleeveLeft && r.piece !== Piece.SleeveRight) || r.rib || r.open) continue;
+        // Each step round the round, the last across the cut itself.
+        const steps = Array.from({ length: r.length - 1 }, (_, k) => angle(r.start + k, r.start + k + 1));
+        const usual = [...steps].sort((a, b) => a - b)[steps.length >> 1];
+        // The first and the last stitch, next to the cut, step from their neighbours as the rest do.
+        expect(steps[0], `round at ${r.start}`).toBeLessThan(3 * usual);
+        expect(steps[steps.length - 1], `round at ${r.start}`).toBeLessThan(3 * usual);
+        checked++;
+      }
+      expect(checked).toBeGreaterThan(100);
+    }, 120000);
 });
