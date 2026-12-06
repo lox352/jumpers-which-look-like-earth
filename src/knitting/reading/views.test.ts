@@ -101,7 +101,8 @@ describe.each(directions)("knitted %s", (direction) => {
         checked++;
       }
       expect(checked).toBeGreaterThan(1000);
-    });
+      // Every round of a whole jumper played through: 2-4s here, and a slow runner has taken over 5.
+    }, 20_000);
 
     it("shows, after each hold or taking up, what is on the needles, what it was knitted out of and what is to be knitted out of it", () => {
       const changes = stitches.filter(
