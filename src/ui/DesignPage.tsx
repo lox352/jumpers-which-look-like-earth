@@ -234,17 +234,13 @@ export function DesignPage() {
                 </label>
               )}
             </div>
-            <p className="hint">
-              {mode === "earth"
-                ? `Drag the jumper to spin the Earth about its poles${touch ? "; two fingers turn it any way" : ""}`
-                : `Drag to walk round the jumper${touch ? "; two fingers move it and pinch to zoom" : ""}`}
-              <span>
-                {" "}
-                · {mode === "earth" ? "alt-drag to turn it any way · shift-drag to walk round" : "shift-drag to spin the Earth"} · right-drag to move it · scroll to
-                zoom
-              </span>
-            </p>
-            {carried > 0 && (
+            {/* Walking round needs no words: the button says it, and dragging does it. */}
+            {mode === "earth" && (
+              <p className="hint">
+                {`Drag the jumper to spin the Earth about its poles${touch ? "; two fingers turn it any way" : ""}`}
+                <span> · alt-drag to turn it any way · shift-drag to walk round · right-drag to move it · scroll to zoom</span>
+              </p>
+            )}            {carried > 0 && (
               <div className="where" role="dialog" aria-labelledby="carried-title">
                 <p id="carried-title">
                   <strong>Were you knitting this one?</strong>

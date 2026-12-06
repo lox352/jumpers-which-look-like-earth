@@ -247,7 +247,6 @@ function SoFar({ project: p, update, knitted, yarnOf, corrections, takeCorrectio
             ))}
           </div>
         </div>
-        <p className="hint">Drag to look round it</p>
       </div>
       <div className="so-far-side">
         <div className="so-far-facts">
