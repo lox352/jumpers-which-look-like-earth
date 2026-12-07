@@ -107,13 +107,21 @@ node share/bake/bake.mjs /tmp/bake                  # six minutes or so; a shape
 python3 share/bake/pack.py /tmp/bake /tmp/packed    # a minute
 node share/bake/encode.mjs /tmp/packed              # into share/data
 share/bake/upload.sh /tmp/packed                    # into R2, under the new version; a minute
-cd share && npx wrangler deploy
+node share/deploy.mjs                               # the Worker, and its routes failing open
 ```
 
-`upload.sh` and `wrangler` need `CLOUDFLARE_ACCOUNT_ID` and
+`upload.sh` and `deploy.mjs` need `CLOUDFLARE_ACCOUNT_ID` and
 `CLOUDFLARE_API_TOKEN`. Upload before deploying: the Worker draws from its
 own version's folder only. The last version's folder can go once the new
 one is live (`npx wrangler r2 object delete`, or from the dashboard).
+
+Deploy with `deploy.mjs`, after any change here, not with `npx wrangler
+deploy` alone: each deploy sets the routes in front of the site afresh,
+failing closed - past the free plan's 100,000 requests in a day, a
+design's address would be Cloudflare's error page - and `wrangler.toml`
+cannot say otherwise, so `deploy.mjs` sets them to fail open after it: a
+design's address then goes on to the site, as if the Worker were not
+there.
 
 ## How long it takes
 
