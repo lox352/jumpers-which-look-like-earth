@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { kernelOf, type Rows } from "./kernel";
+import { kernelOf, type Exports, type Rows } from "./kernel";
 import base64 from "./wasm";
 
 /*
@@ -175,13 +175,41 @@ describe("the fitted maps' solvers", () => {
     }
   });
 
-  it("refuse a matrix that reaches past its columns or its entries, as an index out of range did", () => {
+  it("refuse a matrix that reaches past its columns, as an index out of range did", () => {
     // Each in a kernel of its own: one stopped part way through is not to be used again.
     expect(() => kernelOf(instance()).leastSquares({ start: [0, 1], column: [0, 2], value: [1, 1], rhs: [1, 1] }, new Float64Array(2), 1e-12, 10, 0)).toThrow();
-    const diag = Float64Array.of(2, 2), active = Uint8Array.of(1, 1);
-    const pastColumns = kernelOf(instance()).symmetric(diag, Int32Array.of(0, 1, 1), Int32Array.of(2), Float64Array.of(-1), active);
-    expect(() => pastColumns.solve(Float64Array.of(1, 1), new Float64Array(2), 5)).toThrow();
-    const outOfOrder = kernelOf(instance()).symmetric(diag, Int32Array.of(0, 1, 0), Int32Array.of(1), Float64Array.of(-1), active);
+    const past = kernelOf(instance()).symmetric(Float64Array.of(2, 2), Int32Array.of(0, 1, 1), Int32Array.of(2), Float64Array.of(-1), Uint8Array.of(1, 1));
+    expect(() => past.solve(Float64Array.of(1, 1), new Float64Array(2), 5)).toThrow();
+  });
+
+  it("refuse rows out of order, which they once read as a row of nothing, and now would read past the matrix", () => {
+    const outOfOrder = kernelOf(instance()).symmetric(Float64Array.of(2, 2), Int32Array.of(0, 1, 0), Int32Array.of(1), Float64Array.of(-1), Uint8Array.of(1, 1));
     expect(() => outOfOrder.solve(Float64Array.of(1, 1), new Float64Array(2), 5)).toThrow();
+  });
+
+  it("check a matrix again as each call begins, and transpose it again once it has been handed out to be laid out", () => {
+    const fresh = () => {
+      const k = instance().exports as unknown as Exports;
+      const ls = k.lsNew(2, 2, 2);
+      new Uint32Array(k.memory.buffer, k.lsStart(ls), 3).set([0, 1, 2]);
+      new Uint32Array(k.memory.buffer, k.lsColumn(ls), 2).set([0, 1]);
+      new Float64Array(k.memory.buffer, k.lsValue(ls), 2).set([1, 2]);
+      new Float64Array(k.memory.buffer, k.lsRhs(ls), 2).set([1, 1]);
+      k.lsBegin(ls);
+      return { k, ls };
+    };
+    // Laid out and begun, it runs.
+    const { k, ls } = fresh();
+    expect(k.lsRun(ls, 1e-12, 10, 0)).toBe(1);
+    // A column written past the columns between calls, through what was handed out before: stopped as the next begins.
+    const stale = fresh();
+    const columns = new Uint32Array(stale.k.memory.buffer, stale.k.lsColumn(stale.ls), 2);
+    stale.k.lsBegin(stale.ls);
+    columns[1] = 5;
+    expect(() => stale.k.lsRun(stale.ls, 1e-12, 10, 0)).toThrow();
+    // A handed out again after it was begun: to be begun again, so that A and its transpose agree.
+    const again = fresh();
+    again.k.lsValue(again.ls);
+    expect(() => again.k.lsRun(again.ls, 1e-12, 10, 0)).toThrow();
   });
 });
