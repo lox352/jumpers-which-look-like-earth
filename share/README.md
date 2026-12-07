@@ -1,26 +1,31 @@
 # The link maker
 
-`share.whichlooklike.earth`: links to designs that show the design wherever
-they are posted. A Cloudflare Worker of its own, apart from the site.
+Links to designs that show the design wherever they are posted. A
+Cloudflare Worker of its own, apart from the site, and in front of it at
+each design's address.
 
-The site keeps a design after the `#` in its address, which nothing reading
-a link for its preview ever sees, so every link to the site looks the same.
-Copy link gives this instead: the same design after a `/`, which it can read.
+A design's address on the site is the design, after the site's own -
+`https://jumpers.whichlooklike.earth/raglan/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib`
+(`src/ui/address.ts` at the top) - and Copy link gives it. Cloudflare
+stands in front of GitHub Pages for the site, and sends each such address
+here, and nothing else of the site's (`routes` in `wrangler.toml`):
 
-- `/<design>` (for instance `/raglan/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib`):
-  a page with the design's name, a line about it and its card, for the
-  preview, and a script that sends a person straight on to the design on the
-  site. A program reading the page for a preview - WhatsApp, iMessage,
-  Slack, a feed (`isReader` in `src/parts.ts`) - is given the page without
-  the script, so that whatever it runs, it stays on the page and its card,
-  and does not follow the link through to the site's own picture.
-- `/card/<the design>.jpg`: its card, 1200 × 630, drawn from the address as
-  it is asked for. One card for each jumper (`cardOf` in `src/design.ts`):
-  the address leaves out the yarns' names and the tension, which the card
-  does not show.
+- At a design's address on the site: the site's own page, fetched from it
+  as it is asked for, with the design's name, a line about it, its card and
+  its address in place of the site's own preview - from `<!-- preview -->`
+  to its end, in the page's head (`withPreview` in `src/parts.ts`) - for
+  WhatsApp, iMessage, Slack, a feed, whatever reads the link for a preview.
+  A person is given the same page, and the site opens on the design. If
+  anything goes wrong here, the site answers the address itself: the same
+  page, without the design's preview.
+- `share.whichlooklike.earth/card/<the design>.jpg`: its card, 1200 × 630,
+  drawn from the address as it is asked for. One card for each jumper
+  (`cardOf` in `src/design.ts`): the address leaves out the yarns' names
+  and the tension, which the card does not show.
+- `share.whichlooklike.earth/<design>`, a link made here before the site's
+  own address was the design's: sent on to it.
 
-Nothing is stored for a link: the link is the design, as the site's own
-address is.
+Nothing is stored for a link: the link is the design.
 
 ## How a card is drawn
 
@@ -95,7 +100,7 @@ reaches the cards without a change here. Change any of them, or how a jumper
 is knitted, laid out or mapped, and bake again:
 
 ```sh
-node share/bake/bake.mjs /tmp/bake                  # an hour or so; a shape already baked is kept
+node share/bake/bake.mjs /tmp/bake                  # six minutes or so; a shape already baked is kept
 python3 share/bake/pack.py /tmp/bake /tmp/packed    # a minute
 node share/bake/encode.mjs /tmp/packed              # into share/data
 share/bake/upload.sh /tmp/packed                    # into R2, under the new version; a minute
@@ -163,6 +168,16 @@ npx wrangler r2 object put jumpers-share-earth/earth/<version>/<shape>/<map>.res
 npx wrangler dev --local        # a shape missing locally is drawn on the default shape
 npx tsc -p .                    # types, against types.d.ts
 ```
+
+In front of the site, as on Cloudflare: build it and run `npm run preview`
+at the top (port 4173), then here
+
+```sh
+npx wrangler dev --local --var SITE:http://localhost:4173 --local-upstream localhost:4173
+```
+
+and open a design's address at port 8787: anything else of the site's
+passes through to it.
 
 The tests (`design.test.ts`, `card.test.ts`, `parts.test.ts`) run with the
 site's own: `npm test` at the top.

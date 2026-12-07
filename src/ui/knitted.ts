@@ -2,6 +2,7 @@ import type { Choice, Counts } from "../design/grade";
 import type { Fabric } from "../earth/fabric";
 import type { Fitted } from "../earth/maps";
 import type { SweaterStitches } from "../knitting/pattern/knitted";
+import { siteRoot } from "./address";
 
 /**
  * What the page says when a jumper is not knitted: in the grading's own words
@@ -77,7 +78,7 @@ export const knitInWorker = (choice: Choice): Promise<Knitted> => {
       else resolve(event.data);
     };
     worker!.addEventListener("message", listen);
-    worker!.postMessage({ id, choice, base: new URL("./", document.baseURI).href });
+    worker!.postMessage({ id, choice, base: siteRoot() });
   });
 };
 
@@ -101,7 +102,7 @@ export const spreadInWorker = (choice: Choice, kind: Fitted, onProgress: (fracti
       else resolve({ seam: event.data.seam, folded: event.data.folded });
     };
     worker!.addEventListener("message", listen);
-    worker!.postMessage({ id, choice, base: new URL("./", document.baseURI).href, spread: kind });
+    worker!.postMessage({ id, choice, base: siteRoot(), spread: kind });
   });
 };
 
@@ -127,7 +128,7 @@ export const builtInWorker = (choice: Choice): Promise<SweaterStitches> => {
       else resolve(event.data.built);
     };
     worker!.addEventListener("message", listen);
-    worker!.postMessage({ id, choice, base: new URL("./", document.baseURI).href, graph: true });
+    worker!.postMessage({ id, choice, base: siteRoot(), graph: true });
   });
   const asked: NonNullable<typeof lastGraph> = { key, coming };
   lastGraph = asked;

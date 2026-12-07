@@ -320,23 +320,28 @@ A link to the site, posted in a chat or a feed, shows `public/card.jpg`
 draws it itself: with `npm run dev`, `window.__card()` on the design page
 gives the card of the design on screen, as a data URL.
 
-A link to a design shows that design. The site keeps a design after the
-`#` in its address, which nothing reading a link for its preview ever
-sees, so Copy link gives the link maker's link instead (`src/ui/share.ts`):
-the same design after a `/`, at `share.whichlooklike.earth`, which a chat
-or a feed can read. Its page has the design's name, a line about it and
-its card for the preview, and sends a person straight on to the design.
-The card is drawn from the link as it is asked for - the site's own card
-(`src/ui/card.ts`), coloured by the site's own kernel on every jumper's
-shape, drawn ahead of time by the site's own code - so nothing is sent
-anywhere to make a link, and nothing is kept for one: the link is the
-design, as the site's own address is. Anywhere but at its own address,
-Copy link gives the site's own link, as it always did; `VITE_SHARE` names a
-link maker for while the site is worked on.
+A link to a design shows that design. The design page's address is the
+design, after the site's own - `/raglan/m/28x32/0,15,0/…` - kept as the
+design changes, and Copy link gives it (`src/ui/address.ts`). The site's
+other pages are after a `#` at the site's own path: casting on
+(`#cast-on/` and the design), a knit (`#knit/…`) and your knitting
+(`#yours`). A link from before, the design after a `#`, still opens it,
+and is written as its path; a link made at `share.whichlooklike.earth` is
+sent on to it.
 
-The link maker is a Cloudflare Worker of its own, `share/`: how it draws a
-card in a few milliseconds, and how to bake its shapes again and deploy it
-after a change to how a jumper is knitted, laid out or drawn, are in
+Cloudflare stands in front of GitHub Pages for the site, and sends a
+design's address to the link maker, a Cloudflare Worker of its own
+(`share/`): it answers with the site's own page, the design's name, a line
+about it and its card in place of the site's own preview, for whatever
+reads the link for one. The card is drawn from the link as it is asked
+for - the site's own card (`src/ui/card.ts`), coloured by the site's own
+kernel on every jumper's shape, drawn ahead of time by the site's own
+code - so nothing is sent anywhere to make a link, and nothing is kept for
+one: the link is the design. Without the link maker, GitHub Pages answers
+a design's address with the page all the same (`404.html`, a copy of it),
+only without the design's preview. How the link maker draws a card in a
+few milliseconds, and how to bake its shapes again and deploy it after a
+change to how a jumper is knitted, laid out or drawn, are in
 `share/README.md`.
 
 "Send a note", on the design page and a knit's page, opens a short form
@@ -354,10 +359,19 @@ all there is no form.
 ## Deploying
 
 `.github/workflows/deploy.yml` builds and publishes to GitHub Pages on every
-push to `main`, the default branch, with the repository's Pages source set to "GitHub Actions". The build
-uses relative paths, so it works at
-`https://lox352.github.io/jumpers-which-look-like-earth/` and at the root of
-its own domain alike. For the domain: a DNS CNAME from
-`jumpers.whichlooklike.earth` to `lox352.github.io`, then the domain entered
-under Settings, Pages, "Custom domain" (a workflow-published site takes it
-from there, not from a CNAME file).
+push to `main`, the default branch, with the repository's Pages source set
+to "GitHub Actions". The build is for the root of its own domain: a
+design's address is a path, so the page finds what it fetches from the
+root (`vite.config.ts`), and `https://lox352.github.io/jumpers-which-look-like-earth/`
+sends a visit on to the domain. For the domain: a DNS CNAME from
+`jumpers.whichlooklike.earth` to `lox352.github.io`, proxied by
+Cloudflare, so that the link maker can answer a design's address (its
+routes are in `share/wrangler.toml`), then the domain entered under
+Settings, Pages, "Custom domain" (a workflow-published site takes it from
+there, not from a CNAME file). Cloudflare's SSL is "Full", which takes
+GitHub's certificate as it is, renewed or not: GitHub may not renew it for
+a domain that no longer points at GitHub itself. The shapes in `public/` are asked for
+with a hash of them all (`shapeAt` in `src/ui/address.ts`), so Cloudflare
+and a browser can keep them as long as they like and a new settle still
+reaches the page the moment it is deployed. The link maker is deployed on
+its own (`share/README.md`).

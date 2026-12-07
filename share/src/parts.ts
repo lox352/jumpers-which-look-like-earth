@@ -1,7 +1,6 @@
 /*
  * The link maker's parts that need nothing of Cloudflare's, so the site's
- * own tests can try them: the page a link opens, and telling the programs
- * that read a link for its preview from the people who follow it.
+ * own tests can try them: a design's preview, in the site's own page.
  */
 
 /** A card is a JPEG this size, as the site draws its own (src/ui/card). */
@@ -11,29 +10,15 @@ export const CARD = { width: 1200, height: 630 } as const;
 export const escape = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
-/**
- * Whether a request comes from a program reading the link for its preview -
- * a chat app, a feed, a search engine - by what it calls itself: the names
- * the readers give, and not the apps' own browsers', which open a link a
- * person tapped. Signal reads a link as WhatsApp, iMessage as Facebook's.
- */
-export const isReader = (userAgent: string | null): boolean =>
-  !!userAgent &&
-  /^whatsapp\/|[a-z]bot[/-]|telegrambot|facebookexternalhit|facebot|facebookcatalog|skypeuripreview|google-pagerenderer|cardyb|mastodon|crawler|spider|embedly|iframely|vkshare|kakaotalk-scrap|preview service|qwantify|bitlybot|tumblr|outbrain|nuzzel/i.test(
-    userAgent,
-  );
-
 export interface Site {
   /** The site the designs are on, with no / at the end. */
   site: string;
   /** Its name, as a link's preview gives it. */
   name: string;
-  /** Where the links are, with no / at the end. */
-  here: string;
 }
 
 export interface Link {
-  /** The design, as the site's address has it after the # and as the link has it after the /. */
+  /** The design, as its address on the site has it after the /. */
   design: string;
   title: string;
   about: string;
@@ -41,42 +26,36 @@ export interface Link {
   card: string;
 }
 
+/** Where the site's page has its preview - the tags a program reading it for one reads - in its head: see index.html. */
+export const PREVIEW = { from: "<!-- preview -->", to: "<!-- end of the preview -->" } as const;
+
+/** A design's preview: its name, a line about it and its card, as tags for the head of the site's page at its address. */
+export const previewTags = (link: Link, { site, name }: Site): string =>
+  [
+    `<meta name="description" content="${escape(link.about)}">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="${escape(name)}">`,
+    `<meta property="og:title" content="${escape(link.title)}">`,
+    `<meta property="og:description" content="${escape(link.about)}">`,
+    `<meta property="og:url" content="${escape(`${site}/${link.design}`)}">`,
+    `<meta property="og:image" content="${escape(link.card)}">`,
+    `<meta property="og:image:secure_url" content="${escape(link.card)}">`,
+    `<meta property="og:image:type" content="image/jpeg">`,
+    `<meta property="og:image:width" content="${CARD.width}">`,
+    `<meta property="og:image:height" content="${CARD.height}">`,
+    `<meta property="og:image:alt" content="${escape(`${link.title}: the jumper from the front`)}">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
+    `<meta name="twitter:image" content="${escape(link.card)}">`,
+  ].join("\n    ");
+
 /**
- * The page a link opens. What reads it for a preview finds the design's
- * name, a line about it and its card, and stays there: only a person, whose
- * browser runs the page's script, is sent on to the design itself, so no
- * program reading for a preview follows the link through to the site's own
- * page and its picture, which is every design's.
+ * The site's page, with a design's preview in place of the site's own: from
+ * the page's mark for its preview to the mark for its end. Undefined where the
+ * page has no such marks, in that order, once each.
  */
-export const linkPage = (link: Link, { site, name, here }: Site, sendOn: boolean): string => {
-  const to = `${site}/#${link.design}`;
-  // In a script, nothing in it can close the script.
-  const script = JSON.stringify(to).replace(/</g, "\\u003c");
-  return `<!doctype html>
-<html lang="en-GB">
-<head>
-<meta charset="utf-8">
-<title>${escape(link.title)} · ${escape(name)}</title>
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="${escape(name)}">
-<meta property="og:title" content="${escape(link.title)}">
-<meta property="og:description" content="${escape(link.about)}">
-<meta property="og:url" content="${escape(`${here}/${link.design}`)}">
-<meta property="og:image" content="${escape(link.card)}">
-<meta property="og:image:secure_url" content="${escape(link.card)}">
-<meta property="og:image:type" content="image/jpeg">
-<meta property="og:image:width" content="${CARD.width}">
-<meta property="og:image:height" content="${CARD.height}">
-<meta property="og:image:alt" content="${escape(`${link.title}: the jumper from the front`)}">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="${escape(link.card)}">
-<meta name="description" content="${escape(link.about)}">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="${escape(`${site}/favicon.svg`)}" type="image/svg+xml">
-${sendOn ? `<script>location.replace(${script});</script>\n` : ""}</head>
-<body>
-<p><a href="${escape(to)}">${escape(link.title)}</a></p>
-</body>
-</html>
-`;
+export const withPreview = (page: string, tags: string): string | undefined => {
+  const from = page.indexOf(PREVIEW.from);
+  const to = page.indexOf(PREVIEW.to);
+  if (from < 0 || to < from || page.indexOf(PREVIEW.from, from + 1) >= 0 || page.indexOf(PREVIEW.to, to + 1) >= 0) return undefined;
+  return `${page.slice(0, from + PREVIEW.from.length)}\n    ${tags}\n    ${page.slice(to)}`;
 };

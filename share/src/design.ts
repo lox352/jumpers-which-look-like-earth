@@ -116,8 +116,11 @@ export const readDesign = (text: string): Design => {
   return d;
 };
 
-/** Whether a link's path is a design's at all: its construction first. */
-export const looksLikeDesign = (text: string): boolean => text.length <= 1500 && /^(round|fitted|raglan)\//.test(text);
+/** Whether an address's path, after its /, is a design's: its construction first, as the site's are (src/ui/address.ts), and wrangler.toml's routes. */
+export const isDesignPath = (text: string): boolean => /^(round|fitted|raglan)\//.test(text);
+
+/** Whether a link's path is a design this reads: a design's, and not named at such length as to be more than a link. */
+export const looksLikeDesign = (text: string): boolean => text.length <= 1500 && isDesignPath(text);
 
 /** What a link to the design says under it, as the site's cardWords: its name, and a line about it. */
 export const words = (d: Design): { title: string; about: string } => {

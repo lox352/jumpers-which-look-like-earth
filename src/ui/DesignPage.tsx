@@ -6,7 +6,7 @@ import { Globe } from "./Globe";
 import { Panel } from "./Panel";
 import { type DragMode, type Snapshot, Stage, type View } from "./Stage";
 import { drawCard } from "./card";
-import { shareLink } from "./share";
+import { BASE, designIn, designLink, designPageAddress, isAt } from "./address";
 import { type BodyMesh, loadBody } from "./knitting3d";
 import { useKnit } from "./useKnit";
 import { notKnitted } from "./knitted";
@@ -28,10 +28,12 @@ const sides = [
 
 // A visit starts from its link, or from the defaults: nothing of an earlier visit is kept but your knitting (see projects).
 forgetKept();
-/** The design in a design page's hash: the design's own, or its own after #cast-on/ while it is being cast on. */
-const designIn = (hash: string) => hash.replace(/^#cast-on\/?/, "#");
 const castingOnIn = (hash: string) => hash.startsWith("#cast-on");
-const firstDesign = (): Design => (location.hash.length > 1 ? fromHash(designIn(location.hash)) : defaultDesign());
+/** The design the address has (see address), or the defaults. */
+const firstDesign = (): Design => {
+  const hash = designIn(location);
+  return hash ? fromHash(hash) : defaultDesign();
+};
 
 /**
  * Designing a jumper: the jumper, its charts, and the panel to change it -
@@ -98,34 +100,42 @@ export function DesignPage() {
   const onTurn = useCallback((turn: Mat3) => setDesign((d) => ({ ...d, earth: turned(d.earth, turn) })), []);
 
   const colours = useMemo(() => (testSphere && mapped ? testColours(mapped.dir, design.earth) : undefined), [testSphere, mapped, design.earth]);
-  // The design in the link, a moment after it settles: the only place it is kept.
+  // The design in the address, a moment after it settles: the only place it is kept (see address).
   const timer = useRef<number>();
   useEffect(() => {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
-      const hash = (castingOn ? "#cast-on/" : "#") + toHash(design).slice(1);
-      if (location.hash !== hash) history.replaceState(null, "", hash);
+      const address = designPageAddress(toHash(design), castingOn);
+      if (!isAt(address)) history.replaceState(null, "", address);
     }, 350);
   }, [design, castingOn]);
+  // A step back or on to another of the design page's addresses, or a link from before followed here: the design it has.
   useEffect(() => {
     const follow = () => {
       if (location.hash.startsWith("#knit/") || location.hash === "#yours") return;
       setCastingOn(castingOnIn(location.hash));
-      if (location.hash.length > 1) setDesign((d) => fromHash(designIn(location.hash), d));
+      const hash = designIn(location);
+      if (hash) setDesign((d) => fromHash(hash, d));
     };
     window.addEventListener("hashchange", follow);
-    return () => window.removeEventListener("hashchange", follow);
+    window.addEventListener("popstate", follow);
+    return () => {
+      window.removeEventListener("hashchange", follow);
+      window.removeEventListener("popstate", follow);
+    };
   }, []);
 
   // Casting on: its own page, a step back from which is the design as it was.
   const castOn = useCallback(() => {
     window.clearTimeout(timer.current);
-    location.hash = `#cast-on/${toHash(design).slice(1)}`;
+    history.pushState(null, "", designPageAddress(toHash(design), true));
+    setCastingOn(true);
     window.scrollTo(0, 0);
   }, [design]);
   const notCastingOn = useCallback(() => {
     window.clearTimeout(timer.current);
-    location.hash = toHash(design);
+    history.pushState(null, "", designPageAddress(toHash(design), false));
+    setCastingOn(false);
   }, [design]);
 
   // The way to draw the jumper for a design's card, while it is on screen: see card.
@@ -150,9 +160,9 @@ export function DesignPage() {
     };
   }, []);
 
-  // A link whose preview, where it is posted, is the design's card: see share.
+  // The design's address, whose preview, where it is posted, is the design's card: see address.
   const copyLink = async () => {
-    const link = shareLink(toHash(design));
+    const link = designLink(toHash(design));
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
@@ -170,7 +180,7 @@ export function DesignPage() {
         ))}
       </div>
       <header className="top">
-        <a className="mark" href="./">
+        <a className="mark" href={BASE}>
           Jumpers <em>which look like</em> Earth
         </a>
         <nav className="tabs" aria-label="View" hidden={castingOn}>

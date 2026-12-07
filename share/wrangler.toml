@@ -1,10 +1,17 @@
-# The link maker, at share.whichlooklike.earth: see src/worker.ts, and README.md.
+# The link maker: see src/worker.ts, and README.md.
 name = "jumpers-share-earth"
 main = "src/worker.ts"
 compatibility_date = "2026-11-24"
 workers_dev = false
 preview_urls = false
-routes = [{ pattern = "share.whichlooklike.earth", custom_domain = true }]
+# Its own address, for the cards and the links made before; and in front of the site, which Cloudflare proxies to
+# GitHub Pages, at each design's address there - the site's own path, then the design - and nowhere else on it.
+routes = [
+  { pattern = "share.whichlooklike.earth", custom_domain = true },
+  { pattern = "jumpers.whichlooklike.earth/round/*", zone_name = "whichlooklike.earth" },
+  { pattern = "jumpers.whichlooklike.earth/fitted/*", zone_name = "whichlooklike.earth" },
+  { pattern = "jumpers.whichlooklike.earth/raglan/*", zone_name = "whichlooklike.earth" },
+]
 
 [vars]
 SITE = "https://jumpers.whichlooklike.earth"

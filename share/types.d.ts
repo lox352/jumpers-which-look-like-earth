@@ -6,6 +6,8 @@
 
 interface ExecutionContext {
   waitUntil(promise: Promise<unknown>): void;
+  /** Should the Worker fail, the request goes on to the origin, as if the Worker were not there. */
+  passThroughOnException(): void;
 }
 
 interface CacheStorage {
