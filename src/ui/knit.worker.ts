@@ -4,7 +4,7 @@ import { fabricOf, type Fabric } from "../earth/fabric";
 import { hangFor } from "../earth/meridians";
 import { adjacentStitchDistance } from "../knitting/constants";
 import { pose } from "../knitting/physics/pose";
-import { unpackWorn, wornPositions, type Worn } from "../design/worn";
+import { unpackWorn, wornPositionsOr, type Worn } from "../design/worn";
 import { isFabric, worksInto } from "../knitting/pattern/Stitch";
 import { ribsOf } from "../earth/ribs";
 import { fromPoint } from "../earth/even";
@@ -20,8 +20,8 @@ import type { GraphReply, Knitted, SpreadReply } from "./knitted";
  * (Sweat Shop's engine), where each stitch is on the globe (earth/fabric),
  * and the jumper as it hangs when worn, by the surfaces it settled to on a
  * body (design/worn) - blocked out in space with its arms held out (the
- * pose) only where it has none. A quarter of a second for a medium; done
- * again only when the counts change.
+ * pose) only where they fail to load or to place a stitch. A quarter of a
+ * second for a medium; done again only when the counts change.
  */
 /** The surfaces of each jumper as worn, fetched once each. */
 const worns = new Map<string, Promise<Worn | undefined>>();
@@ -69,20 +69,6 @@ const centreOf = (knitting: Knitting, positions: Float32Array): [number, number,
   return centre;
 };
 
-/**
- * Where each stitch is as worn: its piece's surface where the stitch is on it (see design/worn). The pose only if the
- * surfaces leave a fabric stitch without a place - for none of the jumpers, at any tension tried - and so not worked
- * out for nothing, two or three tenths of a second a jumper. Nothing reads a step's place but to pass it on: it is
- * where the stitch before it is, as earth/twin puts a step.
- */
-const wornOrPosed = (knitting: Knitting, worn: Worn, cmPerUnit: number): Float32Array => {
-  const at = wornPositions(knitting, worn, cmPerUnit, new Float32Array(knitting.stitches.length * 3).fill(NaN));
-  const placed = (id: number) => Number.isFinite(at[id * 3]) && Number.isFinite(at[id * 3 + 1]) && Number.isFinite(at[id * 3 + 2]);
-  if (knitting.stitches.some((stitch, id) => isFabric(stitch) && !placed(id))) return wornPositions(knitting, worn, cmPerUnit, pose(knitting, { armAngle: 8 }).positions);
-  for (let id = 0; id < knitting.stitches.length; id++) if (!placed(id)) for (let k = 0; k < 3; k++) at[id * 3 + k] = id > 0 ? at[(id - 1) * 3 + k] : 0;
-  return at;
-};
-
 const laidOut = async (choice: Choice, base: string): Promise<Laid> => {
   const key = keyOf(choice);
   const found = kept.get(key);
@@ -104,7 +90,8 @@ const laidOut = async (choice: Choice, base: string): Promise<Laid> => {
   const cmPerUnit = 10 / choice.tension.stitchesPer10cm / adjacentStitchDistance;
   const fabric = fabricOf(knitting, cmPerUnit, hangFor(choice.construction, choice.size));
   // As it hangs on a body, where the jumper has been settled on one: else blocked flat, its arms out.
-  const positions = worn ? wornOrPosed(knitting, worn, cmPerUnit) : pose(knitting, { armAngle: 8 }).positions;
+  const posed = () => pose(knitting, { armAngle: 8 }).positions;
+  const positions = worn ? wornPositionsOr(knitting, worn, cmPerUnit, posed) : posed();
   return keep(key, { ...made, fabric, positions, worn: !!worn, cmPerUnit, centre: centreOf(knitting, positions) });
 };
 

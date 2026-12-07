@@ -301,6 +301,25 @@ export const wornPositions = (k: Knitting, worn: Worn, cmPerUnit: number, fallba
   return out;
 };
 
+/**
+ * Every stitch's place as worn, as wornPositions lays it, with the fallback -
+ * the places to keep for what the surfaces do not place - worked out only if
+ * they leave a fabric stitch without one: for none of the site's jumpers, at
+ * any tension tried, and so, for the pose, two or three tenths of a second a
+ * knit not spent. Else a step, which nothing reads but to pass it on, is
+ * where the stitch before it is, as earth/twin puts a step.
+ */
+export const wornPositionsOr = (k: Knitting, worn: Worn, cmPerUnit: number, fallback: () => Float32Array): Float32Array => {
+  const at = wornPositions(k, worn, cmPerUnit, new Float32Array(k.stitches.length * 3).fill(NaN));
+  const placed = (id: number) => Number.isFinite(at[id * 3]) && Number.isFinite(at[id * 3 + 1]) && Number.isFinite(at[id * 3 + 2]);
+  const otherwise = k.stitches.some((stitch, id) => isFabric(stitch) && !placed(id)) ? fallback() : undefined;
+  for (let id = 0; id < k.stitches.length; id++) {
+    if (placed(id)) continue;
+    for (let a = 0; a < 3; a++) at[id * 3 + a] = otherwise ? otherwise[id * 3 + a] : id > 0 ? at[(id - 1) * 3 + a] : 0;
+  }
+  return at;
+};
+
 const roundOf = new WeakMap<object, Int32Array>();
 const roundOfStitch = (k: Pick<Knitting, "stitches" | "rounds">, id: number): number => {
   let map = roundOf.get(k.stitches);

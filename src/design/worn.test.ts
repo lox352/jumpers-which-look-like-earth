@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "fs";
 import { type Construction, constructions, defaultTension, knit, sizes } from "./grade";
-import { packWorn, unpackWorn, WORN_PIECES, wornPositions } from "./worn";
+import { packWorn, unpackWorn, WORN_PIECES, wornPositions, wornPositionsOr } from "./worn";
 import { pose } from "../knitting/physics/pose";
 import { isFabric, worksInto } from "../knitting/pattern/Stitch";
 
@@ -17,6 +17,40 @@ describe("the jumpers as worn", () => {
       }
     }
   }, 60000);
+
+  it("place every stitch of every jumper the site offers, so that nothing else need be worked out", () => {
+    const cm = 10 / defaultTension.stitchesPer10cm / 2;
+    for (const { id: construction } of constructions) {
+      for (const { id: size } of sizes) {
+        for (const neck of ["rib", "plain"] as const) {
+          const b = readFileSync(`public/worn/${construction}-${size}${neck === "plain" ? "-plain" : ""}.bin`);
+          const worn = unpackWorn(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+          const k = knit({ construction, size, tension: defaultTension, neck }).knitted.knitting;
+          const laid = wornPositionsOr(k, worn, cm, () => {
+            throw new Error(`${construction} ${size} ${neck}: a stitch the surfaces leave without a place`);
+          });
+          expect(laid.every(Number.isFinite)).toBe(true);
+        }
+      }
+    }
+  }, 120000);
+
+  it("fall back where the surfaces leave a stitch without a place, as wornPositions does", () => {
+    const b = readFileSync("public/worn/round-xs.bin");
+    const worn = unpackWorn(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+    const k = knit({ construction: "round", size: "xs", tension: defaultTension }).knitted.knitting;
+    const cm = 10 / defaultTension.stitchesPer10cm / 2;
+    // Without the sleeves' surfaces: the sleeves where the fallback has them, the rest on the surfaces.
+    const armless = { pieces: { yoke: worn.pieces.yoke, body: worn.pieces.body } };
+    const fallback = Float32Array.from({ length: k.stitches.length * 3 }, (_, i) => (i % 97) - 48);
+    let asked = 0;
+    const laid = wornPositionsOr(k, armless, cm, () => (asked++, fallback));
+    expect(asked).toBe(1);
+    expect(laid).toEqual(wornPositions(k, armless, cm, fallback));
+    // With them, not asked for.
+    wornPositionsOr(k, worn, cm, () => (asked++, fallback));
+    expect(asked).toBe(1);
+  });
 
   it("lay a jumper at another tension on the same surfaces, every stitch in its place", () => {
     // A shape to pack: the blocked pose, in centimetres.
