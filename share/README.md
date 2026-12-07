@@ -76,9 +76,12 @@ three.js; here it is coloured instead, in a few milliseconds:
    about 15 percent sooner.
 
 The card it draws is the site's own to within the JPEG's own losses: on
-average 2.2 levels in 255 apart, only the edges between colours a little
-sharper. `design.test.ts` holds the Worker to the site: every kind of link
-read as the site reads it, with the same words and the same map; and
+20 designs of every kind, drawn by the site and by the link maker, 1.5
+levels in 255 apart on average, 3 over the jumper, the edges between
+colours a little sharper - and not a stitch of another yarn. At another
+tension a card is 2.3 apart: the same jumper and Earth, the stitches finer
+or coarser. `design.test.ts` holds the Worker to the site: every kind of
+link read as the site reads it, with the same words and the same map; and
 `card.test.ts` the shortcut to the site's own rule.
 
 The card shows the jumper from the front only, as the site's own does:
