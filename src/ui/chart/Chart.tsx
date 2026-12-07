@@ -769,6 +769,12 @@ const Chart: React.FC<ChartProps> = ({
           onPointerMove={(event) => taps.pointerMove(event.nativeEvent)}
           onPointerUp={(event) => take(taps.pointerUp(event.nativeEvent))}
           onPointerCancel={(event) => taps.pointerCancel(event.nativeEvent)}
+          onPointerLeave={(event) => taps.pointerLeave(event.nativeEvent)}
+          onContextMenu={() => taps.contextMenu()}
+          // A finger's tap, read as it lifted, has no click after it: see Taps.touchEnd.
+          onTouchEnd={(event) => {
+            if (taps.touchEnd() && event.cancelable) event.preventDefault();
+          }}
           // Only a click no pointer made, a screen reader's: the bubble keeps its own clicks to itself.
           onClick={(event) => take(taps.click(event.nativeEvent))}
           role="img"

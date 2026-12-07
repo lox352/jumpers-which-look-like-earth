@@ -13,8 +13,9 @@
  * finger was. So a tap is a pointer that comes down on the chart and lifts
  * again without going far - one the browser takes for a scroll or a pinch
  * it cancels - and it picks the stitch it came down on, as the chart was
- * when it was touched. The click that follows is let go: only a click no
- * pointer made, a screen reader's, is read for a stitch itself.
+ * when it was touched. The click that follows is let go - a touch's is not
+ * sent at all, cancelled as the finger lifts (see touchEnd) - and only a
+ * click no pointer made, a screen reader's, is read for a stitch itself.
  */
 
 /** How far a pointer may go between coming down and lifting and still make a tap, in CSS pixels. */
@@ -46,6 +47,8 @@ export class Taps {
   private down?: { pointer: number; x: number; y: number; id: number | undefined };
   /** When a pointer was last down on the chart or lifted from it. */
   private pointedAt = -Infinity;
+  /** Whether the touch lifted last made a tap: see touchEnd. */
+  private tapped = false;
 
   /** `stitchAt`, the stitch at a point on screen as the chart is drawn now. */
   constructor(
@@ -56,8 +59,9 @@ export class Taps {
   /** A pointer down on the chart; `over`, on what floats over it - the bubble a tap opens - which is no tap on the chart. */
   pointerDown(event: PointerLike, over = false) {
     this.pointedAt = this.now();
-    // A second finger makes a pinch of it; a mouse's other buttons are not for picking.
-    if (over || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) {
+    this.tapped = false;
+    // A second finger makes a pinch of it; a mouse's other buttons, or a pen's, are not for picking.
+    if (over || !event.isPrimary || event.button !== 0) {
       this.down = undefined;
       return;
     }
@@ -76,18 +80,45 @@ export class Taps {
     const down = this.down;
     this.down = undefined;
     if (!down || down.pointer !== event.pointerId || Math.hypot(event.clientX - down.x, event.clientY - down.y) > slop) return undefined;
+    this.tapped = event.pointerType !== "mouse";
     return { id: down.id };
   }
 
   /** The browser took the pointer, for a scroll or a pinch: no tap. */
   pointerCancel(event: Pick<PointerLike, "pointerId">) {
     this.pointedAt = this.now();
-    if (this.down?.pointer === event.pointerId) this.down = undefined;
+    this.forget(event.pointerId);
+  }
+
+  /** A pointer gone off the chart: a mouse, let go off it, is never heard to lift, and makes no tap brought back. */
+  pointerLeave(event: Pick<PointerLike, "pointerId">) {
+    this.forget(event.pointerId);
+  }
+
+  /** The browser's menu, opened by a finger held down - as a click is never sent after one - or a key held with the button: no tap. */
+  contextMenu() {
+    this.down = undefined;
+  }
+
+  /**
+   * A touch lifted, after its pointer: whether it made a tap, whose click is
+   * then not to come at all. Safari sends it late, to whatever is under the
+   * finger by then - which, with the chart eased under it, could be the
+   * bubble the tap has opened, and its way to knit on from there.
+   */
+  touchEnd(): boolean {
+    const tapped = this.tapped;
+    this.tapped = false;
+    return tapped;
   }
 
   /** A click: a pointer's own, read already as it came down and lifted, is let go; one no pointer made is a tap where it is. */
   click(event: Pick<PointerLike, "clientX" | "clientY">): Tap | undefined {
     if (this.now() - this.pointedAt < ownClick) return undefined;
     return { id: this.stitchAt(event.clientX, event.clientY) };
+  }
+
+  private forget(pointer: number) {
+    if (this.down?.pointer === pointer) this.down = undefined;
   }
 }

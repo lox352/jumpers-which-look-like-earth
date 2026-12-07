@@ -56,13 +56,60 @@ describe("a tap on the chart", () => {
     expect(taps.pointerUp(finger(45, 10))).toEqual({ id: 2 });
   });
 
-  it("is no tap where a second finger came down, pinching, or a mouse's other button was pressed", () => {
+  it("is no tap where a second finger came down, pinching, or a mouse's other button was pressed, or a pen's", () => {
     const { taps } = chart();
     taps.pointerDown(finger(45, 10));
     taps.pointerDown(finger(85, 10, { pointerId: 2, isPrimary: false }));
     expect(taps.pointerUp(finger(45, 10))).toBeUndefined();
     taps.pointerDown({ ...finger(45, 10), pointerType: "mouse", button: 2 });
     expect(taps.pointerUp({ ...finger(45, 10), pointerType: "mouse", button: 2 })).toBeUndefined();
+    taps.pointerDown({ ...finger(45, 10), pointerType: "pen", button: 2 });
+    expect(taps.pointerUp({ ...finger(45, 10), pointerType: "pen", button: -1 })).toBeUndefined();
+    // A pen's own tip, as a finger.
+    taps.pointerDown({ ...finger(45, 10), pointerType: "pen" });
+    expect(taps.pointerUp({ ...finger(45, 10), pointerType: "pen" })).toEqual({ id: 2 });
+  });
+
+  it("is no tap held down until the browser opened its menu for it", () => {
+    const { taps } = chart();
+    taps.pointerDown(finger(45, 10));
+    taps.contextMenu();
+    expect(taps.pointerUp(finger(45, 10))).toBeUndefined();
+  });
+
+  it("is no tap made by a mouse let go off the chart, never heard to lift, and brought back", () => {
+    const { taps, clock } = chart();
+    const mouse = { ...finger(45, 10), pointerType: "mouse" };
+    taps.pointerDown(mouse);
+    taps.pointerLeave(mouse);
+    expect(taps.pointerUp({ ...mouse, clientX: 47 })).toBeUndefined();
+    // Gone off the chart, it has not clicked: a click no pointer made, a while after, is a tap still.
+    clock.time += ownClick;
+    taps.pointerLeave(mouse);
+    expect(taps.click({ clientX: 65, clientY: 10 })).toEqual({ id: 3 });
+  });
+
+  it("has no click after it where a finger made it, and said so once, only for a tap", () => {
+    const { taps } = chart();
+    taps.pointerDown(finger(45, 10));
+    taps.pointerUp(finger(45, 10));
+    expect(taps.touchEnd()).toBe(true);
+    expect(taps.touchEnd()).toBe(false);
+    // A scroll, a touch on the bubble, a mouse's click: the browser's click, if any, is let come.
+    taps.pointerDown(finger(45, 10));
+    taps.pointerCancel(finger(45, 10));
+    expect(taps.touchEnd()).toBe(false);
+    taps.pointerDown(finger(45, 10), true);
+    taps.pointerUp(finger(45, 10));
+    expect(taps.touchEnd()).toBe(false);
+    taps.pointerDown({ ...finger(45, 10), pointerType: "mouse" });
+    taps.pointerUp({ ...finger(45, 10), pointerType: "mouse" });
+    expect(taps.touchEnd()).toBe(false);
+    // Nor what a tap said before a finger came down again.
+    taps.pointerDown(finger(45, 10));
+    taps.pointerUp(finger(45, 10));
+    taps.pointerDown(finger(45, 10));
+    expect(taps.touchEnd()).toBe(false);
   });
 
   it("is not made by a pointer on the bubble floating over the chart", () => {
