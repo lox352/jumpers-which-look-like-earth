@@ -14,7 +14,6 @@ import { StitchLegend, TextRound } from "./ChartHelp";
 import { faceAfter, otherFaceRows } from "./chart-marks";
 import { type HoldRegion, knittedFromHeld, onHoldAt } from "../../knitting/reading/holds";
 import StitchPicker from "./StitchPicker";
-import { type Tap, Taps } from "./taps";
 import { keyEntryAt } from "../../knitting/reading/stitch-key";
 import { useSettings } from "../settings";
 import type { Design } from "../../knitting/pattern/design";
@@ -33,9 +32,6 @@ import "./Chart.css";
  */
 const clearance = 5;
 const lift = (showing: number, cell: number, share = 0.25) => Math.max(clearance * cell, showing * share);
-
-/** Whether a pointer is on what floats over the chart - the bubble a tap opens - and not the chart itself. */
-const overChart = (target: EventTarget) => target instanceof Element && target.closest(".stitch-picker") !== null;
 
 const reducedMotion = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -216,8 +212,6 @@ const Chart: React.FC<ChartProps> = ({
    * column and row it began in rather than in proportion.
    */
   const tilesRef = useRef<TilesHandle>(null);
-  // A tap on a stitch, read from the pointer that makes it rather than the click after it: see taps.ts.
-  const [taps] = useState(() => new Taps((x, y) => tilesRef.current?.stitchAt(x, y)));
   const placeAfter = useCallback(
     (x: number, y: number, screenX: number, screenY: number) => tilesRef.current?.zoomedTo(x, y, screenX, screenY),
     [],
@@ -710,16 +704,6 @@ const Chart: React.FC<ChartProps> = ({
     };
   }, []);
 
-  /** A stitch tapped: given to whoever asks for it, or its bubble opened - or closed again, tapped a second time. */
-  const take = (tap: Tap | undefined) => {
-    if (!tap) return;
-    if (onPick) {
-      if (tap.id !== undefined) onPick(tap.id);
-      return;
-    }
-    setPicked((was) => (tap.id === was ? undefined : tap.id));
-  };
-
   // The round in hand: the needle's, where the chart is at a stitch to put on hold, which is of another round.
   const focusRound = (at && holding !== undefined && nextId === here ? layout.cells.get(needle) : at)?.round;
 
@@ -765,18 +749,14 @@ const Chart: React.FC<ChartProps> = ({
           className="chart-sheets chart-pickable"
           // The tiles say how wide and how tall the chart is, as what is in view changes.
           style={{ marginLeft: leftMargin(cellSize) }}
-          onPointerDown={(event) => taps.pointerDown(event.nativeEvent, overChart(event.target))}
-          onPointerMove={(event) => taps.pointerMove(event.nativeEvent)}
-          onPointerUp={(event) => take(taps.pointerUp(event.nativeEvent))}
-          onPointerCancel={(event) => taps.pointerCancel(event.nativeEvent)}
-          onPointerLeave={(event) => taps.pointerLeave(event.nativeEvent)}
-          onContextMenu={() => taps.contextMenu()}
-          // A finger's tap, read as it lifted, has no click after it: see Taps.touchEnd.
-          onTouchEnd={(event) => {
-            if (taps.touchEnd() && event.cancelable) event.preventDefault();
+          onClick={(event) => {
+            const id = tilesRef.current?.stitchAt(event.clientX, event.clientY);
+            if (onPick) {
+              if (id !== undefined) onPick(id);
+              return;
+            }
+            setPicked(id === picked ? undefined : id);
           }}
-          // Only a click no pointer made, a screen reader's: the bubble keeps its own clicks to itself.
-          onClick={(event) => take(taps.click(event.nativeEvent))}
           role="img"
           aria-label={
             `The chart: ${layout.columns} columns and ${layout.rows} rows.` +
