@@ -1,4 +1,5 @@
 import { kernel } from "../kernel/site";
+import type { Dyeable } from "../kernel/kernel";
 import type { Fabric } from "./fabric";
 import type { Mat3 } from "./rotation";
 
@@ -35,32 +36,13 @@ export interface Links {
 export const twoARound = (fabric: Pick<Fabric, "round" | "rounds">, yarns: Uint8Array, links: Pick<Links, "below" | "rib">, out = new Uint8Array(yarns.length)): Uint8Array =>
   kernel.twoARound(fabric.round, fabric.rounds, yarns, links, out);
 
-/** How many rounds want more than two yarns, and how many stitches keeping to two changes. */
-export const yarnStats = (fabric: Pick<Fabric, "round" | "rounds">, raw: Uint8Array, kept?: Uint8Array) => {
-  const R = fabric.rounds;
-  const seen = new Uint8Array(R);
-  const rounds = new Uint8Array(R);
-  for (let i = 0; i < raw.length; i++) {
-    seen[fabric.round[i]] |= 1 << raw[i];
-    rounds[fabric.round[i]] = 1;
-  }
-  let many = 0;
-  let total = 0;
-  for (let r = 0; r < R; r++) {
-    if (!rounds[r]) continue;
-    total++;
-    let bits = seen[r];
-    let k = 0;
-    while (bits) {
-      k += bits & 1;
-      bits >>= 1;
-    }
-    if (k > 2) many++;
-  }
-  let changed = 0;
-  if (kept) for (let i = 0; i < raw.length; i++) if (kept[i] !== raw[i]) changed++;
-  return { rounds: total, manyYarnRounds: many, changed };
-};
+/**
+ * How many rounds want more than two yarns, and how many stitches keeping to
+ * two changes; and how many stitches have each yarn, once kept
+ * (kernel/src/paint.rs).
+ */
+export const yarnStats = (fabric: Pick<Fabric, "round" | "rounds">, raw: Uint8Array, kept: Uint8Array = raw) =>
+  kernel.yarnStats(fabric.round, fabric.rounds, raw, kept);
 
 /**
  * Each rib - the neck's, the hem's, each cuff's - in one yarn: the one the
@@ -77,3 +59,36 @@ export const oneYarnARib = (
   out = new Uint8Array(yarns.length),
   holes?: { yarns: Uint8Array; groups: Int32Array; alone?: Uint8Array },
 ): Uint8Array => kernel.oneYarnARib(yarns, groups, out, holes);
+
+type Painter = ReturnType<typeof kernel.yarnPainter>;
+const painters = new Map<object, Painter>();
+
+/**
+ * A frame's yarns, all at once, in the kernel (kernel/src/paint.rs): each
+ * stitch's for the Earth turned by M, each rib in one, kept to two a round if
+ * asked, and the counts - what dye, oneYarnARib, twoARound and yarnStats give
+ * one after another. What the knit and its map fix is copied into the
+ * kernel's memory once, for `key` - the map, which is never changed once
+ * made - and kept for the last two maps used, so that each frame of a drag
+ * hands over only the Earth's turn.
+ */
+export const paintYarns = (key: object, fixed: () => Dyeable, m: Mat3, cells: Uint8Array, two: boolean) => {
+  let painter = painters.get(key);
+  // Kept as the last used: the one given back is the one used longest ago.
+  if (painter) {
+    painters.delete(key);
+    painters.set(key, painter);
+  } else {
+    if (painters.size >= 2) {
+      const [old, oldPainter] = painters.entries().next().value!;
+      oldPainter.free();
+      painters.delete(old);
+    }
+    painter = kernel.yarnPainter(fixed());
+    painters.set(key, painter);
+  }
+  const raw = new Uint8Array(painter.n);
+  const kept = two ? new Uint8Array(raw.length) : raw;
+  const stats = painter.paint(m, cells, two, raw, kept);
+  return { raw, yarnOf: kept, stats, counts: stats.counts };
+};

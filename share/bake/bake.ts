@@ -63,8 +63,8 @@ const litPass = (knitted: Knitted, grey: number, width: number, height: number, 
   scene.add(knitting.group);
   const n = knitted.stitchCount;
   const rgb = new Float32Array(n * 3);
-  // As Stage colours them: a purl is the back of a stitch, its bump in shadow.
-  for (let i = 0; i < n; i++) rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = grey * (knitted.purl[i] ? 0.5 : 1);
+  // Coloured as Stage colours them: a purl, the back of a stitch, shaded, and the backing darker.
+  rgb.fill(grey);
   knitting.colour(rgb);
   const card = cardCamera(knitted, width, height, yaw);
   card.add(key.clone());
@@ -97,15 +97,9 @@ const idPass = (knitted: Knitted, width: number, height: number, yaw: number, sc
     rgb[i * 3 + 1] = ((id >> 8) & 255) / 255;
     rgb[i * 3 + 2] = ((id >> 16) & 255) / 255;
   }
-  // colour() gives the backing its stitch's colour times BACKING (0.62): coloured first with the numbers over that, the
-  // backing keeps its stitch's number exactly; then the stitches are given theirs.
+  // Each stitch, and the backing behind it, its number exactly.
   const [back, stitches] = knitting.group.children as [THREE.Mesh, THREE.InstancedMesh];
-  knitting.colour(rgb.map((x) => x / 0.62));
-  const backColours = back.geometry.attributes.color.array as Float32Array;
-  const saved = backColours.slice();
-  knitting.colour(rgb);
-  backColours.set(saved);
-  back.geometry.attributes.color.needsUpdate = true;
+  knitting.colour(rgb, { asGiven: true });
   back.material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   stitches.material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   scene.add(knitting.group);

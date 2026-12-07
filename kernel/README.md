@@ -2,16 +2,19 @@
 
 The site's slow loops, in Rust, compiled to WebAssembly: each stitch's yarn
 for an Earth (`src/dye.rs`), each rib in one yarn (`src/ribs.rs`), two yarns
-a round (`src/two.rs`), and the fitted maps' solvers (`src/solve.rs`). The
-page, its knitting worker, the tests and the link maker's cards all run
-these, so each rule is written once, here; the TypeScript that calls it
+a round (`src/two.rs`), and the fitted maps' solvers (`src/solve.rs`); and
+for the page, a frame of a drag all at once - its yarns, the counts and the
+colours drawn (`src/paint.rs`) - and the knitting's mesh (`src/mesh.rs`).
+The page, its knitting worker, the tests
+and the link maker's cards all run these, so each rule is written once,
+here; the TypeScript that calls it
 (`src/kernel/kernel.ts`, `src/earth/dye.ts`, `share/src/card.ts`) only lays
 out what it reads in the module's memory and reads back what it writes.
 
 It is built twice, from the same source:
 
-- for the site, `src/kernel/wasm.ts`: with the solvers (the `maps`
-  feature), without SIMD;
+- for the site, `src/kernel/wasm.ts`: with the solvers, the painter and
+  the mesh (the `maps` feature), without SIMD;
 - for the link maker, `share/kernel.wasm`: with what only its cards need
   (the `card` feature) - their JPEG (`src/jpeg.rs`); a way into each rule
   from the runs its shapes' files keep their stitches as (`dyeRuns`,
@@ -58,3 +61,25 @@ every texel the cell could be looked up in, and a stitch whose texel has
 more than one is worked out as dye works it out. On 643 million stitches,
 every baked shape and map turned many ways, not one differed;
 `share/card.test.ts` checks it wherever the yarn could change.
+
+The page's painter and mesh were ported so too, from the TypeScript
+and three.js they replaced: the same yarns, counts and colours, the same
+stitch matrices, backing and normals (three.js's `computeVertexNormals`,
+sum for sum, and V8's `Math.hypot`), to the last bit, on every construction
+checked (`src/kernel/page.test.ts`).
+
+## Where the line is
+
+The kernel takes the loops over every stitch, or every corner of the mesh,
+that run on numbers fixed by a knit and are slow in TypeScript for its
+objects rather than its sums: the rules that colour it, the solvers, the
+mesh - three.js's vectors, one made for every sum - and a frame's colours.
+A plain loop over typed arrays is not: V8 compiles it about as well, and the
+pose's ropes, ported, were no quicker (about 110 ms a 4XL either way), so
+they stay in TypeScript, with the engine. The knitting itself - the engine, the
+pattern, the charts, how a jumper is laid out and mapped - stays in
+TypeScript, where it is worked on: it is a graph of stitches and rules that
+changes often, and runs once a knit, not once a frame. What a frame reads
+is copied into the kernel's memory once, when the knit or its map changes
+(`yarnPainter`, `colourPainter`), so that a frame hands over only the
+Earth's turn and the yarns' colours.

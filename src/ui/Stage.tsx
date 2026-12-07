@@ -70,7 +70,6 @@ interface Props {
 const v = (a: Float32Array, i: number) => new THREE.Vector3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]);
 
 const DEG = Math.PI / 180;
-const PURL = 0.5;
 
 export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, onView, facing, body, showBody, snapshot }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -109,7 +108,7 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
     key.position.set(-0.5, 0.8, 1);
     camera.add(key);
     scene.add(camera);
-    const state = { renderer, scene, camera, target: new THREE.Vector3(), centre: new THREE.Vector3(), radius: 60, framed: false, yaw: 0, pitch: 6 * DEG, zoom: 1, dirty: true, place: () => {} };
+    const state: NonNullable<typeof three.current> = { renderer, scene, camera, target: new THREE.Vector3(), centre: new THREE.Vector3(), radius: 60, framed: false, yaw: 0, pitch: 6 * DEG, zoom: 1, dirty: true, place: () => {} };
     three.current = state;
 
     const place = () => {
@@ -335,6 +334,9 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
       el.removeEventListener("wheel", wheel);
+      // The stitches, and what the kernel keeps for their colours.
+      state.knitting?.dispose();
+      state.knitting = undefined;
       renderer.dispose();
       el.removeChild(renderer.domElement);
       if (props.current.snapshot?.current === draw) props.current.snapshot.current = undefined;
@@ -375,25 +377,22 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
     state.place();
   }, [knitted, body]);
 
-  // The colours, every time the Earth turns.
+  // The colours, every time the Earth turns: the yarns', or the stitches' own; a purl, in the ribs, is the back of a stitch, its bump in shadow, so the rib reads as ribs (see kernel/src/paint.rs).
   useEffect(() => {
     const state = three.current;
     const knitting = state?.knitting;
     if (!state || !knitting || !yarnOf || !knitted || yarnOf.length !== knitted.stitchCount) return;
-    const rgb = palette.map((hex) => new THREE.Color(hex));
-    const out = new Float32Array(knitted.stitchCount * 3);
-    const own = colours && colours.length === knitted.stitchCount * 3;
-    const c = new THREE.Color();
-    // A purl, in the ribs, is the back of a stitch: its bump in shadow, so the rib reads as ribs.
-    for (let i = 0; i < knitted.stitchCount; i++) {
-      if (own) c.setRGB(colours[i * 3], colours[i * 3 + 1], colours[i * 3 + 2], THREE.SRGBColorSpace);
-      else c.copy(rgb[yarnOf[i]]);
-      const shade = knitted.purl[i] ? PURL : 1;
-      out[i * 3] = c.r * shade;
-      out[i * 3 + 1] = c.g * shade;
-      out[i * 3 + 2] = c.b * shade;
-    }
-    knitting.colour(out);
+    if (colours && colours.length === knitted.stitchCount * 3) {
+      const out = new Float32Array(knitted.stitchCount * 3);
+      const c = new THREE.Color();
+      for (let i = 0; i < knitted.stitchCount; i++) {
+        c.setRGB(colours[i * 3], colours[i * 3 + 1], colours[i * 3 + 2], THREE.SRGBColorSpace);
+        out[i * 3] = c.r;
+        out[i * 3 + 1] = c.g;
+        out[i * 3 + 2] = c.b;
+      }
+      knitting.colour(out);
+    } else knitting.yarns(yarnOf, palette.flatMap((hex) => new THREE.Color(hex).toArray()));
     state.dirty = true;
   }, [yarnOf, colours, palette, knitted]);
 

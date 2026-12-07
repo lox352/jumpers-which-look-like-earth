@@ -19,6 +19,11 @@ mod two;
 
 #[cfg(feature = "maps")]
 mod solve;
+// The page's own: a frame's colours, and the knitting's mesh.
+#[cfg(feature = "maps")]
+mod mesh;
+#[cfg(feature = "maps")]
+mod paint;
 
 #[cfg(feature = "card")]
 mod jpeg;

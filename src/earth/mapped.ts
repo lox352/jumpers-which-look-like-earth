@@ -1,8 +1,11 @@
 import { polarTail } from "./tail";
 
 /** Each stitch's latitude, in degrees, from which way it looks. */
-export const latitudes = (dir: Float32Array): Float32Array =>
-  Float32Array.from({ length: dir.length / 3 }, (_, i) => (Math.asin(Math.max(-1, Math.min(1, dir[i * 3 + 2]))) * 180) / Math.PI);
+export const latitudes = (dir: Float32Array): Float32Array => {
+  const lat = new Float32Array(dir.length / 3);
+  for (let i = 0; i < lat.length; i++) lat[i] = (Math.asin(Math.max(-1, Math.min(1, dir[i * 3 + 2]))) * 180) / Math.PI;
+  return lat;
+};
 
 /**
  * The fabric laid on the Earth by a map: which way each stitch looks, as the
