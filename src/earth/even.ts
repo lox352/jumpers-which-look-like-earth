@@ -33,10 +33,11 @@ import { transferShape } from "./transfer";
  *    knitting, as it hangs, pulled towards its own shape, turned as the map
  *    turns it there and sized to hold its even share of the sky. Each round
  *    of the fit finds those turns and then solves for the places that meet
- *    them best, all at once, by conjugate gradients. The body is cut at the
- *    back marker, the longitude running on by a whole turn across it, and
- *    each sleeve down its underarm; a sleeve is joined to the yoke at the
- *    shoulder, not to the body under the arm.
+ *    them best, all at once and exactly: the system is the same in every
+ *    round, so it is factored once (kernel/src/solve.rs). The body is cut
+ *    at the back marker, the longitude running on by a whole turn across
+ *    it, and each sleeve down its underarm; a sleeve is joined to the yoke
+ *    at the shoulder, not to the body under the arm.
  *
  * The sky per square cm is the whole sky over the settled yoke and body,
  * with the neck and hem openings as discs of their settled rounds' lengths.
@@ -67,8 +68,6 @@ export interface EvenOptions {
 }
 
 const ROUNDS = 30;
-/** Conjugate gradient steps in each round's solve, for each of longitude and height. */
-const STEPS = 60;
 /** How hard each stitch is held to where 1 put it, against the fit: only enough to pin the map down. */
 const PULL = 1e-3;
 
@@ -199,8 +198,9 @@ export const even = (g: Garment, options: EvenOptions = {}): Float32Array => {
   const active = new Uint8Array(n);
   for (const s of tris) active[s] = 1;
   for (let s = 0; s < n; s++) if (active[s]) diag[s] += pull;
-  // Solved by the kernel (kernel/src/solve.rs), the same sums in the same order: the same matrix for the longitude and the height.
-  const system = kernel.symmetric(diag, rowStart, col.subarray(0, entries), val.subarray(0, entries), active);
+  // Factored once by the kernel (kernel/src/solve.rs), its unknowns ordered by where the stitches hang: the same matrix
+  // for the longitude and the height, in every round.
+  const system = kernel.symmetric(diag, rowStart, col.subarray(0, entries), val.subarray(0, entries), active, p);
 
   // How the map lays a triangle: the gradients of its longitude and height across it, to `J`.
   const J = new Float64Array(4);
@@ -220,35 +220,46 @@ export const even = (g: Garment, options: EvenOptions = {}): Float32Array => {
 
   const lon = start.lon.slice(), h = start.z.slice();
   const rounds = options.rounds ?? ROUNDS;
+  // What every round's right-hand sides start from: the pull, and the whole turn across the back marker, carried to the
+  // right-hand side.
+  const fixedL = new Float64Array(n), fixedH = new Float64Array(n);
+  for (let s = 0; s < n; s++) if (active[s]) { fixedL[s] = pull * start.lon[s]; fixedH[s] = pull * start.z[s]; }
+  for (let t = 0; t < T; t++) {
+    const wt = weight[t];
+    if (!wt) continue;
+    for (let k = 0; k < 3; k++) {
+      const o = turns[3 * t + k];
+      if (!o) continue;
+      for (let j = 0; j < 3; j++) fixedL[tris[3 * t + j]] -= wt * (grad[6 * t + 2 * j] * grad[6 * t + 2 * k] + grad[6 * t + 2 * j + 1] * grad[6 * t + 2 * k + 1]) * o;
+    }
+  }
   const bl = new Float64Array(n), bh = new Float64Array(n);
   // The system given back however the fit ends: it is in the kernel's memory, not the page's.
   try {
     for (let round = 0; round < rounds; round++) {
-      for (let s = 0; s < n; s++) { bl[s] = active[s] ? pull * start.lon[s] : 0; bh[s] = active[s] ? pull * start.z[s] : 0; }
+      bl.set(fixedL);
+      bh.set(fixedH);
       for (let t = 0; t < T; t++) {
         const wt = weight[t];
         if (!wt) continue;
         jacobian(lon, h, t);
-        // In the sky's own east and north at the triangle's latitude, the nearest turn to how the map lays it, at the even scale.
+        // In the sky's own east and north at the triangle's latitude, the nearest turn to how the map lays it there, S, at
+        // the even scale: its cosine and sine in proportion to S's trace, S0 + S3, and its skew, S2 - S1 (no turn where
+        // both are 0).
         const zc = unfold((h[tris[3 * t]] + h[tris[3 * t + 1]] + h[tris[3 * t + 2]]) / 3);
         const cos = Math.max(0.08, Math.sqrt(Math.max(0, 1 - zc * zc)));
         const S0 = J[0] * cos, S1 = J[1] * cos, S2 = (J[2] / cos) * sign, S3 = (J[3] / cos) * sign;
-        const angle = Math.atan2(S2 - S1, S0 + S3);
-        const c = scale * Math.cos(angle), sn = scale * Math.sin(angle);
+        const trace = S0 + S3, skew = S2 - S1, r = Math.sqrt(trace * trace + skew * skew);
+        const c = r ? (scale * trace) / r : scale, sn = r ? (scale * skew) / r : 0;
         // Back into the plane's longitude and height.
         const tl0 = c / cos, tl1 = -sn / cos, th0 = sn * cos * sign, th1 = c * cos * sign;
         for (let j = 0; j < 3; j++) {
           const s = tris[3 * t + j], gx = grad[6 * t + 2 * j], gy = grad[6 * t + 2 * j + 1];
           bl[s] += wt * (gx * tl0 + gy * tl1);
           bh[s] += wt * (gx * th0 + gy * th1);
-          // The whole turn across the back marker, carried to the right-hand side.
-          for (let k = 0; k < 3; k++) {
-            const o = turns[3 * t + k];
-            if (o) bl[s] -= wt * (gx * grad[6 * t + 2 * k] + gy * grad[6 * t + 2 * k + 1]) * o;
-          }
         }
       }
-      system.solveBoth(bl, lon, bh, h, STEPS);
+      system.solveBoth(bl, lon, bh, h);
       options.onProgress?.(0.02 + (0.96 * (round + 1)) / rounds);
     }
   } finally {

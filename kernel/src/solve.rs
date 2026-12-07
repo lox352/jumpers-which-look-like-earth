@@ -10,13 +10,14 @@
 //! is asked for, as it did: it finds the same fit, to within that. Where it stops, the gradient is measured again,
 //! from the fit itself.
 //!
-//! The even map's are the same matrix's systems, one for the longitude and one for the height, by conjugate
-//! gradients preconditioned by the diagonal, for a set number of steps: its fit is what those steps make of it, so
-//! they are taken as they always were, the same sums in the same order, to the last bit. The two are solved side by
-//! side, so the matrix is read once a step for both.
+//! The even map's are the same matrix's systems, one for the longitude and one for the height, in every round of its
+//! fit. The matrix is factored once, by Cholesky's method (as L D L^T), and each round's two systems are solved
+//! exactly with it, side by side, so the factor is read once for both. Its unknowns are eliminated in an order nested
+//! dissection finds from where they are, which keeps the factor to a few dozen entries an unknown.
 //!
 //! The rows are read without checking each entry is in range: a matrix the caller lays out is checked as a whole as
-//! each call that reads it begins (see `Rows::check`), and A^T A, made here and never handed out, as it is made.
+//! each call that reads it begins (see `Rows::check`), and what is made here and never handed out - A^T A, and the
+//! even map's factor - as it is made.
 
 use crate::{part, part_mut};
 
@@ -53,10 +54,10 @@ struct Checked<'a> {
 }
 
 impl Checked<'_> {
-    /// Each row's sum with x, from `from(i)`, each term added in the order of the row's entries: handed to `each`, in
-    /// the order of the rows. Two rows at a time, their terms side by side, so that neither's sum waits on the other's.
+    /// Each row's sum with x, each term added in the order of the row's entries: handed to `each`, in the order of the
+    /// rows. Two rows at a time, their terms side by side, so that neither's sum waits on the other's.
     #[inline(always)]
-    fn each_row(&self, x: &[f64], from: impl Fn(usize) -> f64, mut each: impl FnMut(usize, f64)) {
+    fn each_row(&self, x: &[f64], mut each: impl FnMut(usize, f64)) {
         assert!(x.len() == self.n);
         let Rows { start, column, value } = self.rows;
         let rows = start.len() - 1;
@@ -68,7 +69,7 @@ impl Checked<'_> {
         while i + 1 < rows {
             let (a, b, c) = (start(i), start(i + 1), start(i + 2));
             let both = (b - a).min(c - b);
-            let (mut s, mut t) = (from(i), from(i + 1));
+            let (mut s, mut t) = (0.0, 0.0);
             for k in 0..both {
                 s += term(a + k);
                 t += term(b + k);
@@ -84,7 +85,7 @@ impl Checked<'_> {
             i += 2;
         }
         if i < rows {
-            let mut s = from(i);
+            let mut s = 0.0;
             for k in start(i)..start(i + 1) {
                 s += term(k);
             }
@@ -97,7 +98,7 @@ impl Checked<'_> {
     fn product(&self, x: &[f64], out: &mut [f64]) -> f64 {
         let out = &mut out[..self.rows.start.len() - 1];
         let mut squares = 0.0;
-        self.each_row(x, |_| 0.0, |i, v| {
+        self.each_row(x, |i, v| {
             out[i] = v;
             squares += v * v;
         });
@@ -500,38 +501,257 @@ pub unsafe extern "C" fn lsFree(ls: *mut LeastSquares) {
     drop(Box::from_raw(ls));
 }
 
-/// A symmetric system, its diagonal apart, solved by conjugate gradients preconditioned by the diagonal, over the
-/// unknowns marked active: the even map's, the same matrix for the longitude and the height. A second set of vectors
-/// for solving two right-hand sides side by side.
+/// The even map's system: symmetric, and positive definite over the unknowns marked active - its diagonal, and the
+/// rest by rows - the same matrix for the longitude and the height in every round of its fit. Factored once, as
+/// P M P^T = L D L^T over the active unknowns, and solved exactly against one pair of right-hand sides after another.
+/// An unknown not active stays where it is, and the rows that read it read it there.
 pub struct Symmetric {
     diag: Vec<f64>,
     rows: Rows,
     active: Vec<u8>,
-    r: Vec<f64>,
-    z: Vec<f64>,
-    q: Vec<f64>,
-    d: Vec<f64>,
-    r2: Vec<f64>,
-    z2: Vec<f64>,
-    q2: Vec<f64>,
-    d2: Vec<f64>,
+    /// Where each unknown is, three to one, which orders them (see `dissect`).
+    position: Vec<f32>,
+    /// Made by symFactor.
+    factor: Option<Factor>,
+}
+
+/// The factor of a symmetric system over its active unknowns, in the order they are eliminated in.
+struct Factor {
+    /// The unknown eliminated k-th.
+    order: Vec<u32>,
+    /// L, below its diagonal of ones, by columns: column k's entries from start[k] to start[k + 1], each in a row after
+    /// k, in order.
+    start: Vec<u32>,
+    row: Vec<u32>,
+    value: Vec<f64>,
+    /// D.
+    pivot: Vec<f64>,
+    /// An active row's entries on unknowns not active: the row, by when it is eliminated; the unknown; the entry.
+    outside: Vec<(u32, u32, f64)>,
+    /// The two right-hand sides side by side, in the order of elimination, as a solve works on them.
+    work: Vec<f64>,
+}
+
+/// No unknown: a root of the elimination tree, or one not active.
+const NONE: u32 = u32::MAX;
+
+/// Below this many unknowns, a part is eliminated in the order it comes in: cutting it again saves less than it costs.
+const LEAF: usize = 48;
+
+impl Factor {
+    /// The system's factor over its active unknowns; None where it is not positive definite there.
+    fn new(diag: &[f64], rows: &Checked, active: &[u8], position: &[f32]) -> Option<Factor> {
+        let n = diag.len();
+        assert!(rows.n == n && rows.rows.start.len() == n + 1 && active.len() == n && position.len() == 3 * n);
+        let Rows { start: from, column, value: entry } = rows.rows;
+        let mut order: Vec<u32> = (0..n as u32).filter(|&u| active[u as usize] != 0).collect();
+        let m = order.len();
+        dissect(&mut order, rows, position, &mut vec![0; n], &mut Vec::with_capacity(m));
+        // When each unknown is eliminated; NONE for one not active.
+        let mut when = vec![NONE; n];
+        for (k, &u) in order.iter().enumerate() {
+            when[u as usize] = k as u32;
+        }
+        // Row k's entries before it, in the order of elimination: an iterator over them, each read once a pass.
+        let before = |k: usize| {
+            let u = order[k] as usize;
+            (from[u] as usize..from[u + 1] as usize).map(|e| (when[column[e] as usize], e)).filter(move |&(i, _)| i < k as u32)
+        };
+
+        // The elimination tree, and how many entries each column of L has: row k of L has an entry in each column on
+        // the paths up the tree from the columns of row k's own entries before it, as far as k.
+        let (mut parent, mut seen, mut count) = (vec![NONE; m], vec![NONE; m], vec![0u32; m]);
+        for k in 0..m {
+            seen[k] = k as u32;
+            for (i, _) in before(k) {
+                let mut i = i as usize;
+                while seen[i] != k as u32 {
+                    if parent[i] == NONE {
+                        parent[i] = k as u32;
+                    }
+                    count[i] += 1;
+                    seen[i] = k as u32;
+                    i = parent[i] as usize;
+                }
+            }
+        }
+        let mut start = vec![0u32; m + 1];
+        for k in 0..m {
+            start[k + 1] = start[k] + count[k];
+        }
+        let filled = start[m] as usize;
+        let (mut row, mut value, mut pivot) = (vec![0u32; filled], vec![0.0; filled], vec![0.0; m]);
+        let mut outside = Vec::new();
+
+        // Row by row, each row's entries of L from the rows above it: its own entries scattered into y, then each
+        // column it has an entry in, in an order that takes every column before the columns below it in the tree.
+        let (mut y, mut path, mut stack, mut made) = (vec![0.0; m], vec![0u32; m], vec![0u32; m], vec![0u32; m]);
+        seen.fill(NONE);
+        for k in 0..m {
+            let u = order[k] as usize;
+            seen[k] = k as u32;
+            let mut d = diag[u];
+            let mut top = m;
+            for e in from[u] as usize..from[u + 1] as usize {
+                let (c, v) = (column[e] as usize, entry[e]);
+                let i = when[c];
+                if i == NONE {
+                    outside.push((k as u32, c as u32, v));
+                    continue;
+                }
+                let i = i as usize;
+                if i == k {
+                    d += v;
+                    continue;
+                }
+                if i > k {
+                    continue;
+                }
+                y[i] += v;
+                let (mut i, mut len) = (i, 0);
+                while seen[i] != k as u32 {
+                    path[len] = i as u32;
+                    len += 1;
+                    seen[i] = k as u32;
+                    i = parent[i] as usize;
+                }
+                while len > 0 {
+                    len -= 1;
+                    top -= 1;
+                    stack[top] = path[len];
+                }
+            }
+            for &i in &stack[top..m] {
+                let i = i as usize;
+                let yi = y[i];
+                y[i] = 0.0;
+                let (first, end) = (start[i] as usize, (start[i] + made[i]) as usize);
+                // Safety: made so - column i's entries so far are among L's, each in a row of the m.
+                unsafe {
+                    for p in first..end {
+                        *y.get_unchecked_mut(*row.get_unchecked(p) as usize) -= *value.get_unchecked(p) * yi;
+                    }
+                }
+                let l = yi / pivot[i];
+                d -= l * yi;
+                row[end] = k as u32;
+                value[end] = l;
+                made[i] += 1;
+            }
+            if !(d > 0.0) {
+                return None;
+            }
+            pivot[k] = d;
+        }
+        Some(Factor { order, start, row, value, pivot, outside, work: vec![0.0; 2 * m] })
+    }
+
+    /// x against b and x2 against b2, exactly, over the active unknowns; the rest as they are.
+    fn solve(&mut self, b: &[f64], x: &mut [f64], b2: &[f64], x2: &mut [f64]) {
+        let Factor { order, start, row, value, pivot, outside, work } = self;
+        let m = order.len();
+        let w = &mut work[..2 * m];
+        for (k, &u) in order.iter().enumerate() {
+            w[2 * k] = b[u as usize];
+            w[2 * k + 1] = b2[u as usize];
+        }
+        for &(k, c, v) in outside.iter() {
+            w[2 * k as usize] -= v * x[c as usize];
+            w[2 * k as usize + 1] -= v * x2[c as usize];
+        }
+        assert!(start.len() == m + 1 && pivot.len() == m && start[m] as usize <= row.len().min(value.len()));
+        // L z = w, down the columns; then D, and L^T back up them. Safety: made so - every column's entries among L's,
+        // each in a row of the m.
+        unsafe {
+            for k in 0..m {
+                let (a, a2) = (w[2 * k], w[2 * k + 1]);
+                for p in *start.get_unchecked(k) as usize..*start.get_unchecked(k + 1) as usize {
+                    let (r, l) = (*row.get_unchecked(p) as usize, *value.get_unchecked(p));
+                    *w.get_unchecked_mut(2 * r) -= l * a;
+                    *w.get_unchecked_mut(2 * r + 1) -= l * a2;
+                }
+            }
+            for k in (0..m).rev() {
+                let (mut a, mut a2) = (w[2 * k] / pivot[k], w[2 * k + 1] / pivot[k]);
+                for p in *start.get_unchecked(k) as usize..*start.get_unchecked(k + 1) as usize {
+                    let (r, l) = (*row.get_unchecked(p) as usize, *value.get_unchecked(p));
+                    a -= l * *w.get_unchecked(2 * r);
+                    a2 -= l * *w.get_unchecked(2 * r + 1);
+                }
+                w[2 * k] = a;
+                w[2 * k + 1] = a2;
+            }
+        }
+        for (k, &u) in order.iter().enumerate() {
+            x[u as usize] = w[2 * k];
+            x2[u as usize] = w[2 * k + 1];
+        }
+    }
+}
+
+/// Whether unknown u is next to one on `side`: one its row has an entry on.
+fn next_to(rows: &Checked, sides: &[u8], u: u32, side: u8) -> bool {
+    let Rows { start, column, .. } = rows.rows;
+    let u = u as usize;
+    column[start[u] as usize..start[u + 1] as usize].iter().any(|&c| sides[c as usize] == side)
+}
+
+/// Rearranges `nodes` into the order to eliminate them in, by nested dissection (George, 1973) from where they are:
+/// cut in two across the longest side of the box around them, at the middle one along it; of each side's unknowns
+/// next to the other side, whichever are fewer set apart, last, so that none left on one side is next to one on the
+/// other; and each side ordered the same way, first. Eliminating one side's then fills nothing in on the other's,
+/// and the fill-in is kept to the set-apart ones' rows, which are few.
+fn dissect(nodes: &mut [u32], rows: &Checked, position: &[f32], sides: &mut [u8], scratch: &mut Vec<u32>) {
+    if nodes.len() <= LEAF {
+        return;
+    }
+    let at = |u: u32, axis: usize| position[3 * u as usize + axis];
+    let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+    for &u in nodes.iter() {
+        for a in 0..3 {
+            low[a] = low[a].min(at(u, a));
+            high[a] = high[a].max(at(u, a));
+        }
+    }
+    let mut axis = 0;
+    for a in 1..3 {
+        if high[a] - low[a] > high[axis] - low[axis] {
+            axis = a;
+        }
+    }
+    let half = nodes.len() / 2;
+    nodes.select_nth_unstable_by(half, |&u, &v| at(u, axis).total_cmp(&at(v, axis)).then(u.cmp(&v)));
+    for (k, &u) in nodes.iter().enumerate() {
+        sides[u as usize] = if k < half { 1 } else { 2 };
+    }
+    let edge = |side: u8, other: u8, sides: &[u8]| nodes.iter().filter(|&&u| sides[u as usize] == side && next_to(rows, sides, u, other)).count();
+    let (cut, other) = if edge(1, 2, sides) <= edge(2, 1, sides) { (1, 2) } else { (2, 1) };
+    // Each side's own first, in the order they came; then those set apart, marked 3 as they are found.
+    scratch.clear();
+    let mut left = 0;
+    for &u in nodes.iter() {
+        let side = sides[u as usize];
+        if side == cut && next_to(rows, sides, u, other) {
+            sides[u as usize] = 3;
+            continue;
+        }
+        scratch.push(u);
+        left += (side == 1) as usize;
+    }
+    let right = scratch.len() - left;
+    scratch.extend(nodes.iter().filter(|&&u| sides[u as usize] == 3));
+    for &u in nodes.iter() {
+        sides[u as usize] = 0;
+    }
+    nodes.copy_from_slice(scratch);
+    let (first, rest) = nodes.split_at_mut(left);
+    dissect(first, rows, position, sides, scratch);
+    dissect(&mut rest[..right], rows, position, sides, scratch);
 }
 
 #[no_mangle]
 pub extern "C" fn symNew(n: usize, entries: usize) -> *mut Symmetric {
-    Box::into_raw(Box::new(Symmetric {
-        diag: vec![0.0; n],
-        rows: Rows::new(n, entries),
-        active: vec![0; n],
-        r: vec![0.0; n],
-        z: vec![0.0; n],
-        q: vec![0.0; n],
-        d: vec![0.0; n],
-        r2: vec![0.0; n],
-        z2: vec![0.0; n],
-        q2: vec![0.0; n],
-        d2: vec![0.0; n],
-    }))
+    Box::into_raw(Box::new(Symmetric { diag: vec![0.0; n], rows: Rows::new(n, entries), active: vec![0; n], position: vec![0.0; 3 * n], factor: None }))
 }
 
 #[no_mangle]
@@ -544,157 +764,32 @@ pub unsafe extern "C" fn symColumn(s: *mut Symmetric) -> *mut u32 { (*s).rows.co
 pub unsafe extern "C" fn symValue(s: *mut Symmetric) -> *mut f64 { (*s).rows.value.as_mut_ptr() }
 #[no_mangle]
 pub unsafe extern "C" fn symActive(s: *mut Symmetric) -> *mut u8 { (*s).active.as_mut_ptr() }
-
-/// Solves for x (n f64, where it starts, then where it ends) against b (n f64), in at most `steps` steps.
 #[no_mangle]
-pub unsafe extern "C" fn symSolve(s: *mut Symmetric, b: *const f64, x: *mut f64, steps: u32) {
-    let Symmetric { diag, rows, active, r, z, q, d, .. } = &mut *s;
-    let n = diag.len();
-    let m = rows.check(n);
-    // Every vector the system's length, so that an index into one needs no checking against the others.
-    let (active, r, z, q, d) = (&active[..n], &mut r[..n], &mut z[..n], &mut q[..n], &mut d[..n]);
-    let (b, x) = (part(b, n), part_mut(x, n));
-    sym_product(diag, &m, active, x, q);
-    let mut rz = sym_begin(diag, active, b, q, r, z, d);
-    let mut it = 0;
-    while it < steps && rz > 0.0 {
-        // q = M d, and d.q over the active unknowns.
-        let dq = sym_product(diag, &m, active, d, q);
-        if dq <= 0.0 {
-            break;
-        }
-        rz = sym_step(diag, active, rz / dq, rz, x, r, z, q, d);
-        it += 1;
-    }
-}
+pub unsafe extern "C" fn symPosition(s: *mut Symmetric) -> *mut f32 { (*s).position.as_mut_ptr() }
 
-/// Solves for x against b and for x2 against b2, side by side: each in at most `steps` steps, each step as symSolve
-/// takes it, so each ends where symSolve would leave it, to the last bit - with the matrix read once a step for both
-/// while both go on.
+/// Factors the system as it is laid out: 1 if it is positive definite over the active unknowns, 0 if not, when it
+/// cannot be solved. Factored again, it is the system as it is laid out then.
 #[no_mangle]
-pub unsafe extern "C" fn symSolve2(s: *mut Symmetric, b: *const f64, x: *mut f64, b2: *const f64, x2: *mut f64, steps: u32) {
-    let Symmetric { diag, rows, active, r, z, q, d, r2, z2, q2, d2 } = &mut *s;
-    let n = diag.len();
-    let m = rows.check(n);
-    let (active, r, z, q, d) = (&active[..n], &mut r[..n], &mut z[..n], &mut q[..n], &mut d[..n]);
-    let (r2, z2, q2, d2) = (&mut r2[..n], &mut z2[..n], &mut q2[..n], &mut d2[..n]);
-    let (b, x, b2, x2) = (part(b, n), part_mut(x, n), part(b2, n), part_mut(x2, n));
-    sym_product2(diag, &m, active, x, q, x2, q2);
-    let mut rz = sym_begin(diag, active, b, q, r, z, d);
-    let mut rz2 = sym_begin(diag, active, b2, q2, r2, z2, d2);
-    // Each going on as symSolve's loop would: while r.z is positive, stopping where d.q is not.
-    let (mut on, mut on2) = (rz > 0.0, rz2 > 0.0);
-    let mut it = 0;
-    while it < steps && (on || on2) {
-        let (dq, dq2) = match (on, on2) {
-            (true, true) => sym_product2(diag, &m, active, d, q, d2, q2),
-            (true, false) => (sym_product(diag, &m, active, d, q), 0.0),
-            _ => (0.0, sym_product(diag, &m, active, d2, q2)),
-        };
-        if on {
-            if dq <= 0.0 {
-                on = false;
-            } else {
-                rz = sym_step(diag, active, rz / dq, rz, x, r, z, q, d);
-                on = rz > 0.0;
-            }
-        }
-        if on2 {
-            if dq2 <= 0.0 {
-                on2 = false;
-            } else {
-                rz2 = sym_step(diag, active, rz2 / dq2, rz2, x2, r2, z2, q2, d2);
-                on2 = rz2 > 0.0;
-            }
-        }
-        it += 1;
-    }
+pub unsafe extern "C" fn symFactor(s: *mut Symmetric) -> u32 {
+    let Symmetric { diag, rows, active, position, factor } = &mut *s;
+    *factor = None;
+    *factor = Factor::new(diag, &rows.check(diag.len()), active, position);
+    factor.is_some() as u32
 }
 
-/// Where a solve begins, x's product with M in q: r = b - q, z = r / diag and d = z over the active unknowns, nought
-/// elsewhere; and r.z.
-fn sym_begin(diag: &[f64], active: &[u8], b: &[f64], q: &[f64], r: &mut [f64], z: &mut [f64], d: &mut [f64]) -> f64 {
-    let n = diag.len();
-    let (active, b, q, r, z, d) = (&active[..n], &b[..n], &q[..n], &mut r[..n], &mut z[..n], &mut d[..n]);
-    let mut rz = 0.0;
-    for i in 0..n {
-        r[i] = if active[i] != 0 { b[i] - q[i] } else { 0.0 };
-        z[i] = if active[i] != 0 { r[i] / diag[i] } else { 0.0 };
-        d[i] = z[i];
-        rz += r[i] * z[i];
-    }
-    rz
+/// L's entries below its diagonal, as the system was last factored: how much its order saved.
+#[no_mangle]
+pub unsafe extern "C" fn symFill(s: *mut Symmetric) -> u32 {
+    (*s).factor.as_ref().map_or(0, |f| f.start[f.order.len()])
 }
 
-/// A step a along d, its product with M in q: x += a d, r -= a q and z = r / diag over the active unknowns, then the
-/// next direction, d = z + beta d. The new r.z.
-#[allow(clippy::too_many_arguments)]
-fn sym_step(diag: &[f64], active: &[u8], a: f64, rz: f64, x: &mut [f64], r: &mut [f64], z: &mut [f64], q: &[f64], d: &mut [f64]) -> f64 {
-    let n = diag.len();
-    let (active, x, r, z, q, d) = (&active[..n], &mut x[..n], &mut r[..n], &mut z[..n], &q[..n], &mut d[..n]);
-    let mut next = 0.0;
-    for i in 0..n {
-        if active[i] == 0 {
-            continue;
-        }
-        x[i] += a * d[i];
-        r[i] -= a * q[i];
-        z[i] = r[i] / diag[i];
-        next += r[i] * z[i];
-    }
-    let beta = next / rz;
-    for (d, &z) in d.iter_mut().zip(z.iter()) {
-        *d = z + beta * *d;
-    }
-    next
-}
-
-/// out = M x, M the system's matrix - its diagonal and its rows; and x.out over the active unknowns.
-#[inline(never)]
-fn sym_product(diag: &[f64], rows: &Checked, active: &[u8], x: &[f64], out: &mut [f64]) -> f64 {
-    // All the system's length, and as many rows, so that a row's index needs no checking against them.
-    let n = diag.len();
-    assert!(rows.rows.start.len() == n + 1 && active.len() == n && x.len() == n && out.len() == n);
-    let mut dot = 0.0;
-    rows.each_row(x, |i| diag[i] * x[i], |i, v| {
-        out[i] = v;
-        if active[i] != 0 {
-            dot += x[i] * v;
-        }
-    });
-    dot
-}
-
-/// out = M x and out2 = M x2, M read once for the two; and x.out and x2.out2 over the active unknowns: each sum as
-/// sym_product makes it, its terms in the order of the row's entries.
-#[inline(never)]
-#[allow(clippy::too_many_arguments)]
-fn sym_product2(diag: &[f64], rows: &Checked, active: &[u8], x: &[f64], out: &mut [f64], x2: &[f64], out2: &mut [f64]) -> (f64, f64) {
-    let n = diag.len();
-    assert!(rows.n == n && rows.rows.start.len() == n + 1 && active.len() == n);
-    assert!(x.len() == n && out.len() == n && x2.len() == n && out2.len() == n);
-    let Rows { start, column, value } = rows.rows;
-    let (mut dot, mut dot2) = (0.0, 0.0);
-    for i in 0..n {
-        let (mut s, mut t) = (diag[i] * x[i], diag[i] * x2[i]);
-        // Safety: checked (Rows::check) - every start is one of the starts, every row's entries are among the entries,
-        // and every column is one of x's and x2's.
-        unsafe {
-            let (first, end) = (*start.get_unchecked(i) as usize, *start.get_unchecked(i + 1) as usize);
-            for k in first..end {
-                let (v, c) = (*value.get_unchecked(k), *column.get_unchecked(k) as usize);
-                s += v * *x.get_unchecked(c);
-                t += v * *x2.get_unchecked(c);
-            }
-        }
-        out[i] = s;
-        out2[i] = t;
-        if active[i] != 0 {
-            dot += x[i] * s;
-            dot2 += x2[i] * t;
-        }
-    }
-    (dot, dot2)
+/// x against b and x2 against b2, each n f64, exactly, as the system was last factored: its active unknowns; the rest
+/// stay where they are, as the rows that read them read them.
+#[no_mangle]
+pub unsafe extern "C" fn symSolve2(s: *mut Symmetric, b: *const f64, x: *mut f64, b2: *const f64, x2: *mut f64) {
+    let n = (*s).diag.len();
+    let factor = (*s).factor.as_mut().expect("the system factored");
+    factor.solve(part(b, n), part_mut(x, n), part(b2, n), part_mut(x2, n));
 }
 
 #[no_mangle]
