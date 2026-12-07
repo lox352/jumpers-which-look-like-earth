@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { BASE, hashAddress, isAt } from "./address";
 import { linkOf, summary } from "./projects";
 import { useProjects } from "./useProjects";
 
@@ -13,6 +15,10 @@ const when = (ms: number) => {
  */
 export function Shelf() {
   const knits = useProjects();
+  // At the site's own path, reached from a design's: its address is the shelf's, not the design's.
+  useEffect(() => {
+    if (!isAt(hashAddress("#yours"))) history.replaceState(null, "", hashAddress("#yours"));
+  }, []);
   return (
     <div className="app knit">
       <div className="stripe" aria-hidden="true">
@@ -21,7 +27,7 @@ export function Shelf() {
         ))}
       </div>
       <header className="top">
-        <a className="mark" href="./">
+        <a className="mark" href={BASE}>
           Jumpers <em>which look like</em> Earth
         </a>
       </header>
@@ -62,7 +68,7 @@ export function Shelf() {
             brings the knit back just as it was.
           </p>
         )}
-        <a className="go quiet-go" href="./">
+        <a className="go quiet-go" href={BASE}>
           Design {knits.length ? "another" : "one"}
         </a>
       </main>

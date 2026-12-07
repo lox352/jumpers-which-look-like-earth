@@ -5,8 +5,9 @@
  * the site's: the same design, words and map for every kind of link.
  */
 import { decode, encode, facing, type Mat3 } from "../../src/earth/rotation";
+import { isDesignPath, type Construction } from "../../src/design/constructions";
 
-export type Construction = "round" | "fitted" | "raglan";
+export type { Construction };
 export type Projection = "conformal" | "radial" | "even";
 export type Sleeves = "folded" | "seam" | "sides";
 
@@ -116,8 +117,10 @@ export const readDesign = (text: string): Design => {
   return d;
 };
 
-/** Whether a link's path is a design's at all: its construction first. */
-export const looksLikeDesign = (text: string): boolean => text.length <= 1500 && /^(round|fitted|raglan)\//.test(text);
+/** Whether an address's path, after its /, is a design's: its construction first, as the site's are (src/ui/address.ts), and wrangler.toml's routes. */
+
+/** Whether a link's path is a design this reads: a design's, and not named at such length as to be more than a link. */
+export const looksLikeDesign = (text: string): boolean => text.length <= 1500 && isDesignPath(text);
 
 /** What a link to the design says under it, as the site's cardWords: its name, and a line about it. */
 export const words = (d: Design): { title: string; about: string } => {

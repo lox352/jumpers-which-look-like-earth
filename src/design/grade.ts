@@ -3,6 +3,7 @@ import type { DivideSegment, JoinSegment, RoundSpec, Section, ShapingOp, Size, S
 import { buildSweater } from "../knitting/engine/engine";
 import type { SweaterStitches } from "../knitting/pattern/knitted";
 import { Shaper, bodyFor } from "../knitting/fitted/body";
+import type { Construction } from "./constructions";
 
 /**
  * A sweater's knitting, worked out from a size, a tension and a way of
@@ -33,7 +34,7 @@ import { Shaper, bodyFor } from "../knitting/fitted/body";
  *   they need to arrive at their own widths together.
  */
 
-export type Construction = "round" | "fitted" | "raglan";
+export type { Construction };
 
 export const constructions: { id: Construction; label: string; about: string }[] = [
   { id: "round", label: "Round yoke", about: "Grows evenly all the way round, a cone from the neck." },

@@ -15,6 +15,7 @@ import { fromTwin } from "../earth/twin";
 import type { Knitting } from "../knitting/pattern/knitting";
 import type { GraphReply, Knitted, SpreadReply } from "./knitted";
 import { ready } from "../kernel/site";
+import { shapeAt } from "./address";
 
 /**
  * Knits a choice and lays it out, off the page's thread: the knitting
@@ -29,7 +30,7 @@ const worns = new Map<string, Promise<Worn | undefined>>();
 const fetchWorn = (base: string, name: string) => {
   let one = worns.get(name);
   if (!one) {
-    one = fetch(new URL(`worn/${name}.bin`, base))
+    one = fetch(shapeAt(`worn/${name}.bin`, base))
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
       .then(unpackWorn)
       .catch(() => undefined);

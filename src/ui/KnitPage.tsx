@@ -4,6 +4,7 @@ import { Stage } from "./Stage";
 import { type BodyMesh, loadBody } from "./knitting3d";
 import { askToKeep, deleteProject, fromLink, getProject, linkOf, pin, type Project, saveProject, summary, unpin } from "./projects";
 import { type Design, toHash } from "./state";
+import { BASE, designPath, hashAddress, isAt } from "./address";
 import { useKnit } from "./useKnit";
 import { SendNote } from "./SendNote";
 import { canSendNotes } from "./note";
@@ -70,12 +71,12 @@ function Knit({ first }: { first: Project }) {
     setP((old) => {
       const merged = { ...old, ...next };
       saveProject(merged);
-      history.replaceState(null, "", linkOf(merged));
+      history.replaceState(null, "", hashAddress(linkOf(merged)));
       return merged;
     });
   }, []);
   useEffect(() => {
-    if (location.hash !== linkOf(p)) history.replaceState(null, "", linkOf(p));
+    if (!isAt(hashAddress(linkOf(p)))) history.replaceState(null, "", hashAddress(linkOf(p)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -201,7 +202,7 @@ function SoFar({ project: p, update, knitted, yarnOf, corrections, takeCorrectio
   const share = p.total ? p.progress / p.total : 0;
 
   const copyLink = async () => {
-    const url = `${location.origin}${location.pathname}${linkOf(p)}`;
+    const url = `${location.origin}${BASE}${linkOf(p)}`;
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
@@ -307,7 +308,7 @@ function SoFar({ project: p, update, knitted, yarnOf, corrections, takeCorrectio
             )}
           </li>
           <li>
-            <a href={`./${toHash(p.design)}`}>Make a copy to change the design</a>
+            <a href={designPath(toHash(p.design))}>Make a copy to change the design</a>
             <small>Opens the design as it was cast on, to change and cast on as a new knit. This one stays as it is.</small>
           </li>
           {canSendNotes() && (

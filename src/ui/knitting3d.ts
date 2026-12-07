@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Knitted } from "./knitted";
 import { kernel } from "../kernel/site";
+import { shapeAt } from "./address";
 
 /*
  * The jumper drawn as knitting, as the space site draws its jumpers: every
@@ -184,7 +185,7 @@ const bodies = new Map<string, Promise<BodyMesh | undefined>>();
 export const loadBody = (size: string): Promise<BodyMesh | undefined> => {
   let one = bodies.get(size);
   if (!one) {
-    one = fetch(new URL(`bodies/${size}.bin`, document.baseURI))
+    one = fetch(shapeAt(`bodies/${size}.bin`))
       .then((r) => (r.ok ? r.arrayBuffer() : undefined))
       .then((buffer) => {
         if (!buffer) return undefined;

@@ -1,16 +1,16 @@
 /*
- * The link maker, at share.whichlooklike.earth: links to designs that show
- * the design wherever they are posted.
+ * The link maker: links to designs that show the design wherever they are
+ * posted.
  *
- * The site keeps a design after the # in its address, which a chat or a feed
- * reading a link for its preview never sees, so every link to the site
- * looks the same. A link here has the design after the / instead -
- * share.whichlooklike.earth/raglan/m/28x32/... - so this can read it: its
- * page has the design's name, a line about it and its card for the
- * preview, and sends a person on to the design on the site. The card, at
- * /card/<the design>.jpg, is drawn from the link as it is asked for (see
- * card), and kept at the edge after. Nothing is stored for a link: the
- * link is the design, as the site's own address is.
+ * A design's address on the site is the design, after the / -
+ * jumpers.whichlooklike.earth/raglan/m/28x32/... (src/ui/address.ts) - and
+ * this answers those addresses (wrangler.toml's routes), in front of the
+ * site: the site's own page, with the design's name, a line about it and its
+ * card for its preview. The card, at share.whichlooklike.earth/card/<the
+ * design>.jpg, is drawn from the address as it is asked for (see card), and
+ * kept at the edge after. A link made here before, at
+ * share.whichlooklike.earth/<the design>, is sent on to the design's address.
+ * Nothing is stored for a link: the link is the design.
  */
 import wasm from "../kernel.wasm";
 import kernelBuilt from "../kernel.json";
@@ -28,14 +28,15 @@ import cubeX from "../data/cube-x.bin";
 import cubeIX from "../data/cube-ix.bin";
 import { DRAWING, Slots, Space, drawCard, readRest, readShape, warmUp, type Common, type Kernel } from "./card";
 import { cardOf, cellsOf, looksLikeDesign, mapOf, readDesign, shapeOf, words, type Design } from "./design";
-import { isReader, linkPage } from "./parts";
+import { isDesignPath } from "../../src/design/constructions";
+import { previewTags, withPreview } from "./parts";
 
 interface Env {
   /** The site the designs are on, with no / at the end. */
   SITE: string;
   /** Its name, as a link's preview gives it. */
   NAME: string;
-  /** Where the links are, with no / at the end. */
+  /** The link maker's own address, where the cards are, with no / at the end. */
   HERE: string;
   /** The baked shapes, under earth/<version>/: see bake/. */
   SHAPES: R2Bucket;
@@ -125,13 +126,33 @@ const card = async (request: Request, path: string, env: Env, ctx: ExecutionCont
   return request.method === "HEAD" ? new Response(null, response) : response;
 };
 
-/** A link's page: see linkPage. Only a person is sent on, so its answer is one thing to a program reading it for a preview and another to a person. */
-const page = (request: Request, path: string, env: Env): Response => {
-  const d = readDesign(path);
-  const link = { design: path, ...words(d), card: `${env.HERE}/card/${cardOf(d)}.jpg` };
-  const html = linkPage(link, { site: env.SITE, name: env.NAME, here: env.HERE }, !isReader(request.headers.get("User-Agent")));
-  return new Response(request.method === "HEAD" ? null : html, {
-    headers: { ...HTML, "Cache-Control": "public, max-age=3600", Vary: "User-Agent" },
+/**
+ * A design's address on the site: the site's own page, as GitHub Pages has it
+ * at the site's root - which none of the routes is - with the design's preview
+ * in place of the site's. A person's browser opens the design from the
+ * address; a program reading it for its preview finds the design's. A design
+ * it cannot read for one is given the site's own. Should the site's page not
+ * come, or this fail, the site answers instead, as it would without this: its
+ * 404.html is its page too, though under GitHub's 404, which a program reading
+ * the link for a preview may take for no page at all.
+ */
+const sitePage = async (request: Request, path: string, env: Env, ctx: ExecutionContext): Promise<Response> => {
+  ctx.passThroughOnException();
+  const site = await fetch(`${env.SITE}/`);
+  if (!site.ok) return fetch(request);
+  const page = await site.text();
+  let tagged: string | undefined;
+  try {
+    // A design too long to read for its preview - its yarns named at length - is still the design: the site's own preview.
+    const d = looksLikeDesign(path) ? readDesign(path) : undefined;
+    tagged = d && withPreview(page, previewTags({ design: path, ...words(d), card: `${env.HERE}/card/${cardOf(d)}.jpg` }, { site: env.SITE, name: env.NAME }));
+    if (d && !tagged) console.error({ preview: "the site's page has no place for one" });
+  } catch (e) {
+    console.error({ preview: path.slice(0, 200), failed: String(e) });
+  }
+  return new Response(request.method === "HEAD" ? null : (tagged ?? page), {
+    // As long as the site's own page is kept: it names the site's scripts as built, which the next build replaces.
+    headers: { ...HTML, "Cache-Control": site.headers.get("Cache-Control") ?? "max-age=600" },
   });
 };
 
@@ -140,14 +161,15 @@ export default {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Links are only read.", { status: 405, headers: { Allow: "GET, HEAD" } });
     const url = new URL(request.url);
     const path = url.pathname.slice(1);
+    // On the site, only a design's address is this one's; anything else, the site's own, as if this were not there.
+    if (url.origin === env.SITE) return isDesignPath(path) ? sitePage(request, path, env, ctx) : fetch(request);
     if (path === "robots.txt") return new Response("User-agent: *\nAllow: /\n", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     const asked = /^card\/(.+)\.jpg$/.exec(path);
     if (asked) return looksLikeDesign(asked[1]) ? card(request, asked[1], env, ctx) : Response.redirect(`${env.SITE}/card.jpg`, 302);
-    if (looksLikeDesign(path)) return page(request, path, env);
+    // A link made here before: the design, at its address, which shows it wherever it is posted.
+    if (isDesignPath(path)) return Response.redirect(`${env.SITE}/${path}`, 301);
     // The site's own icon, for what shows one beside a link's preview.
     if (/^favicon\.(ico|svg)$/.test(path)) return Response.redirect(`${env.SITE}/favicon.svg`, 301);
-    // A design too long to read for its preview - its yarns named at length - is still the design: sent on to it.
-    if (/^(round|fitted|raglan)\//.test(path)) return Response.redirect(`${env.SITE}/#${path}`, 302);
     return Response.redirect(`${env.SITE}/`, 302);
   },
 };
