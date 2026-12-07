@@ -504,7 +504,9 @@ pub unsafe extern "C" fn lsFree(ls: *mut LeastSquares) {
 /// The even map's system: symmetric, and positive definite over the unknowns marked active - its diagonal, and the
 /// rest by rows - the same matrix for the longitude and the height in every round of its fit. Factored once, as
 /// P M P^T = L D L^T over the active unknowns, and solved exactly against one pair of right-hand sides after another.
-/// An unknown not active stays where it is, and the rows that read it read it there.
+/// An unknown not active stays where it is, and the rows that read it read it there. Among the active unknowns, the
+/// factor reads only each row's entries on the unknowns eliminated before it, and takes the rest to be their mirrors:
+/// the rows must be symmetric, each entry as its mirror is, or it is another matrix's factor.
 pub struct Symmetric {
     diag: Vec<f64>,
     rows: Rows,
@@ -784,12 +786,14 @@ pub unsafe extern "C" fn symFill(s: *mut Symmetric) -> u32 {
 }
 
 /// x against b and x2 against b2, each n f64, exactly, as the system was last factored: its active unknowns; the rest
-/// stay where they are, as the rows that read them read them.
+/// stay where they are, as the rows that read them read them. 1 once solved; 0, x and x2 as they were, where the
+/// system has no factor - never factored, or its last factoring refused.
 #[no_mangle]
-pub unsafe extern "C" fn symSolve2(s: *mut Symmetric, b: *const f64, x: *mut f64, b2: *const f64, x2: *mut f64) {
+pub unsafe extern "C" fn symSolve2(s: *mut Symmetric, b: *const f64, x: *mut f64, b2: *const f64, x2: *mut f64) -> u32 {
     let n = (*s).diag.len();
-    let factor = (*s).factor.as_mut().expect("the system factored");
+    let Some(factor) = (*s).factor.as_mut() else { return 0 };
     factor.solve(part(b, n), part_mut(x, n), part(b2, n), part_mut(x2, n));
+    1
 }
 
 #[no_mangle]

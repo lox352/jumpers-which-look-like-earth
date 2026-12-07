@@ -1,5 +1,6 @@
 import { cutTriangles, fromTheKnitting, inPlane } from "./conformal";
 import { kernel } from "../kernel/site";
+import { NotPositiveDefinite } from "../kernel/kernel";
 import { type Garment, Kind, Piece } from "./garment";
 import { transferShape } from "./transfer";
 
@@ -70,6 +71,12 @@ export interface EvenOptions {
 const ROUNDS = 30;
 /** How hard each stitch is held to where 1 put it, against the fit: only enough to pin the map down. */
 const PULL = 1e-3;
+/**
+ * How many times harder each stitch is held should rounding leave the system, with that pull, not positive definite -
+ * not to be factored - as a thin enough triangle, its terms dwarfing the pull, might: none on any jumper yet. The map
+ * is then held closer to where 1 put it, and laid all the same.
+ */
+const FIRMER = 1e3;
 
 const isSleeve = (piece: number) => piece === Piece.SleeveLeft || piece === Piece.SleeveRight;
 
@@ -148,7 +155,6 @@ export const even = (g: Garment, options: EvenOptions = {}): Float32Array => {
   const scale = Math.sqrt((4 * Math.PI) / (fabricArea + openings));
 
   // The system, the same for longitude and height: each triangle's gradient against its target, and the pull.
-  const pull = PULL * cell;
   const diag = new Float64Array(n);
   // Off the diagonal, each term by its row, in the order the triangles give them: counted, then laid out.
   const rowStart = new Int32Array(n + 1);
@@ -197,10 +203,22 @@ export const even = (g: Garment, options: EvenOptions = {}): Float32Array => {
   rowStart[n] = entries;
   const active = new Uint8Array(n);
   for (const s of tris) active[s] = 1;
-  for (let s = 0; s < n; s++) if (active[s]) diag[s] += pull;
   // Factored once by the kernel (kernel/src/solve.rs), its unknowns ordered by where the stitches hang: the same matrix
   // for the longitude and the height, in every round.
-  const system = kernel.symmetric(diag, rowStart, col.subarray(0, entries), val.subarray(0, entries), active, p);
+  const factored = (pull: number) => {
+    const held = diag.slice();
+    for (let s = 0; s < n; s++) if (active[s]) held[s] += pull;
+    return kernel.symmetric(held, rowStart, col.subarray(0, entries), val.subarray(0, entries), active, p);
+  };
+  let pull = PULL * cell;
+  let system: ReturnType<typeof factored>;
+  try {
+    system = factored(pull);
+  } catch (e) {
+    if (!(e instanceof NotPositiveDefinite)) throw e;
+    pull *= FIRMER;
+    system = factored(pull);
+  }
 
   // How the map lays a triangle: the gradients of its longitude and height across it, to `J`.
   const J = new Float64Array(4);
@@ -249,7 +267,10 @@ export const even = (g: Garment, options: EvenOptions = {}): Float32Array => {
         const zc = unfold((h[tris[3 * t]] + h[tris[3 * t + 1]] + h[tris[3 * t + 2]]) / 3);
         const cos = Math.max(0.08, Math.sqrt(Math.max(0, 1 - zc * zc)));
         const S0 = J[0] * cos, S1 = J[1] * cos, S2 = (J[2] / cos) * sign, S3 = (J[3] / cos) * sign;
-        const trace = S0 + S3, skew = S2 - S1, r = Math.sqrt(trace * trace + skew * skew);
+        const trace = S0 + S3, skew = S2 - S1;
+        let r = Math.sqrt(trace * trace + skew * skew);
+        // Where the squares are too small or too large for a double, the slow way, that does not square them.
+        if (!(r > 1e-150 && r < 1e150)) r = Math.hypot(trace, skew);
         const c = r ? (scale * trace) / r : scale, sn = r ? (scale * skew) / r : 0;
         // Back into the plane's longitude and height.
         const tl0 = c / cos, tl1 = -sn / cos, th0 = sn * cos * sign, th1 = c * cos * sign;

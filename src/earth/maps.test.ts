@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "fs";
 import { knit, defaultTension, type Construction } from "../design/grade";
 import type { Tension } from "../knitting/pattern/design";
@@ -7,10 +7,12 @@ import { pose } from "../knitting/physics/pose";
 import { adjacentStitchDistance } from "../knitting/constants";
 import { unpackWorn, wornPositions } from "../design/worn";
 import { ribsOf } from "./ribs";
-import { garmentOf, Piece } from "./garment";
+import { garmentOf, Kind, Piece } from "./garment";
 import { fittedMap } from "./maps";
 import { conformal } from "./conformal";
 import { even } from "./even";
+import { kernel } from "../kernel/site";
+import { NotPositiveDefinite } from "../kernel/kernel";
 
 /** A jumper as it hangs, as the page lays it, as the space site's maps read it. */
 const garment = (construction: Construction, tension: Tension = defaultTension) => {
@@ -69,4 +71,38 @@ describe("the fitted maps, carried back from the coarse jumper", () => {
       }
       expect(checked).toBeGreaterThan(100);
     }, 120000);
+});
+
+describe("the even map, where rounding leaves its system, with only the pull, not to be factored", () => {
+  it("holds every stitch harder, and lays the map all the same", () => {
+    const { g } = garment("round", coarse);
+    const symmetric = vi.spyOn(kernel, "symmetric").mockImplementationOnce(() => {
+      throw new NotPositiveDefinite();
+    });
+    try {
+      const dir = even(g);
+      expect(symmetric).toHaveBeenCalledTimes(2);
+      const [[first, , , , active], [then]] = symmetric.mock.calls;
+      for (let s = 0; s < g.count; s++) {
+        if (active[s]) expect(then[s], `stitch ${s}`).toBeGreaterThan(first[s]);
+        else expect(then[s], `stitch ${s}`).toBe(first[s]);
+        if (g.kind[s] !== Kind.Rib) expect(Math.abs(Math.hypot(dir[s * 3], dir[s * 3 + 1], dir[s * 3 + 2]) - 1), `stitch ${s}`).toBeLessThan(1e-3);
+      }
+    } finally {
+      symmetric.mockRestore();
+    }
+  }, 120000);
+
+  it("lets anything else that stops it through", () => {
+    const { g } = garment("round", coarse);
+    const symmetric = vi.spyOn(kernel, "symmetric").mockImplementationOnce(() => {
+      throw new RangeError("out of memory");
+    });
+    try {
+      expect(() => even(g)).toThrow(RangeError);
+      expect(symmetric).toHaveBeenCalledTimes(1);
+    } finally {
+      symmetric.mockRestore();
+    }
+  }, 120000);
 });

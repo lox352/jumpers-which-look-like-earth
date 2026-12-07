@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { kernelOf, type Exports, type Rows } from "./kernel";
+import { kernelOf, NotPositiveDefinite, type Exports, type Rows } from "./kernel";
 
 /*
  * The fitted maps' solvers (kernel/src/solve.rs), on systems made up for
@@ -317,6 +317,17 @@ const grid = (side: number) => {
 /** Two right-hand sides, and two places to start from - which only the unknowns not active keep. */
 const sides = (n: number) => Array.from({ length: 4 }, () => Float64Array.from({ length: n }, value));
 
+/** A kernel of its own, and the systems it has given back. */
+const counted = () => {
+  const exports = instance().exports as unknown as Exports;
+  const freed: number[] = [];
+  const symFree = (s: number) => {
+    freed.push(s);
+    exports.symFree(s);
+  };
+  return { k: kernelOf({ exports: { ...exports, symFree } } as unknown as WebAssembly.Instance), freed };
+};
+
 describe("the even map's solver", () => {
   it("solves a symmetric system exactly, one pair of right-hand sides after another, the unknowns not active where they are", () => {
     const n = 151, apart = 9, all = n + apart;
@@ -397,17 +408,40 @@ describe("the even map's solver", () => {
     }
   });
 
-  it("refuses a system not positive definite, and goes on to the next", () => {
-    const k = kernelOf(instance());
+  it("refuses a system not positive definite, gives it back, and goes on to the next", () => {
+    const { k, freed } = counted();
     const twos = () => k.symmetric(Float64Array.of(1, 1), Int32Array.of(0, 1, 2), Int32Array.of(1, 0), Float64Array.of(2, 2), Uint8Array.of(1, 1), new Float32Array(6));
-    expect(twos).toThrow(/not positive definite/);
+    expect(twos).toThrow(NotPositiveDefinite);
     // An active unknown with nothing on its diagonal, and nothing else: none either.
-    expect(() => k.symmetric(Float64Array.of(1, 0), Int32Array.of(0, 0, 0), new Int32Array(0), new Float64Array(0), Uint8Array.of(1, 1), new Float32Array(6))).toThrow(/not positive definite/);
+    expect(() => k.symmetric(Float64Array.of(1, 0), Int32Array.of(0, 0, 0), new Int32Array(0), new Float64Array(0), Uint8Array.of(1, 1), new Float32Array(6))).toThrow(NotPositiveDefinite);
+    expect(freed).toHaveLength(2);
     const system = k.symmetric(Float64Array.of(2, 2), Int32Array.of(0, 1, 2), Int32Array.of(1, 0), Float64Array.of(1, 1), Uint8Array.of(1, 1), new Float32Array(6));
     const [x, x2] = [new Float64Array(2), new Float64Array(2)];
     system.solveBoth(Float64Array.of(3, 3), x, Float64Array.of(1, -1), x2);
     expect([...x, ...x2].map((v) => +v.toFixed(12))).toEqual([1, 1, 1, -1]);
     system.free();
+  });
+
+  it("solves nothing with a system not factored, and says so", () => {
+    const k = instance().exports as unknown as Exports;
+    // Nothing on its diagonal: not positive definite until laid out again.
+    const s = k.symNew(2, 0);
+    new Uint8Array(k.memory.buffer, k.symActive(s), 2).set([1, 1]);
+    const at = k.alloc(32 * 2);
+    const was = [1, 1, 5, 6, 1, 1, 7, 8];
+    new Float64Array(k.memory.buffer, at, 8).set(was);
+    const solved = () => k.symSolve2(s, at, at + 16, at + 32, at + 48);
+    // Never factored, then factored and refused: x and x2 as they were.
+    expect(solved()).toBe(0);
+    expect(k.symFactor(s)).toBe(0);
+    expect(solved()).toBe(0);
+    expect([...new Float64Array(k.memory.buffer, at, 8)]).toEqual(was);
+    // Laid out again, positive definite, and factored: solved.
+    new Float64Array(k.memory.buffer, k.symDiag(s), 2).set([2, 4]);
+    expect(k.symFactor(s)).toBe(1);
+    expect(solved()).toBe(1);
+    expect([...new Float64Array(k.memory.buffer, at, 8)]).toEqual([1, 1, 0.5, 0.25, 1, 1, 0.5, 0.25]);
+    k.symFree(s);
   });
 
   it("factored again, solves the system as it is laid out then", () => {
@@ -447,6 +481,12 @@ describe("the solvers, on matrices laid out wrong", () => {
 
   it("refuse rows out of order, which they once read as a row of nothing, and now would read past the matrix", () => {
     expect(() => kernelOf(instance()).symmetric(Float64Array.of(2, 2), Int32Array.of(0, 1, 0), Int32Array.of(1), Float64Array.of(-1), Uint8Array.of(1, 1), new Float32Array(6))).toThrow();
+  });
+
+  it("give back a system stopped as it is factored, which the caller never has to give back", () => {
+    const { k, freed } = counted();
+    expect(() => k.symmetric(Float64Array.of(2, 2), Int32Array.of(0, 1, 1), Int32Array.of(2), Float64Array.of(-1), Uint8Array.of(1, 1), new Float32Array(6))).toThrow(WebAssembly.RuntimeError);
+    expect(freed).toHaveLength(1);
   });
 
   it("read A once, as the solve begins, and make A^T A afresh once A has been handed out to be laid out", () => {
