@@ -27,7 +27,8 @@ import cubeI from "../data/cube-i.bin";
 import cubeX from "../data/cube-x.bin";
 import cubeIX from "../data/cube-ix.bin";
 import { DRAWING, Slots, Space, drawCard, readRest, readShape, warmUp, type Common, type Kernel } from "./card";
-import { cardOf, cellsOf, isDesignPath, looksLikeDesign, mapOf, readDesign, shapeOf, words, type Design } from "./design";
+import { cardOf, cellsOf, looksLikeDesign, mapOf, readDesign, shapeOf, words, type Design } from "./design";
+import { isDesignPath } from "../../src/design/constructions";
 import { previewTags, withPreview } from "./parts";
 
 interface Env {
@@ -129,19 +130,26 @@ const card = async (request: Request, path: string, env: Env, ctx: ExecutionCont
  * A design's address on the site: the site's own page, as GitHub Pages has it
  * at the site's root - which none of the routes is - with the design's preview
  * in place of the site's. A person's browser opens the design from the
- * address; a program reading it for its preview finds the design's. Should
- * anything here fail, the site answers instead, as it would without this: its
- * 404.html is its page too.
+ * address; a program reading it for its preview finds the design's. A design
+ * it cannot read for one is given the site's own. Should the site's page not
+ * come, or this fail, the site answers instead, as it would without this: its
+ * 404.html is its page too, though under GitHub's 404, which a program reading
+ * the link for a preview may take for no page at all.
  */
 const sitePage = async (request: Request, path: string, env: Env, ctx: ExecutionContext): Promise<Response> => {
   ctx.passThroughOnException();
   const site = await fetch(`${env.SITE}/`);
   if (!site.ok) return fetch(request);
   const page = await site.text();
-  // A design too long to read for its preview - its yarns named at length - is still the design: the site's own preview.
-  const d = looksLikeDesign(path) ? readDesign(path) : undefined;
-  const tagged = d && withPreview(page, previewTags({ design: path, ...words(d), card: `${env.HERE}/card/${cardOf(d)}.jpg` }, { site: env.SITE, name: env.NAME }));
-  if (d && !tagged) console.error({ preview: "the site's page has no place for one" });
+  let tagged: string | undefined;
+  try {
+    // A design too long to read for its preview - its yarns named at length - is still the design: the site's own preview.
+    const d = looksLikeDesign(path) ? readDesign(path) : undefined;
+    tagged = d && withPreview(page, previewTags({ design: path, ...words(d), card: `${env.HERE}/card/${cardOf(d)}.jpg` }, { site: env.SITE, name: env.NAME }));
+    if (d && !tagged) console.error({ preview: "the site's page has no place for one" });
+  } catch (e) {
+    console.error({ preview: path.slice(0, 200), failed: String(e) });
+  }
   return new Response(request.method === "HEAD" ? null : (tagged ?? page), {
     // As long as the site's own page is kept: it names the site's scripts as built, which the next build replaces.
     headers: { ...HTML, "Cache-Control": site.headers.get("Cache-Control") ?? "max-age=600" },

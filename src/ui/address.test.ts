@@ -26,6 +26,13 @@ describe("the design in an address", () => {
     expect(designIn({ pathname: "/round/l/28x32/0,15,0", hash: design })).toBe(design);
   });
 
+  it("is the path's when what is after the # is not a design: an anchor, or a mark a feed adds", () => {
+    for (const hash of ["#top", "#_=_", "#cast-on", "#cast-on/", "#cast-on/top", "#knit", "#cardigan/m"]) {
+      expect(designIn({ pathname: designPath(design), hash }), hash).toBe(design);
+      expect(designIn({ pathname: "/", hash }), hash).toBeUndefined();
+    }
+  });
+
   it("is none at the site's own path, or in a path that is not a design's", () => {
     expect(designIn({ pathname: "/", hash: "" })).toBeUndefined();
     expect(designIn({ pathname: "/index.html", hash: "" })).toBeUndefined();

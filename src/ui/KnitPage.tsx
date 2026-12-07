@@ -4,7 +4,7 @@ import { Stage } from "./Stage";
 import { type BodyMesh, loadBody } from "./knitting3d";
 import { askToKeep, deleteProject, fromLink, getProject, linkOf, pin, type Project, saveProject, summary, unpin } from "./projects";
 import { type Design, toHash } from "./state";
-import { BASE, hashAddress, isAt } from "./address";
+import { BASE, designPath, hashAddress, isAt } from "./address";
 import { useKnit } from "./useKnit";
 import { SendNote } from "./SendNote";
 import { canSendNotes } from "./note";
@@ -308,7 +308,7 @@ function SoFar({ project: p, update, knitted, yarnOf, corrections, takeCorrectio
             )}
           </li>
           <li>
-            <a href={BASE + toHash(p.design)}>Make a copy to change the design</a>
+            <a href={designPath(toHash(p.design))}>Make a copy to change the design</a>
             <small>Opens the design as it was cast on, to change and cast on as a new knit. This one stays as it is.</small>
           </li>
           {canSendNotes() && (

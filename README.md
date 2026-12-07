@@ -339,7 +339,8 @@ kernel on every jumper's shape, drawn ahead of time by the site's own
 code - so nothing is sent anywhere to make a link, and nothing is kept for
 one: the link is the design. Without the link maker, GitHub Pages answers
 a design's address with the page all the same (`404.html`, a copy of it),
-only without the design's preview. How the link maker draws a card in a
+which a person's browser opens as ever; but under a 404, which whatever
+reads the link for a preview may take for no page at all. How the link maker draws a card in a
 few milliseconds, and how to bake its shapes again and deploy it after a
 change to how a jumper is knitted, laid out or drawn, are in
 `share/README.md`.

@@ -100,14 +100,15 @@ export function DesignPage() {
   const onTurn = useCallback((turn: Mat3) => setDesign((d) => ({ ...d, earth: turned(d.earth, turn) })), []);
 
   const colours = useMemo(() => (testSphere && mapped ? testColours(mapped.dir, design.earth) : undefined), [testSphere, mapped, design.earth]);
-  // The design in the address, a moment after it settles: the only place it is kept (see address).
+  // The design in the address, a moment after it settles: the only place it is kept (see address). Left for another
+  // page before then - your knitting, say - the address is that page's, and keeps it.
   const timer = useRef<number>();
   useEffect(() => {
-    window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       const address = designPageAddress(toHash(design), castingOn);
       if (!isAt(address)) history.replaceState(null, "", address);
     }, 350);
+    return () => window.clearTimeout(timer.current);
   }, [design, castingOn]);
   // A step back or on to another of the design page's addresses, or a link from before followed here: the design it has.
   useEffect(() => {

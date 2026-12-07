@@ -14,6 +14,8 @@
  * (#yours).
  */
 
+import { isDesignPath } from "../design/constructions";
+
 /** The site's own path, where it is served from: / at its own address (see vite.config.ts). */
 export const BASE: string = import.meta.env.BASE_URL;
 
@@ -32,12 +34,14 @@ export const designLink = (hash: string): string => location.origin + designPath
 /**
  * The design an address has, as a hash for fromHash: after the # - a link from
  * before, or the design being cast on (#cast-on/ and the design) - or else in
- * its path; or none.
+ * its path; or none. Anything else after the # - an anchor, a mark a feed
+ * adds - is not the design, which is then the path's.
  */
 export const designIn = ({ pathname, hash }: { pathname: string; hash: string }): string | undefined => {
-  if (hash.length > 1) return hash.replace(/^#cast-on\/?/, "#");
+  const after = hash.replace(/^#(cast-on\/)?/, "");
+  if (isDesignPath(after)) return `#${after}`;
   const path = pathname.startsWith(BASE) ? pathname.slice(BASE.length) : "";
-  return /^(round|fitted|raglan)\//.test(path) ? `#${path}` : undefined;
+  return isDesignPath(path) ? `#${path}` : undefined;
 };
 
 /**

@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { defineConfig } from "vitest/config";
 import type { Connect, Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
+import { isDesignPath } from "./src/design/constructions";
 
 /**
  * The kernel's file (src/kernel/site.ts), preloaded by index.html: fetched alongside the page's script, not once the
@@ -38,7 +39,7 @@ const preloadKernel = (): Plugin => {
 const designsAreTheSite = (): Plugin => {
   let out = "dist";
   const page: Connect.NextHandleFunction = (request, _response, next) => {
-    if (/^\/(round|fitted|raglan)\//.test(request.url ?? "")) request.url = "/index.html";
+    if (isDesignPath((request.url ?? "").slice(1))) request.url = "/index.html";
     next();
   };
   return {

@@ -15,9 +15,12 @@ here, and nothing else of the site's (`routes` in `wrangler.toml`):
   its address in place of the site's own preview - from `<!-- preview -->`
   to its end, in the page's head (`withPreview` in `src/parts.ts`) - for
   WhatsApp, iMessage, Slack, a feed, whatever reads the link for a preview.
-  A person is given the same page, and the site opens on the design. If
-  anything goes wrong here, the site answers the address itself: the same
-  page, without the design's preview.
+  A person is given the same page, and the site opens on the design. A
+  design it cannot read is given the site's own preview. Should the site's
+  page not come, or anything else go wrong here, GitHub Pages answers the
+  address itself: the same page (its `404.html`), which a person's browser
+  opens as ever, but under a 404, which whatever reads the link for a
+  preview may take for no page at all.
 - `share.whichlooklike.earth/card/<the design>.jpg`: its card, 1200 × 630,
   drawn from the address as it is asked for. One card for each jumper
   (`cardOf` in `src/design.ts`): the address leaves out the yarns' names

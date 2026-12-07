@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { CONSTRUCTION_IDS } from "../src/design/constructions";
 import { constructions, defaultTension, sizes } from "../src/design/grade";
 import { cardWords } from "../src/ui/card";
 import { type Design as SiteDesign, defaultDesign, fromHash, sleevesOf, toHash } from "../src/ui/state";
@@ -57,6 +59,7 @@ const siteMap = (d: SiteDesign) => {
 
 describe("the link maker's designs", () => {
   it("knows the site's constructions, sizes and tension", () => {
+    expect(constructions.map((c) => c.id)).toEqual([...CONSTRUCTION_IDS]);
     expect(Object.entries(CONSTRUCTIONS)).toEqual(constructions.map((c) => [c.id, c.label]));
     expect(Object.entries(SIZES)).toEqual(sizes.map((s) => [s.id, s.label]));
     expect(TENSION).toEqual({ stitchesPer10cm: defaultTension.stitchesPer10cm, roundsPer10cm: defaultTension.roundsPer10cm });
@@ -144,5 +147,12 @@ describe("the link maker's designs", () => {
     expect(looksLikeDesign("cardigan/m/28x32")).toBe(false);
     expect(looksLikeDesign("favicon.ico")).toBe(false);
     expect(looksLikeDesign(`raglan/${"a".repeat(1500)}`)).toBe(false);
+  });
+
+  it("is in front of the site at each construction's addresses there, and nowhere else of it", () => {
+    const toml = readFileSync(new URL("wrangler.toml", import.meta.url), "utf8");
+    const site = /^SITE = "https:\/\/([^"]+)"$/m.exec(toml)![1];
+    const routes = [...toml.matchAll(/\{ pattern = "([^"]+)", zone_name = "[^"]+" \}/g)].map((m) => m[1]);
+    expect(routes).toEqual(CONSTRUCTION_IDS.map((id) => `${site}/${id}/*`));
   });
 });
