@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the kernel (kernel/src, Rust) to WebAssembly, twice:
-#   - for the site: src/kernel/wasm.ts, its bytes in base64, for the page, its workers and the tests to compile as they
-#     load; without SIMD, which Safari has only from 16.4;
+#   - for the site: src/kernel/kernel.wasm, which the page and its worker fetch as they load, as one file, and the tests
+#     read; without SIMD, which Safari has only from 16.4;
 #   - for the link maker: share/kernel.wasm, with the `card` feature - the card's JPEG, and its shapes' compact parts
 #     unpacked - and SIMD, which every Worker has; without the fitted maps' solvers.
 # Both are kept in the repository, so the site and the link maker build without Rust: run this after changing
@@ -13,11 +13,12 @@ cargo build --release --quiet
 # Its own flags, in place of .cargo/config.toml's, and its own target directory, so neither build undoes the other's.
 RUSTFLAGS="-C target-feature=+bulk-memory,+nontrapping-fptoint,+simd128" \
   cargo build --release --quiet --no-default-features --features card --target-dir target/card
-cp target/card/wasm32-unknown-unknown/release/kernel.wasm ../share/kernel.wasm
+# Files, not programs: copied without cargo's executable bit.
+install -m 644 target/wasm32-unknown-unknown/release/kernel.wasm ../src/kernel/kernel.wasm
+install -m 644 target/card/wasm32-unknown-unknown/release/kernel.wasm ../share/kernel.wasm
 node -e '
 const fs = require("fs");
-const bytes = fs.readFileSync("target/wasm32-unknown-unknown/release/kernel.wasm");
-fs.writeFileSync("../src/kernel/wasm.ts", "// Built by kernel/build.sh from kernel/src: the kernel, as WebAssembly, in base64. Not to be edited.\nexport default \"" + bytes.toString("base64") + "\";\n");
+const bytes = fs.readFileSync("../src/kernel/kernel.wasm");
 // The link maker keeps the cards it draws under this, with the shapes'"'"' version: a card drawn by other rules is another card.
 const card = fs.readFileSync("../share/kernel.wasm");
 const version = require("crypto").createHash("sha256").update(card).digest("hex").slice(0, 12);

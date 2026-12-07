@@ -1,6 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { kernelOf, type Exports, type Rows } from "./kernel";
-import base64 from "./wasm";
 
 /*
  * The fitted maps' solvers (kernel/src/solve.rs) against the solvers as they
@@ -10,7 +10,8 @@ import base64 from "./wasm";
  * rows, a column twice in a row, an odd number of rows and of columns.
  */
 
-const instance = () => new WebAssembly.Instance(new WebAssembly.Module(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))), {});
+const bytes = readFileSync(new URL("./kernel.wasm", import.meta.url));
+const instance = () => new WebAssembly.Instance(new WebAssembly.Module(bytes), {});
 const kernel = kernelOf(instance());
 
 let seed = 11;

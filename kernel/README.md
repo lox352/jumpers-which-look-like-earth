@@ -13,8 +13,8 @@ out what it reads in the module's memory and reads back what it writes.
 
 It is built twice, from the same source:
 
-- for the site, `src/kernel/wasm.ts`: with the solvers, the painter and
-  the mesh (the `maps` feature), without SIMD;
+- for the site, `src/kernel/kernel.wasm`: with the solvers, the painter
+  and the mesh (the `maps` feature), without SIMD;
 - for the link maker, `share/kernel.wasm`: with what only its cards need
   (the `card` feature) - their JPEG (`src/jpeg.rs`); a way into each rule
   from the runs its shapes' files keep their stitches as (`dyeRuns`,
@@ -29,9 +29,9 @@ It is built twice, from the same source:
 kernel/build.sh
 ```
 
-rebuilds both: `src/kernel/wasm.ts`, the module's bytes in base64, which
-the page compiles as it loads (`src/kernel/site.ts`), and
-`share/kernel.wasm`, which the link maker is deployed with. Both are kept in
+rebuilds both: `src/kernel/kernel.wasm`, which the page and its worker
+fetch as they load (`src/kernel/site.ts`), and `share/kernel.wasm`, which
+the link maker is deployed with. Both are kept in
 the repository, so the site and the link maker build without Rust: run the
 script after any change here and commit what it writes, then deploy the
 link maker too (`share/README.md`), so its cards keep to the site's rules.
@@ -41,6 +41,14 @@ same Rust gives the same bytes.
 
 The module imports nothing and, for the site, uses only what every browser
 the site runs in has: no SIMD, which Safari has only from 16.4.
+
+The site's is one file, named for its bytes as the site is built, so it is
+downloaded once, and again only when it changes: the worker fetches it
+from the cache the page's fetch left it in, rather than each having it
+built into its script. `index.html` preloads it (`vite.config.ts`), so the
+page fetches it alongside its script, not once the script has run; the
+page waits for it before anything on it runs, the worker as each message
+comes, and the tests read it from the repository.
 
 ## The same as the TypeScript
 

@@ -3,8 +3,8 @@
  * compiled to WebAssembly - each stitch's yarn for an Earth, and the fitted
  * maps' solvers. Here, what each reads is laid out in the kernel's memory and
  * what it writes read back. Made from an instance of the module: the page's
- * from the bytes built into it (site.ts); the link maker's from the module
- * Cloudflare compiled as it deployed it.
+ * and its worker's from the file they fetch (site.ts); the link maker's from
+ * the module Cloudflare compiled as it deployed it.
  */
 
 /** What the module exports: see kernel/src. Pointers are offsets into its memory. */
