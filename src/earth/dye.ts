@@ -36,32 +36,13 @@ export interface Links {
 export const twoARound = (fabric: Pick<Fabric, "round" | "rounds">, yarns: Uint8Array, links: Pick<Links, "below" | "rib">, out = new Uint8Array(yarns.length)): Uint8Array =>
   kernel.twoARound(fabric.round, fabric.rounds, yarns, links, out);
 
-/** How many rounds want more than two yarns, and how many stitches keeping to two changes. */
-export const yarnStats = (fabric: Pick<Fabric, "round" | "rounds">, raw: Uint8Array, kept?: Uint8Array) => {
-  const R = fabric.rounds;
-  const seen = new Uint8Array(R);
-  const rounds = new Uint8Array(R);
-  for (let i = 0; i < raw.length; i++) {
-    seen[fabric.round[i]] |= 1 << raw[i];
-    rounds[fabric.round[i]] = 1;
-  }
-  let many = 0;
-  let total = 0;
-  for (let r = 0; r < R; r++) {
-    if (!rounds[r]) continue;
-    total++;
-    let bits = seen[r];
-    let k = 0;
-    while (bits) {
-      k += bits & 1;
-      bits >>= 1;
-    }
-    if (k > 2) many++;
-  }
-  let changed = 0;
-  if (kept) for (let i = 0; i < raw.length; i++) if (kept[i] !== raw[i]) changed++;
-  return { rounds: total, manyYarnRounds: many, changed };
-};
+/**
+ * How many rounds want more than two yarns, and how many stitches keeping to
+ * two changes; and how many stitches have each yarn, once kept
+ * (kernel/src/paint.rs).
+ */
+export const yarnStats = (fabric: Pick<Fabric, "round" | "rounds">, raw: Uint8Array, kept: Uint8Array = raw) =>
+  kernel.yarnStats(fabric.round, fabric.rounds, raw, kept);
 
 /**
  * Each rib - the neck's, the hem's, each cuff's - in one yarn: the one the

@@ -19,6 +19,34 @@ import { kernel } from "./site";
 let seed = 7;
 const rand = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
 
+/** The counts, as the page's TypeScript worked them out. */
+const statsAsItWas = (round: Int32Array, R: number, raw: Uint8Array, kept: Uint8Array) => {
+  const seen = new Uint8Array(R);
+  const rounds = new Uint8Array(R);
+  for (let i = 0; i < raw.length; i++) {
+    seen[round[i]] |= 1 << raw[i];
+    rounds[round[i]] = 1;
+  }
+  let many = 0;
+  let total = 0;
+  for (let r = 0; r < R; r++) {
+    if (!rounds[r]) continue;
+    total++;
+    let bits = seen[r];
+    let k = 0;
+    while (bits) {
+      k += bits & 1;
+      bits >>= 1;
+    }
+    if (k > 2) many++;
+  }
+  let changed = 0;
+  for (let i = 0; i < raw.length; i++) if (kept[i] !== raw[i]) changed++;
+  const counts = [0, 0, 0, 0];
+  for (const y of kept) counts[y]++;
+  return { rounds: total, manyYarnRounds: many, changed, counts };
+};
+
 describe("a frame's yarns", () => {
   it.each(constructions.map((c) => c.id))("are dye, each rib in one and two a round, with their counts, for the %s jumper", (construction) => {
     const { knitted } = knit({ construction, size: "m", tension: defaultTension });
@@ -40,13 +68,13 @@ describe("a frame's yarns", () => {
       for (const two of [false, true]) {
         const raw = oneYarnARib(dye(fabric, earth, cells), rib, undefined, { yarns: dye(holes, earth, cells), groups: holes.group, alone: holes.alone });
         const kept = two ? twoARound(fabric, raw, { below, rib }) : raw;
-        const counts = [0, 0, 0, 0];
-        for (const y of kept) counts[y]++;
+        const want = statsAsItWas(fabric.round, fabric.rounds, raw, kept);
         const got = paintYarns(fabric, fixed, earth, cells, two);
         expect(got.raw).toEqual(raw);
         expect(got.yarnOf).toEqual(kept);
-        expect({ ...got.stats, counts: undefined }).toEqual({ ...yarnStats(fabric, raw, kept), counts: undefined });
-        expect(got.counts).toEqual(counts);
+        expect(got.stats).toEqual(want);
+        expect(got.counts).toEqual(want.counts);
+        expect(yarnStats(fabric, raw, kept)).toEqual(want);
       }
   });
 });
