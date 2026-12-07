@@ -5,7 +5,7 @@ const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 
 /**
  * The kernel, for the page, its workers and the tests: compiled and made
- * as each loads, from its bytes built into the page - about 40 kB, a
+ * as each loads, from its bytes built into the page - about 50 kB, a
  * millisecond or so - before anything that uses it runs, so that everything
  * can call it at once, as it called the TypeScript it replaces. In a worker
  * or the tests, at once; on the page itself, waited for, as a browser may
