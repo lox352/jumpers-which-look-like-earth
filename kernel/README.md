@@ -82,10 +82,12 @@ and sends three numbers a stitch, not three for each of a quad's six corners
 as well.
 A plain loop over typed arrays is not: V8 compiles it about as well, and the
 pose's ropes, ported, were no quicker (about 110 ms a 4XL either way), so
-they stay in TypeScript, with the engine. The knitting itself - the engine, the
-pattern, the charts, how a jumper is laid out and mapped - stays in
-TypeScript, where it is worked on: it is a graph of stitches and rules that
-changes often, and runs once a knit, not once a frame. What a frame reads
-is copied into the kernel's memory once, when the knit or its map changes
-(`yarnPainter`, `colourPainter`), so that a frame hands over only the
-Earth's turn and the yarns' colours.
+they stay in TypeScript, with the engine - worked out now only for a jumper
+without settled surfaces to lay it by: where they fail to load, or leave a
+stitch without a place, which none of the site's do. The knitting itself -
+the engine, the pattern, the charts, how a jumper is laid out and mapped -
+stays in TypeScript, where it is worked on: it is a graph of stitches and
+rules that changes often, and runs once a knit, not once a frame. What a
+frame reads is copied into the kernel's memory once, when the knit or its
+map changes (`yarnPainter`, `colourPainter`), so that a frame hands over
+only the Earth's turn and the yarns' colours.

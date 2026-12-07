@@ -2,7 +2,15 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { knit, type Choice } from "../design/grade";
+import { unpackWorn, wornPositions } from "../design/worn";
+import { pose } from "../knitting/physics/pose";
 import type { GraphReply, Knitted } from "./knitted";
+
+// The pose, watched: a jumper laid by the surfaces it settled to is not to work it out.
+vi.mock("../knitting/physics/pose", async (original) => {
+  const real = await original<typeof import("../knitting/physics/pose")>();
+  return { ...real, pose: vi.fn(real.pose) };
+});
 
 // The worker, run here as a module: its replies caught as it posts them, and the site's files read from public/.
 const replies: ((message: unknown) => void)[] = [];
@@ -38,5 +46,21 @@ describe("the knitting worker", () => {
     const alone = await ask<GraphReply>({ id: 3, choice: other, base: "site://", graph: true });
     if (!("built" in alone)) throw new Error(alone.error);
     expect(alone.built.stitches.length).toBe(knit(other).knitted.stitches.length);
+  }, 60000);
+
+  it("lays a jumper by the surfaces it settled to, without the pose, each stitch where it was laid over the pose", async () => {
+    const choice: Choice = { construction: "round", size: "xs", neck: "rib", direction: "top-down", tension: { stitchesPer10cm: 20, roundsPer10cm: 26 } };
+    vi.mocked(pose).mockClear();
+    const knitted = await ask<Knitted>({ id: 4, choice, base: "site://" });
+    expect(knitted.worn).toBe(true);
+    expect(pose).not.toHaveBeenCalled();
+    // As it was when the pose was worked out first and the surfaces laid over it: the same to the last bit.
+    const { knitting } = knit(choice).knitted;
+    const bytes = readFileSync(fileURLToPath(new URL("../../public/worn/round-xs.bin", import.meta.url)));
+    const worn = unpackWorn(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+    const over = wornPositions(knitting, worn, knitted.cmPerUnit, pose(knitting, { armAngle: 8 }).positions);
+    const want = new Float32Array(knitted.fabric.ids.length * 3);
+    knitted.fabric.ids.forEach((id, i) => want.set(over.subarray(id * 3, id * 3 + 3), i * 3));
+    expect(knitted.at).toEqual(want);
   }, 60000);
 });

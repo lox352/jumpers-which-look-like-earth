@@ -4,7 +4,7 @@ import { fabricOf, type Fabric } from "../earth/fabric";
 import { hangFor } from "../earth/meridians";
 import { adjacentStitchDistance } from "../knitting/constants";
 import { pose } from "../knitting/physics/pose";
-import { unpackWorn, wornPositions, type Worn } from "../design/worn";
+import { unpackWorn, wornPositionsOr, type Worn } from "../design/worn";
 import { isFabric, worksInto } from "../knitting/pattern/Stitch";
 import { ribsOf } from "../earth/ribs";
 import { fromPoint } from "../earth/even";
@@ -18,8 +18,10 @@ import type { GraphReply, Knitted, SpreadReply } from "./knitted";
 /**
  * Knits a choice and lays it out, off the page's thread: the knitting
  * (Sweat Shop's engine), where each stitch is on the globe (earth/fabric),
- * and the jumper blocked out in space with its arms held out (the pose). Half
- * a second for a medium; done again only when the counts change.
+ * and the jumper as it hangs when worn, by the surfaces it settled to on a
+ * body (design/worn) - blocked out in space with its arms held out (the
+ * pose) only where they fail to load or to place a stitch. A quarter of a
+ * second for a medium; done again only when the counts change.
  */
 /** The surfaces of each jumper as worn, fetched once each. */
 const worns = new Map<string, Promise<Worn | undefined>>();
@@ -88,8 +90,8 @@ const laidOut = async (choice: Choice, base: string): Promise<Laid> => {
   const cmPerUnit = 10 / choice.tension.stitchesPer10cm / adjacentStitchDistance;
   const fabric = fabricOf(knitting, cmPerUnit, hangFor(choice.construction, choice.size));
   // As it hangs on a body, where the jumper has been settled on one: else blocked flat, its arms out.
-  const posed = pose(knitting, { armAngle: 8 }).positions;
-  const positions = worn ? wornPositions(knitting, worn, cmPerUnit, posed) : posed;
+  const posed = () => pose(knitting, { armAngle: 8 }).positions;
+  const positions = worn ? wornPositionsOr(knitting, worn, cmPerUnit, posed) : posed();
   return keep(key, { ...made, fabric, positions, worn: !!worn, cmPerUnit, centre: centreOf(knitting, positions) });
 };
 
