@@ -1,8 +1,8 @@
 //! The knitting drawn in 3D (src/ui/knitting3d.ts): each stitch's frame and
 //! the matrix that sets its V there, and the backing behind the stitches, a
 //! quad from each stitch to the next along its round, up to the stitches
-//! they were worked into, with each corner's normal and the stitch it takes
-//! its colour from. The same sums as three.js's Vector3 and
+//! they were worked into, with its two triangles' normals - one quad to a
+//! stitch, drawn in its colour. The same sums as three.js's Vector3 and
 //! computeVertexNormals do them, in the same order, so the mesh is the same
 //! to the last bit.
 
@@ -55,8 +55,9 @@ fn hypot3(a: f64, b: f64, c: f64) -> f64 {
 
 /// meshBuild: n stitches' places, ways across and up (three f32 each), the next along each one's round and the one
 /// it is worked into (-1 for none), and its purls. Writes each stitch's matrix (sixteen f32, by columns, as three's
-/// InstancedMesh keeps them), and the backing: each quad's six corners' places and normals (three f32 each) and
-/// their stitch, room for n quads. Returns how many quads there are.
+/// InstancedMesh keeps them), and its quad of the backing, eighteen f32: its four corners' places - the stitch, the
+/// next, the one the next was worked into and the one it was - and the normals of its two triangles, the first three
+/// corners and the first, third and fourth; all nothing for a stitch with no quad. Returns how many quads there are.
 #[no_mangle]
 pub unsafe extern "C" fn meshBuild(
     n: usize,
@@ -69,14 +70,13 @@ pub unsafe extern "C" fn meshBuild(
     round_height: f64,
     cm_per_unit: f64,
     matrices: *mut f32,
-    back_at: *mut f32,
-    back_normal: *mut f32,
-    back_owner: *mut i32,
+    back: *mut f32,
 ) -> usize {
     let (p, across, up) = (part(p, 3 * n), part(across, 3 * n), part(up, 3 * n));
     let (next, below, purl) = (part(next, n), part(below, n), part(purl, n));
     let matrices = part_mut(matrices, 16 * n);
-    let (back_at, back_normal, back_owner) = (part_mut(back_at, 18 * n), part_mut(back_normal, 18 * n), part_mut(back_owner, 6 * n));
+    let back = part_mut(back, 18 * n);
+    back.fill(0.0);
 
     // Each stitch's frame: along its round, up to what it is worked into squared to the round, and out of the fabric.
     let mut along = vec![0f32; 3 * n];
@@ -132,25 +132,21 @@ pub unsafe extern "C" fn meshBuild(
         if span > 4.0 * (width[i] as f64).max(width[j] as f64) {
             continue;
         }
-        let v = 6 * quads;
-        for (k, s) in [i, j, bj, i, bj, bi].into_iter().enumerate() {
+        let quad = &mut back[18 * i..18 * i + 18];
+        for (k, s) in [i, j, bj, bi].into_iter().enumerate() {
             for c in 0..3 {
-                back_at[(v + k) * 3 + c] = (p[s * 3 + c] as f64 - out[s * 3 + c] as f64 * inset) as f32;
+                quad[3 * k + c] = (p[s * 3 + c] as f64 - out[s * 3 + c] as f64 * inset) as f32;
             }
-            back_owner[v + k] = i as i32;
         }
         // Each triangle's normal, as computeVertexNormals works it out for corners not shared: (c - b) x (a - b), kept as
         // f32, then made one long from that.
-        for t in 0..2 {
-            let c0 = v + 3 * t;
-            let [pa, pb, pc] = [at(back_at, c0), at(back_at, c0 + 1), at(back_at, c0 + 2)];
+        for (t, [a, b, c]) in [[0, 1, 2], [0, 2, 3]].into_iter().enumerate() {
+            let [pa, pb, pc] = [at(quad, a), at(quad, b), at(quad, c)];
             let cb = cross([pc[0] - pb[0], pc[1] - pb[1], pc[2] - pb[2]], [pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]]);
             let kept = [cb[0] as f32 as f64, cb[1] as f32 as f64, cb[2] as f32 as f64];
             let normal = normalize(kept);
-            for k in 0..3 {
-                for c in 0..3 {
-                    back_normal[(c0 + k) * 3 + c] = normal[c] as f32;
-                }
+            for c in 0..3 {
+                quad[12 + 3 * t + c] = normal[c] as f32;
             }
         }
         quads += 1;

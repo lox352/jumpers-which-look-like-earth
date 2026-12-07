@@ -53,18 +53,58 @@ const stitchGeometry = (): THREE.BufferGeometry => {
 };
 
 /** The inside of the jumper, seen through the neck, in shadow. */
+const INSIDE = "#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb *= 0.42;";
 const shadowInside = (material: THREE.Material) => {
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb *= 0.42;");
+    shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", INSIDE);
   };
+};
+
+/** How much darker the backing is than the stitch in front of it: the gaps between the stitches, in their shade. */
+const BACKING = 0.62;
+
+/**
+ * The backing: a quad a stitch, each an instance of two triangles whose corners say only which of its quad's four
+ * corners they are (x) and which triangle they are of (y). The quads are the instances' own: mesh.rs's eighteen
+ * numbers a stitch, its four corners and its two triangles' normals, or all nothing for a stitch with none, which draws
+ * nothing. Each is drawn in its stitch's colour, read from the stitches' own on the GPU, the same buffer.
+ */
+const backingGeometry = (quads: Float32Array, colours: THREE.InstancedBufferAttribute, n: number) => {
+  const geometry = new THREE.InstancedBufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 1, 0, 2, 1, 0, 3, 1, 0], 3));
+  const each = new THREE.InstancedInterleavedBuffer(quads, 18, 1);
+  ["c0", "c1", "c2", "c3", "n0", "n1"].forEach((name, k) => geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(each, 3, 3 * k)));
+  geometry.setAttribute("stitchColour", colours);
+  geometry.instanceCount = n;
+  return geometry;
+};
+
+/**
+ * The backing's material: each corner where its instance puts it, and the colour its stitch's, `shade` of it; lit, the
+ * inside in shadow, or not, as `material` is.
+ */
+const backingMaterial = <M extends THREE.MeshStandardMaterial | THREE.MeshBasicMaterial>(material: M, shade: number): M => {
+  const lit = material instanceof THREE.MeshStandardMaterial;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.backingShade = { value: shade };
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", ["#include <common>", ...["c0", "c1", "c2", "c3", "n0", "n1", "stitchColour"].map((name) => `attribute vec3 ${name};`), "uniform float backingShade;"].join("\n"))
+      .replace("#include <beginnormal_vertex>", "vec3 objectNormal = position.y < 0.5 ? n0 : n1;")
+      .replace("#include <begin_vertex>", "vec3 transformed = position.x < 0.5 ? c0 : position.x < 1.5 ? c1 : position.x < 2.5 ? c2 : c3;")
+      .replace("#include <color_vertex>", "vColor = stitchColour * backingShade;");
+    if (lit) shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", INSIDE);
+  };
+  // Its own program, not another material's that three would take for the same.
+  material.customProgramCacheKey = () => `knitting's backing, ${lit ? "lit" : "unlit"}`;
+  return material;
 };
 
 export interface KnittingMesh {
   group: THREE.Group;
   /**
    * Recolours every stitch: a colour each, three numbers a stitch, linear; a purl, in the ribs, shaded and the backing
-   * darker, as the yarns are. With `asGiven`, each stitch and the backing behind it exactly as given: for reading
-   * stitches back from a picture.
+   * darker, as the yarns are. With `asGiven`, each stitch and the backing behind it exactly as given, and unlit: for
+   * reading stitches back from a picture.
    */
   colour: (rgb: Float32Array, options?: { asGiven?: boolean }) => void;
   /** The same from each stitch's yarn: four yarns' red, green and blue, linear. */
@@ -80,15 +120,10 @@ export const buildKnitting = (k: Knitted): KnittingMesh => {
   // along its round, up to the stitches they were worked into, just behind the stitches, so they stand proud of it.
   // Worked out in the kernel (kernel/src/mesh.rs), by the same sums three.js would do them, normals and all.
   const built = kernel.mesh(n, { at: k.at, across: k.across, up: k.up, next: k.next, below: k.below, purl: k.purl, roundHeight: k.roundHeight, cmPerUnit: k.cmPerUnit });
-  const vertices = built.backOwner.length;
-  const backColours = new Float32Array(vertices * 3);
-  const back = new THREE.BufferGeometry();
-  back.setAttribute("position", new THREE.BufferAttribute(built.backAt, 3));
-  back.setAttribute("normal", new THREE.BufferAttribute(built.backNormal, 3));
-  back.setAttribute("color", new THREE.BufferAttribute(backColours, 3));
-  const backMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide });
-  shadowInside(backMaterial);
-  const backMesh = new THREE.Mesh(back, backMaterial);
+  const colours = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(0.8), 3);
+  const back = backingGeometry(built.back, colours, n);
+  const backMaterial = backingMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide }), BACKING);
+  const backMesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(back, backMaterial);
   backMesh.frustumCulled = false;
   group.add(backMesh);
 
@@ -96,29 +131,42 @@ export const buildKnitting = (k: Knitted): KnittingMesh => {
   const vGeometry = stitchGeometry();
   const vMaterial = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
   shadowInside(vMaterial);
-  const stitches = new THREE.InstancedMesh(vGeometry, vMaterial, n);
+  const stitches = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>(vGeometry, vMaterial, n);
   (stitches.instanceMatrix.array as Float32Array).set(built.matrices);
-  stitches.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(0.8), 3);
+  stitches.instanceColor = colours;
   stitches.instanceMatrix.needsUpdate = true;
   stitches.frustumCulled = false;
   group.add(stitches);
 
-  // The colours, in the kernel (kernel/src/paint.rs): each stitch's, a purl's shaded, and the backing's, darker.
-  const painter = kernel.colourPainter(k.purl, built.backOwner);
-  const paint = (from: Parameters<typeof painter.colour>[0]) => {
-    painter.colour(from, stitches.instanceColor!.array as Float32Array, backColours);
-    stitches.instanceColor!.needsUpdate = true;
-    back.attributes.color.needsUpdate = true;
+  // Lit, or unlit for reading stitches back from a picture: those made when first asked for, the backing's first, so
+  // that it is drawn first, as it is lit.
+  const lit: THREE.Material[] = [backMaterial, vMaterial];
+  let unlit: THREE.Material[] | undefined;
+  const light = (on: boolean) => {
+    [backMesh.material, stitches.material] = on ? lit : (unlit ??= [backingMaterial(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), 1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })]);
   };
-  const colour = (rgb: Float32Array, options?: { asGiven?: boolean }) => paint({ rgb, asGiven: options?.asGiven });
+
+  // The colours: each stitch's, in the kernel (kernel/src/paint.rs), a purl's shaded; the backing's, its stitch's,
+  // darker, on the GPU. So a frame works out and sends three numbers a stitch.
+  const painter = kernel.colourPainter(k.purl);
+  const paint = (from: Parameters<typeof painter.colour>[0]) => {
+    painter.colour(from, colours.array as Float32Array);
+    colours.needsUpdate = true;
+    light(true);
+  };
+  const colour = (rgb: Float32Array, options?: { asGiven?: boolean }) => {
+    if (!options?.asGiven) return paint({ rgb });
+    (colours.array as Float32Array).set(rgb.subarray(0, 3 * n));
+    colours.needsUpdate = true;
+    light(false);
+  };
   const yarns = (yarnOf: Uint8Array, palette: ArrayLike<number>) => paint({ yarns: yarnOf, palette });
 
   const dispose = () => {
     painter.free();
     back.dispose();
-    backMaterial.dispose();
     vGeometry.dispose();
-    vMaterial.dispose();
+    for (const material of [...lit, ...(unlit ?? [])]) material.dispose();
     stitches.dispose();
   };
   return { group, colour, yarns, dispose };

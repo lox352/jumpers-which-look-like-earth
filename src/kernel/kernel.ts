@@ -41,11 +41,11 @@ export interface Exports {
   yarnsFree(p: number): void;
   yarnsPaint(p: number, m: number, cells: number, two: number): void;
   yarnStats(raw: number, kept: number, n: number, round: number, rounds: number, out: number): void;
-  coloursNew(n: number, corners: number): number;
+  coloursNew(n: number): number;
   coloursPart(p: number, which: number): number;
   coloursFree(p: number): void;
-  coloursPaint(p: number, palette: number, lit: number): void;
-  meshBuild(n: number, p: number, across: number, up: number, next: number, below: number, purl: number, roundHeight: number, cmPerUnit: number, matrices: number, backAt: number, backNormal: number, backOwner: number): number;
+  coloursPaint(p: number, palette: number): void;
+  meshBuild(n: number, p: number, across: number, up: number, next: number, below: number, purl: number, roundHeight: number, cmPerUnit: number, matrices: number, back: number): number;
 }
 
 /** What a knit and its map fix, for its yarns each frame: see kernel/src/paint.rs. */
@@ -267,37 +267,26 @@ export const kernelOf = (instance: WebAssembly.Instance) => {
     };
   };
 
-  /**
-   * A mesh's colours (kernel/src/paint.rs): each stitch's, shaded where it is a purl, and each corner of its
-   * backing's, from its stitch's. Free it with the mesh.
-   */
-  const colourPainter = (purl: Uint8Array, owner: Int32Array) => {
+  /** A mesh's colours (kernel/src/paint.rs): each stitch's, shaded where it is a purl. Free it with the mesh. */
+  const colourPainter = (purl: Uint8Array) => {
     const n = purl.length;
-    const corners = owner.length;
-    const p = k.coloursNew(n, corners);
+    const p = k.coloursNew(n);
     const at = (which: number) => k.coloursPart(p, which);
     new Uint8Array(bytes(), at(0), n).set(purl);
-    new Int32Array(bytes(), at(1), corners).set(owner);
     return {
       /**
        * From each stitch's yarn and the yarns' linear red, green and blue, four yarns' twelve numbers; or, with no
-       * yarns, from a linear colour a stitch, three numbers each - as they are, and the backing its stitch's exactly,
-       * with `asGiven`.
+       * yarns, from a linear colour a stitch, three numbers each.
        */
-      colour: (from: { yarns: Uint8Array; palette: ArrayLike<number> } | { rgb: Float32Array; asGiven?: boolean }, colours: Float32Array, backing: Float32Array) => {
+      colour: (from: { yarns: Uint8Array; palette: ArrayLike<number> } | { rgb: Float32Array }, colours: Float32Array) => {
         let pPal = 0;
-        let lit = 1;
         if ("yarns" in from) {
           [pPal] = layout(96);
           new Float64Array(bytes(), pPal, 12).set(from.palette);
-          new Uint8Array(bytes(), at(2), n).set(from.yarns.subarray(0, n));
-        } else {
-          new Float32Array(bytes(), at(3), 3 * n).set(from.rgb.subarray(0, 3 * n));
-          if (from.asGiven) lit = 0;
-        }
-        k.coloursPaint(p, pPal, lit);
-        colours.set(new Float32Array(bytes(), at(3), 3 * n));
-        backing.set(new Float32Array(bytes(), at(4), 3 * corners));
+          new Uint8Array(bytes(), at(1), n).set(from.yarns.subarray(0, n));
+        } else new Float32Array(bytes(), at(2), 3 * n).set(from.rgb.subarray(0, 3 * n));
+        k.coloursPaint(p, pPal);
+        colours.set(new Float32Array(bytes(), at(2), 3 * n));
       },
       free: () => k.coloursFree(p),
     };
@@ -317,24 +306,22 @@ export const kernelOf = (instance: WebAssembly.Instance) => {
   };
 
   /**
-   * The knitting's mesh (kernel/src/mesh.rs): each stitch's matrix, by columns, and the backing's quads, six corners
-   * each, with their places, normals and stitches.
+   * The knitting's mesh (kernel/src/mesh.rs): each stitch's matrix, by columns, and its quad of the backing - its four
+   * corners and its two triangles' normals, eighteen numbers, or none for a stitch with no quad.
    */
   const mesh = (n: number, f: { at: Float32Array; across: Float32Array; up: Float32Array; next: Int32Array; below: Int32Array; purl: Uint8Array; roundHeight: number; cmPerUnit: number }) =>
-    scratch([12 * n, 12 * n, 12 * n, 4 * n, 4 * n, n, 64 * n, 72 * n, 72 * n, 24 * n], ([pP, pA, pU, pN, pB, pPurl, pM, pBack, pNormal, pOwner]) => {
+    scratch([12 * n, 12 * n, 12 * n, 4 * n, 4 * n, n, 64 * n, 72 * n], ([pP, pA, pU, pN, pB, pPurl, pM, pBack]) => {
       new Float32Array(bytes(), pP, 3 * n).set(f.at.subarray(0, 3 * n));
       new Float32Array(bytes(), pA, 3 * n).set(f.across.subarray(0, 3 * n));
       new Float32Array(bytes(), pU, 3 * n).set(f.up.subarray(0, 3 * n));
       new Int32Array(bytes(), pN, n).set(f.next.subarray(0, n));
       new Int32Array(bytes(), pB, n).set(f.below.subarray(0, n));
       new Uint8Array(bytes(), pPurl, n).set(f.purl.subarray(0, n));
-      const quads = k.meshBuild(n, pP, pA, pU, pN, pB, pPurl, f.roundHeight, f.cmPerUnit, pM, pBack, pNormal, pOwner);
-      const corners = 6 * quads;
+      const quads = k.meshBuild(n, pP, pA, pU, pN, pB, pPurl, f.roundHeight, f.cmPerUnit, pM, pBack);
       return {
         matrices: new Float32Array(bytes(), pM, 16 * n).slice(),
-        backAt: new Float32Array(bytes(), pBack, 3 * corners).slice(),
-        backNormal: new Float32Array(bytes(), pNormal, 3 * corners).slice(),
-        backOwner: new Int32Array(bytes(), pOwner, corners).slice(),
+        back: new Float32Array(bytes(), pBack, 18 * n).slice(),
+        quads,
       };
     });
 
