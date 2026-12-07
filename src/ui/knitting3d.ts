@@ -61,8 +61,12 @@ const shadowInside = (material: THREE.Material) => {
 
 export interface KnittingMesh {
   group: THREE.Group;
-  /** Recolours every stitch: a colour each, three numbers a stitch, linear; a purl, in the ribs, shaded. */
-  colour: (rgb: Float32Array) => void;
+  /**
+   * Recolours every stitch: a colour each, three numbers a stitch, linear; a purl, in the ribs, shaded and the backing
+   * darker, as the yarns are. With `asGiven`, each stitch and the backing behind it exactly as given: for reading
+   * stitches back from a picture.
+   */
+  colour: (rgb: Float32Array, options?: { asGiven?: boolean }) => void;
   /** The same from each stitch's yarn: four yarns' red, green and blue, linear. */
   yarns: (yarnOf: Uint8Array, palette: ArrayLike<number>) => void;
   dispose: () => void;
@@ -106,7 +110,7 @@ export const buildKnitting = (k: Knitted): KnittingMesh => {
     stitches.instanceColor!.needsUpdate = true;
     back.attributes.color.needsUpdate = true;
   };
-  const colour = (rgb: Float32Array) => paint({ rgb });
+  const colour = (rgb: Float32Array, options?: { asGiven?: boolean }) => paint({ rgb, asGiven: options?.asGiven });
   const yarns = (yarnOf: Uint8Array, palette: ArrayLike<number>) => paint({ yarns: yarnOf, palette });
 
   const dispose = () => {

@@ -44,7 +44,7 @@ export interface Exports {
   coloursNew(n: number, corners: number): number;
   coloursPart(p: number, which: number): number;
   coloursFree(p: number): void;
-  coloursPaint(p: number, palette: number): void;
+  coloursPaint(p: number, palette: number, lit: number): void;
   meshBuild(n: number, p: number, across: number, up: number, next: number, below: number, purl: number, roundHeight: number, cmPerUnit: number, matrices: number, backAt: number, backNormal: number, backOwner: number): number;
 }
 
@@ -95,7 +95,11 @@ export const kernelOf = (instance: WebAssembly.Instance) => {
   const globes = new Map<Uint8Array, number>();
   const globeAt = (cells: Uint8Array) => {
     let at = globes.get(cells);
-    if (at === undefined) {
+    // Kept as the last used: the one given back is the one used longest ago.
+    if (at !== undefined) {
+      globes.delete(cells);
+      globes.set(cells, at);
+    } else {
       if (globes.size >= 4) {
         const [old, oldAt] = globes.entries().next().value!;
         k.free(oldAt, old.length);
@@ -277,16 +281,21 @@ export const kernelOf = (instance: WebAssembly.Instance) => {
     return {
       /**
        * From each stitch's yarn and the yarns' linear red, green and blue, four yarns' twelve numbers; or, with no
-       * yarns, from a linear colour a stitch, three numbers each.
+       * yarns, from a linear colour a stitch, three numbers each - as they are, and the backing its stitch's exactly,
+       * with `asGiven`.
        */
-      colour: (from: { yarns: Uint8Array; palette: ArrayLike<number> } | { rgb: Float32Array }, colours: Float32Array, backing: Float32Array) => {
+      colour: (from: { yarns: Uint8Array; palette: ArrayLike<number> } | { rgb: Float32Array; asGiven?: boolean }, colours: Float32Array, backing: Float32Array) => {
         let pPal = 0;
+        let lit = 1;
         if ("yarns" in from) {
           [pPal] = layout(96);
           new Float64Array(bytes(), pPal, 12).set(from.palette);
           new Uint8Array(bytes(), at(2), n).set(from.yarns.subarray(0, n));
-        } else new Float32Array(bytes(), at(3), 3 * n).set(from.rgb.subarray(0, 3 * n));
-        k.coloursPaint(p, pPal);
+        } else {
+          new Float32Array(bytes(), at(3), 3 * n).set(from.rgb.subarray(0, 3 * n));
+          if (from.asGiven) lit = 0;
+        }
+        k.coloursPaint(p, pPal, lit);
         colours.set(new Float32Array(bytes(), at(3), 3 * n));
         backing.set(new Float32Array(bytes(), at(4), 3 * corners));
       },

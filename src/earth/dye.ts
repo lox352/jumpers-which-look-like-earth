@@ -69,12 +69,16 @@ const painters = new Map<object, Painter>();
  * asked, and the counts - what dye, oneYarnARib, twoARound and yarnStats give
  * one after another. What the knit and its map fix is copied into the
  * kernel's memory once, for `key` - the map, which is never changed once
- * made - and kept for the last two maps, so that each frame of a drag hands
- * over only the Earth's turn.
+ * made - and kept for the last two maps used, so that each frame of a drag
+ * hands over only the Earth's turn.
  */
 export const paintYarns = (key: object, fixed: () => Dyeable, m: Mat3, cells: Uint8Array, two: boolean) => {
   let painter = painters.get(key);
-  if (!painter) {
+  // Kept as the last used: the one given back is the one used longest ago.
+  if (painter) {
+    painters.delete(key);
+    painters.set(key, painter);
+  } else {
     if (painters.size >= 2) {
       const [old, oldPainter] = painters.entries().next().value!;
       oldPainter.free();

@@ -111,9 +111,12 @@ fn count(raw: &[u8], kept: &[u8], round: &[i32], rounds: usize) -> [u32; 7] {
     let mut changed = 0u32;
     let mut each = [0u32; 4];
     for i in 0..raw.len() {
-        let r = round[i] as usize;
-        seen[r] |= 1 << raw[i];
-        has[r] = true;
+        // A stitch in no round the counts know of counts for its yarn, but for no round.
+        let r = round[i];
+        if r >= 0 && (r as usize) < rounds {
+            seen[r as usize] |= 1 << raw[i];
+            has[r as usize] = true;
+        }
         changed += (kept[i] != raw[i]) as u32;
         each[kept[i] as usize] += 1;
     }
@@ -181,12 +184,20 @@ const PURL: f64 = 0.5;
 const BACKING: f64 = 0.62;
 
 /// coloursPaint: a frame's colours, each stitch's shaded where it is a purl, as f32, and each corner of the backing's
-/// from its stitch's: from the yarns' part and `palette`, four yarns' linear red, green and blue as f64; or, if palette
-/// is null, from the colours' part as the caller wrote it, a linear colour a stitch.
+/// from its stitch's, darker: from the yarns' part and `palette`, four yarns' linear red, green and blue as f64; or, if
+/// palette is null, from the colours' part as the caller wrote it, a linear colour a stitch. If `lit` is 0, those
+/// colours as they are, and each corner of the backing its stitch's exactly: for reading stitches back from a picture.
 #[no_mangle]
-pub unsafe extern "C" fn coloursPaint(p: *mut Colours, palette: *const f64) {
+pub unsafe extern "C" fn coloursPaint(p: *mut Colours, palette: *const f64, lit: u32) {
     let p = &mut *p;
     let shade = |purl: u8| if purl != 0 { PURL } else { 1.0 };
+    if lit == 0 {
+        for q in 0..p.corners {
+            let s = p.owner[q] as usize;
+            p.backing[3 * q..3 * q + 3].copy_from_slice(&p.colours[3 * s..3 * s + 3]);
+        }
+        return;
+    }
     if palette.is_null() {
         for i in 0..p.n {
             for c in 0..3 {

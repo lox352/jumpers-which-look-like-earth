@@ -334,6 +334,9 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
       el.removeEventListener("wheel", wheel);
+      // The stitches, and what the kernel keeps for their colours.
+      state.knitting?.dispose();
+      state.knitting = undefined;
       renderer.dispose();
       el.removeChild(renderer.domElement);
       if (props.current.snapshot?.current === draw) props.current.snapshot.current = undefined;

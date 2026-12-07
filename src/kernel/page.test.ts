@@ -79,6 +79,15 @@ describe("a frame's yarns", () => {
   });
 });
 
+describe("the counts", () => {
+  it("leave out of the rounds a stitch in none they know of, as the TypeScript did", () => {
+    const round = Int32Array.from([0, 0, 1, -1, 1, 7, 2, 2]);
+    const raw = Uint8Array.from([0, 1, 2, 3, 0, 3, 1, 1]);
+    const kept = Uint8Array.from([0, 1, 2, 3, 1, 3, 1, 0]);
+    expect(yarnStats({ round, rounds: 3 }, raw, kept)).toEqual(statsAsItWas(round, 3, raw, kept));
+  });
+});
+
 describe("a frame's colours", () => {
   it("are each yarn's, a purl's shaded, and the backing's from its stitch, darker", () => {
     const n = 2000;
@@ -111,6 +120,11 @@ describe("a frame's colours", () => {
     painter.colour({ rgb }, colours, backing);
     expect(colours).toEqual(want);
     expect(backing).toEqual(wantBacking);
+    // And as given, for reading stitches back from a picture: each stitch and the backing behind it exactly.
+    const ids = Float32Array.from({ length: n * 3 }, () => Math.floor(rand() * 256) / 255);
+    painter.colour({ rgb: ids, asGiven: true }, colours, backing);
+    expect(colours).toEqual(ids);
+    for (let q = 0; q < corners; q++) expect(backing.subarray(q * 3, q * 3 + 3)).toEqual(ids.subarray(owner[q] * 3, owner[q] * 3 + 3));
     painter.free();
   });
 });
