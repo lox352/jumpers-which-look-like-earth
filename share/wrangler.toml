@@ -6,7 +6,7 @@ workers_dev = false
 preview_urls = false
 # Its own address, for the cards and the links made before; and in front of the site, which Cloudflare proxies to
 # GitHub Pages, at each design's address there - the site's own path, then the design - and nowhere else on it.
-# Deploy with deploy.sh, which sets these to fail open after: a route here cannot say so.
+# Deploy with deploy.mjs, which sets these to fail open after: a route here cannot say so.
 routes = [
   { pattern = "share.whichlooklike.earth", custom_domain = true },
   { pattern = "jumpers.whichlooklike.earth/round/*", zone_name = "whichlooklike.earth" },
