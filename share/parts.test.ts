@@ -1,68 +1,68 @@
 import { describe, expect, it } from "vitest";
-import { CARD, LINK, escape, jpegSize, linkId, linkPage, plainWords } from "./src/parts";
-import { isDesign } from "./src/designs";
+import { escape, isReader, linkPage } from "./src/parts";
 
-/** The start of a JPEG of this size: its start, a table segment to step over, then its frame's header. */
-const jpegStart = (width: number, height: number, frame = 0xc0) =>
-  Uint8Array.from([
-    0xff, 0xd8,
-    0xff, 0xe0, 0x00, 0x06, 0x4a, 0x46, 0x49, 0x46,
-    0xff, 0xdb, 0x00, 0x04, 0x00, 0x00,
-    0xff, frame, 0x00, 0x11, 0x08, height >> 8, height & 255, width >> 8, width & 255, 0x03, 0x01, 0x22, 0x00,
-  ]);
+const site = { site: "https://jumpers.whichlooklike.earth", name: "Jumpers which look like Earth", here: "https://share.whichlooklike.earth" };
+const link = {
+  design: "raglan/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib/even/Sea%20%26%20sky.b.c.d",
+  title: 'The Earth over "Here" & <there>',
+  about: "A raglan jumper.",
+  card: "https://share.whichlooklike.earth/card/raglan/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib/even.jpg",
+};
 
-describe("the link maker", () => {
-  it("reads a card's size from its JPEG header, of either kind of frame", () => {
-    expect(jpegSize(jpegStart(CARD.width, CARD.height))).toEqual({ width: 1200, height: 630 });
-    expect(jpegSize(jpegStart(640, 480, 0xc2))).toEqual({ width: 640, height: 480 });
-    // Not a JPEG at all: a PNG's start.
-    expect(jpegSize(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]))).toBeUndefined();
-    // A huffman table's marker is not a frame's.
-    expect(jpegSize(jpegStart(1200, 630, 0xc4))).toBeUndefined();
-  });
-
-  it("names a link by all it holds: the same card the same, anything else not", async () => {
-    const card = jpegStart(1200, 630);
-    const id = await linkId(["raglan/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib.up", "Raglan, M", "A raglan jumper."], card);
-    expect(id).toMatch(LINK);
-    expect(await linkId(["raglan/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib.up", "Raglan, M", "A raglan jumper."], card)).toBe(id);
-    expect(await linkId(["raglan/l/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib.up", "Raglan, M", "A raglan jumper."], card)).not.toBe(id);
-    const other = card.slice();
-    other[other.length - 1] ^= 1;
-    expect(await linkId(["raglan/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib.up", "Raglan, M", "A raglan jumper."], other)).not.toBe(id);
-  });
-
-  it("keeps the words under a link to one plain line, and no longer than it may be", () => {
-    expect(plainWords("  Raglan yoke,\n96cm \u202e ", 90)).toBe("Raglan yoke, 96cm");
-    expect(plainWords("", 90)).toBeUndefined();
-    expect(plainWords("x".repeat(91), 90)).toBeUndefined();
-    expect(plainWords(42, 90)).toBeUndefined();
-  });
-
-  it("takes only the design page's own addresses for designs", () => {
-    expect(isDesign("raglan/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib.up")).toBe(true);
-    expect(isDesign("round/2xl/22.5x30/-12.25,140.5,-3/1c2140.e8d5a4.ffffff.000000/2/-/plain")).toBe(true);
-    // Named yarns: one of two words, one with a dot in its name.
-    expect(isDesign("fitted/s/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/ixs/rib/even/Deep%20sea.Peat%2E2.Snow.Sand")).toBe(true);
-    expect(isDesign("cardigan/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib")).toBe(false);
-    expect(isDesign("raglan/m/28x32/0,15,0/526b9b.515e36.f1f1e7/4/i/rib")).toBe(false);
-    expect(isDesign("raglan/m")).toBe(false);
-    expect(isDesign("raglan/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib.up/\"><script>")).toBe(false);
-    expect(isDesign(`raglan/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib.up/${"a".repeat(1500)}`)).toBe(false);
-  });
-
-  it("gives a preview the design's name, its line and its card, and sends a person on to the design", () => {
-    const html = linkPage(
-      { id: "abcdefghijkl", design: "raglan/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib/even/Sea%20%26%20sky.b.c.d", title: "The Earth over \"Here\" & <there>", about: "A raglan jumper." },
-      { site: "https://jumpers.whichlooklike.earth", name: "Jumpers which look like Earth", here: "https://share.whichlooklike.earth" },
-    );
+describe("the link maker's pages", () => {
+  it("gives a preview the design's name, its line and its card", () => {
+    const html = linkPage(link, site, false);
     expect(html).toContain('<meta property="og:title" content="The Earth over &quot;Here&quot; &amp; &lt;there&gt;">');
-    expect(html).toContain('<meta property="og:image" content="https://share.whichlooklike.earth/abcdefghijkl.jpg">');
-    expect(html).toContain('<meta property="og:url" content="https://share.whichlooklike.earth/abcdefghijkl">');
+    expect(html).toContain(`<meta property="og:image" content="${link.card}">`);
+    expect(html).toContain('<meta property="og:image:width" content="1200">');
+    expect(html).toContain(`<meta property="og:url" content="https://share.whichlooklike.earth/${link.design}">`);
     expect(html).toContain('<meta name="twitter:card" content="summary_large_image">');
-    expect(html).toContain('content="0; url=https://jumpers.whichlooklike.earth/#raglan/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib/even/Sea%20%26%20sky.b.c.d"');
-    expect(html).toContain('location.replace("https://jumpers.whichlooklike.earth/#raglan/m/28x32/0,15,0/526b9b.515e36.f1f1e7.bba080/4/i/rib/even/Sea%20%26%20sky.b.c.d")');
     expect(html).not.toContain("<there>");
+    // Nothing that sends it on: a program reading the page for its preview stays on it.
+    expect(html).not.toContain("<script");
+    expect(html).not.toContain("refresh");
+    expect(html).toContain(`<a href="https://jumpers.whichlooklike.earth/#${link.design}">`);
+  });
+
+  it("sends a person on to the design, by a script nothing in the design can close", () => {
+    const html = linkPage(link, site, true);
+    expect(html).toContain(`<script>location.replace("https://jumpers.whichlooklike.earth/#${link.design}");</script>`);
+    expect(html).not.toContain("refresh");
+    const odd = linkPage({ ...link, design: "raglan/m/</script><script>alert(1)</script>" }, site, true);
+    expect(odd).not.toContain("</script><script>alert");
     expect(escape(`<a href='x'>&</a>`)).toBe("&lt;a href=&#39;x&#39;&gt;&amp;&lt;/a&gt;");
+  });
+
+  it("tells the programs reading a link for its preview from people's browsers", () => {
+    for (const reader of [
+      "WhatsApp/2.23.20.0 A",
+      "WhatsApp/2.2412.54 i",
+      "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0",
+      "Twitterbot/1.0",
+      "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)",
+      "TelegramBot (like TwitterBot)",
+      "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
+      "LinkedInBot/1.0 (compatible; Mozilla/5.0; Apache-HttpClient +http://www.linkedin.com)",
+      "Mozilla/5.0 (Windows NT 6.1; WOW64) SkypeUriPreview Preview/0.5 skype-url-preview@microsoft.com",
+      "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+      "Mozilla/5.0 (compatible; Bluesky Cardyb/1.1; +mailto:support@bsky.app)",
+      "http.rb/5.1.1 (Mastodon/4.2.0; +https://mastodon.social/)",
+      "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36 (compatible; Google-PageRenderer)",
+    ])
+      expect(isReader(reader), reader).toBe(true);
+    for (const person of [
+      null,
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+      "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36",
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
+      // Apps' own browsers, opening a link a person tapped.
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/490.0]",
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 360.0",
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Snapchat/13.20.0.44 (like Safari/8618.1.15.10.15, panda)",
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [LinkedInApp]/9.30",
+      "Mozilla/5.0 (Linux; Android 13; CUBOT X70) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36",
+    ])
+      expect(isReader(person), person ?? "none").toBe(false);
   });
 });

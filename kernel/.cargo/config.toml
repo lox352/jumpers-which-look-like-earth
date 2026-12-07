@@ -1,0 +1,7 @@
+[build]
+target = "wasm32-unknown-unknown"
+
+# What every browser the site runs in has: bulk memory and saturating float-to-int conversions (Safari 15), but not
+# SIMD, which Safari has only from 16.4 - and which these loops, as written, gain nothing from.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+bulk-memory,+nontrapping-fptoint"]

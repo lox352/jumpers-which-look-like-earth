@@ -1,0 +1,4 @@
+# The Rust the kernel is built with, so the same source gives the same WebAssembly: rustup fetches it, and the target, when kernel/build.sh first runs.
+[toolchain]
+channel = "1.97.0"
+targets = ["wasm32-unknown-unknown"]

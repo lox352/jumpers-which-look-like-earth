@@ -4,20 +4,6 @@
  * types, and `npx tsc -p share` checks it against these.
  */
 
-interface D1Result {
-  success: boolean;
-}
-
-interface D1PreparedStatement {
-  bind(...values: unknown[]): D1PreparedStatement;
-  first<T = Record<string, unknown>>(): Promise<T | null>;
-  run(): Promise<D1Result>;
-}
-
-interface D1Database {
-  prepare(query: string): D1PreparedStatement;
-}
-
 interface ExecutionContext {
   waitUntil(promise: Promise<unknown>): void;
 }
@@ -26,7 +12,31 @@ interface CacheStorage {
   readonly default: Cache;
 }
 
+/** An R2 bucket binding: see wrangler.toml. */
+interface R2Bucket {
+  get(key: string): Promise<R2ObjectBody | null>;
+}
+
+interface R2ObjectBody {
+  readonly size: number;
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
 /** A rate limit binding: see wrangler.toml. */
 interface RateLimit {
   limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
+/** The kernel, compiled as the Worker is built; and what it keeps, as bytes. See wrangler.toml's rules. */
+declare module "*.wasm" {
+  const module: WebAssembly.Module;
+  export default module;
+}
+declare module "*.bin" {
+  const bytes: ArrayBuffer;
+  export default bytes;
+}
+declare module "*.at" {
+  const bytes: ArrayBuffer;
+  export default bytes;
 }

@@ -1,0 +1,24 @@
+# The site's kernel: its slow loops, in Rust, compiled to WebAssembly for the
+# site (src/kernel) and the link maker (share/). See README.md.
+[package]
+name = "kernel"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# The site's build has the fitted maps' solvers; the link maker's the card's JPEG and its shapes' unpacking. See
+# src/lib.rs and build.sh.
+[features]
+default = ["maps"]
+maps = []
+card = []
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
