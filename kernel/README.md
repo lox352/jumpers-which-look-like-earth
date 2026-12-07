@@ -81,8 +81,9 @@ colour, read from the same buffer as the stitches' own, so a frame works out
 and sends three numbers a stitch, not three for each of a quad's six corners
 as well.
 A plain loop over typed arrays is not: V8 compiles it about as well, and the
-pose's ropes, ported, were no quicker (about 110 ms a 4XL either way), so
-they stay in TypeScript, with the engine. The knitting itself - the engine, the
+pose's ropes, ported, were no quicker (about 110 ms a 4XL either way) - and
+are not worked out at all for a jumper laid by the surfaces it settled to,
+which every one is - so they stay in TypeScript, with the engine. The knitting itself - the engine, the
 pattern, the charts, how a jumper is laid out and mapped - stays in
 TypeScript, where it is worked on: it is a graph of stitches and rules that
 changes often, and runs once a knit, not once a frame. What a frame reads
