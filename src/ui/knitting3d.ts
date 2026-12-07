@@ -52,8 +52,10 @@ const stitchGeometry = (): THREE.BufferGeometry => {
   return geometry;
 };
 
-/** The inside of the jumper, seen through the neck, in shadow. */
+/** Where a face is seen from behind - the inside of the jumper, through the neck - its colour in shadow. */
 const INSIDE = "#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb *= 0.42;";
+
+/** The inside of the jumper, seen through the neck, in shadow. */
 const shadowInside = (material: THREE.Material) => {
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", INSIDE);
