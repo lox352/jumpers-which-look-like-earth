@@ -58,19 +58,23 @@ writeFileSync(join(out, "header.bin"), mem().slice(pOut, pOut + headerLength));
 
 const maps = readdirSync(packed).filter((f) => /^cells-.*\.bin$/.test(f));
 for (const f of maps) copyFileSync(join(packed, f), join(out, f));
+// The same on a cube's faces, for the kernel's shortcut. Not in the version: they only make the same cards sooner.
+for (const f of readdirSync(packed).filter((f) => /^cube-.*\.bin$/.test(f))) copyFileSync(join(packed, f), join(out, f));
 
 // The version: everything packed.
 const hash = createHash("sha256");
 const shapes = readdirSync(packed).filter((f) => statSync(join(packed, f)).isDirectory()).sort();
 let largest = 0;
+let largestRest = 0;
 for (const f of ["common.json", "ground-mcu.idx", ...maps.sort()]) hash.update(readFileSync(join(packed, f)));
 for (const shape of shapes)
   for (const f of readdirSync(join(packed, shape)).sort()) {
-    if (!f.endsWith(".card")) continue;
+    if (!f.endsWith(".card") && !f.endsWith(".rest")) continue;
     const bytes = readFileSync(join(packed, shape, f));
     hash.update(`${shape}/${f}\n`).update(bytes);
-    largest = Math.max(largest, bytes.length);
+    if (f.endsWith(".card")) largest = Math.max(largest, bytes.length);
+    else largestRest = Math.max(largestRest, bytes.length);
   }
 const version = hash.digest("hex").slice(0, 12);
-writeFileSync(join(out, "common.json"), JSON.stringify({ ...common, version, shapes, largest }));
-console.log(`${shapes.length} shapes, version ${version}; ground coded in ${total} bytes for ${MW * MH} MCUs; largest card ${largest} bytes`);
+writeFileSync(join(out, "common.json"), JSON.stringify({ ...common, version, shapes, largest, largestRest }));
+console.log(`${shapes.length} shapes, version ${version}; ground coded in ${total} bytes for ${MW * MH} MCUs; largest card ${largest} bytes, rest ${largestRest}`);

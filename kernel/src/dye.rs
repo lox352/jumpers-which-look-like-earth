@@ -156,21 +156,119 @@ pub fn cell_of(ex: f64, ey: f64, ez: f64) -> usize {
     row_of(t, ez) * WIDTH + col_of(t, ex, ey)
 }
 
-/// dye: n points' directions, x, y and z each (f32), turned by m (nine f64, by rows), looked up in cells (1080 x 540).
-#[no_mangle]
-pub unsafe extern "C" fn dye(dir: *const f32, n: usize, m: *const f64, cells: *const u8, out: *mut u8) {
-    let t = tables();
-    let dir = part(dir, 3 * n);
-    let m = part(m, 9);
-    let cells = part(cells, WIDTH * HEIGHT);
-    let out = part_mut(out, n);
+/// Each direction's yarn, x, y and z each, turned by m, looked up in cells.
+#[inline(always)]
+fn dye_each(t: &Tables, dir: &[f32], m: &[f64], cells: &[u8], out: &mut [u8]) {
     let (m0, m1, m2, m3, m4, m5, m6, m7, m8) = (m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]);
     for (o, d) in out.iter_mut().zip(dir.chunks_exact(3)) {
         let (x, y, z) = (d[0] as f64, d[1] as f64, d[2] as f64);
         let ex = m0 * x + m1 * y + m2 * z;
         let ey = m3 * x + m4 * y + m5 * z;
         let ez = m6 * x + m7 * y + m8 * z;
-        *o = *cells.get_unchecked(row_of(t, ez) * WIDTH + col_of(t, ex, ey));
+        *o = unsafe { *cells.get_unchecked(row_of(t, ez) * WIDTH + col_of(t, ex, ey)) };
+    }
+}
+
+/// dye: n points' directions, x, y and z each (f32), turned by m (nine f64, by rows), looked up in cells (1080 x 540).
+#[no_mangle]
+pub unsafe extern "C" fn dye(dir: *const f32, n: usize, m: *const f64, cells: *const u8, out: *mut u8) {
+    dye_each(tables(), part(dir, 3 * n), part(m, 9), part(cells, WIDTH * HEIGHT), part_mut(out, n));
+}
+
+#[cfg(feature = "card")]
+/// dyeRuns: the same for some of a shape's stitches, `nruns` runs of them, each its first stitch and how many, as the
+/// link maker's shapes keep them: their directions one run after another, each stitch's yarn at its own place in out.
+#[no_mangle]
+pub unsafe extern "C" fn dyeRuns(dir: *const f32, runs: *const u32, nruns: usize, m: *const f64, cells: *const u8, out: *mut u8) {
+    let (t, m, cells) = (tables(), part(m, 9), part(cells, WIDTH * HEIGHT));
+    let mut at = dir;
+    for r in part(runs, 2 * nruns).chunks_exact(2) {
+        let (first, count) = (r[0] as usize, r[1] as usize);
+        dye_each(t, part(at, 3 * count), m, cells, part_mut(out.add(first), count));
+        at = at.add(3 * count);
+    }
+}
+
+#[cfg(feature = "card")]
+/// The globe on a cube's faces, for the link maker's shortcut: texels along each face's edge (share/bake/pack.py's
+/// cube_of).
+const CUBE: usize = 256;
+
+#[cfg(feature = "card")]
+/// The same as dye_each, four directions at a time, with a shortcut: each one's texel on the globe's cube map (see
+/// pack.py's cube_of), found in f32 lanes, gives its yarn where the texel has one - most of the time, away from the
+/// coasts - and only the others are worked out as dye_each works each one out. The map has each cell's yarn in every
+/// texel any of the cell's points could be looked up in, so the yarns are dye_each's.
+#[inline(always)]
+fn dye_each_cube(t: &Tables, dir: &[f32], m: &[f64], cells: &[u8], cube: &[u8], out: &mut [u8]) {
+    use core::arch::wasm32::*;
+    let count = out.len();
+    let s = |i: usize| f32x4_splat(m[i] as f32);
+    let (m0, m1, m2, m3, m4, m5, m6, m7, m8) = (s(0), s(1), s(2), s(3), s(4), s(5), s(6), s(7), s(8));
+    let half = f32x4_splat(0.5 * CUBE as f32);
+    let (top, zero, side) = (i32x4_splat(CUBE as i32 - 1), i32x4_splat(0), i32x4_splat(CUBE as i32));
+    let mut i = 0;
+    while i + 4 <= count {
+        // Four directions, x, y and z each, as x, y and z of four.
+        let p = dir[3 * i..3 * i + 12].as_ptr() as *const v128;
+        let (a, b, c) = unsafe { (v128_load(p), v128_load(p.add(1)), v128_load(p.add(2))) };
+        let x = i32x4_shuffle::<0, 1, 2, 5>(i32x4_shuffle::<0, 3, 6, 6>(a, b), c);
+        let y = i32x4_shuffle::<0, 1, 2, 6>(i32x4_shuffle::<1, 4, 7, 7>(a, b), c);
+        let z = i32x4_shuffle::<0, 1, 4, 7>(i32x4_shuffle::<2, 5, 5, 5>(a, b), c);
+        let ex = f32x4_add(f32x4_add(f32x4_mul(m0, x), f32x4_mul(m1, y)), f32x4_mul(m2, z));
+        let ey = f32x4_add(f32x4_add(f32x4_mul(m3, x), f32x4_mul(m4, y)), f32x4_mul(m5, z));
+        let ez = f32x4_add(f32x4_add(f32x4_mul(m6, x), f32x4_mul(m7, y)), f32x4_mul(m8, z));
+        // The face: the largest component, x before y before z; u and v the other two.
+        let (ax, ay, az) = (f32x4_abs(ex), f32x4_abs(ey), f32x4_abs(ez));
+        let xs = v128_and(f32x4_ge(ax, ay), f32x4_ge(ax, az));
+        let ys = v128_andnot(f32x4_ge(ay, az), xs);
+        let zs = v128_not(v128_or(xs, ys));
+        let big = v128_bitselect(ax, v128_bitselect(ay, az, ys), xs);
+        let signed = v128_bitselect(ex, v128_bitselect(ey, ez, ys), xs);
+        let u = v128_bitselect(ey, ex, xs);
+        let v = v128_bitselect(ey, ez, zs);
+        let face = i32x4_sub(v128_bitselect(zero, v128_bitselect(i32x4_splat(2), i32x4_splat(4), ys), xs), f32x4_lt(signed, f32x4_splat(0.0)));
+        let k = f32x4_div(half, big);
+        let iu = i32x4_max(zero, i32x4_min(top, i32x4_trunc_sat_f32x4(f32x4_add(f32x4_mul(u, k), half))));
+        let iv = i32x4_max(zero, i32x4_min(top, i32x4_trunc_sat_f32x4(f32x4_add(f32x4_mul(v, k), half))));
+        let at = i32x4_add(i32x4_mul(i32x4_add(i32x4_mul(face, side), iu), side), iv);
+        let texels = [i32x4_extract_lane::<0>(at), i32x4_extract_lane::<1>(at), i32x4_extract_lane::<2>(at), i32x4_extract_lane::<3>(at)];
+        for (l, &texel) in texels.iter().enumerate() {
+            let one = unsafe { *cube.get_unchecked(texel as usize) };
+            out[i + l] = if one != 0xFF { one } else { exact(t, &dir[3 * (i + l)..3 * (i + l) + 3], m, cells) };
+        }
+        i += 4;
+    }
+    dye_each(t, &dir[3 * i..], m, cells, &mut out[i..]);
+}
+
+#[cfg(feature = "card")]
+#[inline(always)]
+fn exact(t: &Tables, d: &[f32], m: &[f64], cells: &[u8]) -> u8 {
+    let (x, y, z) = (d[0] as f64, d[1] as f64, d[2] as f64);
+    let ex = m[0] * x + m[1] * y + m[2] * z;
+    let ey = m[3] * x + m[4] * y + m[5] * z;
+    let ez = m[6] * x + m[7] * y + m[8] * z;
+    unsafe { *cells.get_unchecked(row_of(t, ez) * WIDTH + col_of(t, ex, ey)) }
+}
+
+#[cfg(feature = "card")]
+/// dyeCube: dye, by the cube map's shortcut (dye_each_cube): the same yarns, sooner.
+#[no_mangle]
+pub unsafe extern "C" fn dyeCube(dir: *const f32, n: usize, m: *const f64, cells: *const u8, cube: *const u8, out: *mut u8) {
+    dye_each_cube(tables(), part(dir, 3 * n), part(m, 9), part(cells, WIDTH * HEIGHT), part(cube, 6 * CUBE * CUBE), part_mut(out, n));
+}
+
+#[cfg(feature = "card")]
+/// dyeRunsCube: dyeRuns, by the cube map's shortcut: the same yarns, sooner.
+#[no_mangle]
+pub unsafe extern "C" fn dyeRunsCube(dir: *const f32, runs: *const u32, nruns: usize, m: *const f64, cells: *const u8, cube: *const u8, out: *mut u8) {
+    let (t, m, cells, cube) = (tables(), part(m, 9), part(cells, WIDTH * HEIGHT), part(cube, 6 * CUBE * CUBE));
+    let mut at = dir;
+    for r in part(runs, 2 * nruns).chunks_exact(2) {
+        let (first, count) = (r[0] as usize, r[1] as usize);
+        dye_each_cube(t, part(at, 3 * count), m, cells, cube, part_mut(out.add(first), count));
+        at = at.add(3 * count);
     }
 }
 

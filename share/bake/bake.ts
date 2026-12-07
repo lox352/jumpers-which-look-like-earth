@@ -22,7 +22,7 @@ import { buildKnitting } from "../../src/ui/knitting3d";
 import { ribHoles } from "../../src/earth/ribs";
 import { mapped } from "../../src/earth/mapped";
 import { globe, globeWith } from "../../src/earth/globe";
-import { drawCard, CARD } from "../../src/ui/card";
+import { drawCard, CARD_VIEW } from "../../src/ui/card";
 import { dye, oneYarnARib, twoARound } from "../../src/earth/dye";
 import { fromHash, sleevesOf } from "../../src/ui/state";
 
@@ -156,15 +156,14 @@ const bake = async (choice: Choice) => {
     holes[name] = { dir: b64(h.dir), group: b64(h.group), alone: b64(h.alone), count: h.group.length };
     dirs[name] = b64(m.dir);
   }
-  const { width, height } = CARD;
-  const half = width / 2;
-  const viewH = height - 10 - 40;
+  // The card shows the jumper from in front only (drawCard).
+  const { width: viewW, height: viewH, left, top } = CARD_VIEW;
   const views: Record<string, { white: string; black: string; ids: string }> = {};
-  for (const [name, yaw] of [["front", 0], ["back", Math.PI]] as const) {
+  for (const [name, yaw] of [["front", 0]] as const) {
     views[name] = {
-      white: b64(litPass(knitted, 0.5, half, viewH, yaw)),
-      black: b64(litPass(knitted, 0, half, viewH, yaw)),
-      ids: b64(idPass(knitted, half, viewH, yaw)),
+      white: b64(litPass(knitted, 0.5, viewW, viewH, yaw)),
+      black: b64(litPass(knitted, 0, viewW, viewH, yaw)),
+      ids: b64(idPass(knitted, viewW, viewH, yaw)),
     };
   }
   const t3 = performance.now();
@@ -179,7 +178,7 @@ const bake = async (choice: Choice) => {
     dirs,
     holes,
     views,
-    view: { width: half, height: viewH, scale: 2, top: 10 + 20 },
+    view: { width: viewW, height: viewH, scale: 2, top, left },
     times: { knit: t1 - t0, maps: t2 - t1, draw: t3 - t2 },
   };
 };

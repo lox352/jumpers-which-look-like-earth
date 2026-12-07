@@ -1,13 +1,15 @@
 /*
  * A design's card, drawn from its link: the site's own card (src/ui/card),
- * the jumper from the front and the back, but coloured rather than drawn.
+ * the jumper from the front, but coloured rather than drawn.
  *
  * Each of the 96 shapes - construction, size, neck and direction, at the
  * site's tension - was knitted and drawn by the site's own code ahead of
- * time (bake/), and packed (bake/pack.py), for each of its maps, into one
- * file: each stitch's direction on the Earth, and each pixel of its card
- * that the jumper covers: which stitch it shows, and how that stitch is lit
- * there, as one of a few dozen shades. So a card is the design's yarn for
+ * time (bake/), and packed (bake/pack.py), for each of its maps, into two
+ * files: what a card in four yarns needs - the direction on the Earth of
+ * each stitch it shows or that is in a rib, and each pixel of the card that
+ * the jumper covers: which stitch it shows, and how that stitch is lit
+ * there, as one of a few dozen shades - and the rest, which only two yarns
+ * a round reads, the rule going through every stitch. So a card is the design's yarn for
  * each stitch - the Earth turned as the design turns it, read off the
  * globe's map as the site reads it, a rib one yarn all round, and two yarns
  * a round if the design has two - and each pixel its stitch's yarn in its
@@ -24,6 +26,9 @@ export interface Kernel {
   alloc(size: number): number;
   free(at: number, size: number): void;
   dye(dir: number, n: number, m: number, cells: number, out: number): void;
+  dyeRuns(dir: number, runs: number, nruns: number, m: number, cells: number, out: number): void;
+  dyeCube(dir: number, n: number, m: number, cells: number, cube: number, out: number): void;
+  dyeRunsCube(dir: number, runs: number, nruns: number, m: number, cells: number, cube: number, out: number): void;
   oneYarnARibRuns(yarns: number, n: number, runs: number, nruns: number, out: number, holeYarns: number, holeGroups: number, h: number, alone: number, aloneN: number): void;
   twoARoundRuns(yarns: number, n: number, first: number, rounds: number, runs: number, nruns: number, steps: number, nsteps: number, out: number): void;
   ycc(rgb: number, n: number, pal: number): void;
@@ -53,8 +58,9 @@ export interface Common {
   /** A hash of everything packed: the shapes for these are kept under it. */
   version: string;
   shapes: string[];
-  /** The largest shape's file for one map, in bytes. */
+  /** The largest shape's file for one map, and the largest's rest, in bytes. */
   largest: number;
+  largestRest: number;
 }
 
 const align = (at: number) => (at + 15) & ~15;
@@ -87,15 +93,27 @@ export class Space {
   }
 }
 
-/** The last few shapes kept in the kernel's memory, each in a slot of the largest's size; the least lately used goes first. */
+/**
+ * The last few shapes kept in the kernel's memory, each in a slot of the
+ * largest's size; the least lately used goes first. The slots are taken,
+ * and written, as the Worker starts: memory the kernel has only just been
+ * given is slow to write the first time, and that is better done then than
+ * as a card is drawn.
+ */
 export class Slots {
   private slots: { key: string; at: number; used: number }[] = [];
   private clock = 0;
   constructor(
     private space: Space,
     private size: number,
-    private most: number,
-  ) {}
+    most: number,
+  ) {
+    for (let i = 0; i < most; i++) {
+      const at = space.take(size);
+      space.bytes.fill(0, at, at + size);
+      this.slots.push({ key: "", at, used: 0 });
+    }
+  }
   has(key: string): boolean {
     return this.slots.some((s) => s.key === key);
   }
@@ -108,29 +126,27 @@ export class Slots {
     }
     if (!bytes) throw new Error(`${key} is not kept`);
     if (bytes.byteLength > this.size) throw new Error(`${key} is larger than its slot`);
-    let slot = this.slots.length < this.most ? undefined : this.slots.reduce((a, b) => (a.used <= b.used ? a : b));
-    if (!slot) {
-      slot = { key, at: this.space.take(this.size), used: 0 };
-      this.slots.push(slot);
-    }
+    const slot = this.slots.reduce((a, b) => (a.used <= b.used ? a : b));
     slot.key = key;
     slot.used = ++this.clock;
     this.space.bytes.set(new Uint8Array(bytes), slot.at);
     return slot.at;
   }
   get count() {
-    return this.slots.length;
+    return this.slots.filter((s) => s.key).length;
   }
 }
 
 /**
  * A shape for one of its maps, as pack.py packs it (<map>.card): where each
- * part starts. Each stitch's direction on the Earth, x, y and z, and the
- * ribs' holes'; where each round starts, the ribs as runs of stitches, and
- * the stitch each is worked into as runs of one step; each hole's rib, and
- * whether each rib's hole alone says its yarn; then the MCUs the jumper or
- * the stripe is in, the size of each one's table of stitches, the tables,
- * and each MCU's 256 pixels.
+ * part starts. The stitches a card in four yarns reads, as runs of them -
+ * each one's first and how many - and their directions on the Earth, x, y
+ * and z, one run after another; the ribs' holes' directions; the ribs as
+ * runs of stitches; each hole's rib, and whether each rib's hole alone says
+ * its yarn; then the MCUs the jumper or the stripe is in, the size of each
+ * one's table of stitches, the tables, and each MCU's 256 pixels. Its counts
+ * too: n stitches, `w` runs read of `wn` stitches, and `o` other runs of
+ * `on`, which are in the rest.
  */
 export interface ShapeAt {
   n: number;
@@ -141,11 +157,14 @@ export interface ShapeAt {
   t: number;
   g: number;
   steps: number;
+  w: number;
+  wn: number;
+  o: number;
+  on: number;
+  want: number;
   dir: number;
   hdir: number;
-  first: number;
   run: number;
-  step: number;
   hgroup: number;
   alone: number;
   mcus: number;
@@ -156,31 +175,70 @@ export interface ShapeAt {
   length: number;
 }
 
-/** The files' magic number: "CRD2", their layout. */
-export const CARD = 0x32445243;
-const HEAD = 48;
+/**
+ * The rest of a shape for one of its maps (<map>.rest), which only two
+ * yarns a round reads: where each round starts, the stitch each is worked
+ * into as runs of one step, and the other stitches - those the shape's
+ * own file leaves out - as runs, and their directions.
+ */
+export interface RestAt {
+  n: number;
+  rounds: number;
+  steps: number;
+  o: number;
+  on: number;
+  first: number;
+  step: number;
+  other: number;
+  dir: number;
+  length: number;
+}
+
+/** The files' magic numbers: "CRD3" and "RST3", their layouts. */
+export const CARD = 0x33445243;
+export const REST = 0x33545352;
+const HEAD = 64;
+
+type ShapeCounts = Pick<ShapeAt, "n" | "h" | "rounds" | "runs" | "m" | "t" | "g" | "steps" | "w" | "wn" | "o" | "on">;
+type RestCounts = Pick<RestAt, "n" | "rounds" | "steps" | "o" | "on">;
 
 /** Where each part is, from the start of the file, for a shape of these sizes. */
-export const shapeLayout = (c: Pick<ShapeAt, "n" | "h" | "rounds" | "runs" | "m" | "t" | "g" | "steps">, at = 0): ShapeAt => {
-  const dir = at + HEAD;
-  const hdir = dir + align(12 * c.n);
-  const first = hdir + align(12 * c.h);
-  const run = first + align(4 * (c.rounds + 1));
-  const step = run + align(12 * c.runs);
-  const hgroup = step + align(8 * c.steps);
+export const shapeLayout = (c: ShapeCounts, at = 0): ShapeAt => {
+  const want = at + HEAD;
+  const dir = want + align(8 * c.w);
+  const hdir = dir + align(12 * c.wn);
+  const run = hdir + align(12 * c.h);
+  const hgroup = run + align(12 * c.runs);
   const alone = hgroup + align(c.h);
   const mcus = alone + align(c.g);
   const sizes = mcus + align(2 * c.m);
   const tables = sizes + align(2 * c.m);
   const pix = tables + align(4 * c.t);
-  return { ...c, dir, hdir, first, run, step, hgroup, alone, mcus, sizes, tables, pix, length: pix + 512 * c.m - at };
+  return { ...c, want, dir, hdir, run, hgroup, alone, mcus, sizes, tables, pix, length: pix + 512 * c.m - at };
+};
+
+/** Where each part of a shape's rest is, from the start of its file. */
+export const restLayout = (c: RestCounts, at = 0): RestAt => {
+  const first = at + HEAD;
+  const step = first + align(4 * (c.rounds + 1));
+  const other = step + align(8 * c.steps);
+  const dir = other + align(8 * c.o);
+  return { ...c, first, step, other, dir, length: dir + 12 * c.on - at };
 };
 
 /** The shape whose file is at `at` in the kernel's memory. */
 export const readShape = (space: Space, at: number): ShapeAt => {
-  const [magic, n, h, rounds, runs, m, t, g, steps] = new Uint32Array(space.k.memory.buffer, at, 9);
+  const [magic, n, h, rounds, runs, m, t, g, steps, w, wn, o, on] = new Uint32Array(space.k.memory.buffer, at, 13);
   if (magic !== CARD) throw new Error("not a shape, or one laid out another way");
-  return shapeLayout({ n, h, rounds, runs, m, t, g, steps }, at);
+  return shapeLayout({ n, h, rounds, runs, m, t, g, steps, w, wn, o, on }, at);
+};
+
+/** The rest of a shape, whose file is at `at` in the kernel's memory. */
+export const readRest = (space: Space, at: number, shape: ShapeAt): RestAt => {
+  const [magic, n, rounds, steps, o, on] = new Uint32Array(space.k.memory.buffer, at, 6);
+  if (magic !== REST) throw new Error("not a shape's rest, or one laid out another way");
+  if (n !== shape.n || rounds !== shape.rounds || steps !== shape.steps || o !== shape.o || on !== shape.on) throw new Error("not this shape's rest");
+  return restLayout({ n, rounds, steps, o, on }, at);
 };
 
 const linear = (c: number) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -209,25 +267,38 @@ export const paletteOf = (c: Common, yarns: readonly string[]): Uint8Array => {
   return p;
 };
 
-/** What a card is drawn on: the globe's map the design asks for, and the ground coded ahead (see bake/encode.mjs), all in the kernel's memory. */
+/**
+ * What a card is drawn on: the globe's map the design asks for, and the
+ * same on a cube's faces for the kernel's shortcut (bake/pack.py's
+ * cube_of); and the ground coded ahead (see bake/encode.mjs). All in the
+ * kernel's memory.
+ */
 export interface Ground {
   cells: number;
+  cube: number;
   header: Uint8Array;
   ground: number;
   groundAt: number;
 }
 
-/** Each stitch's yarn, and from them the card as a JPEG. The room it needs is taken as it starts and given back as it ends. */
-const paint = (space: Space, c: Common, d: Pick<Design, "earth" | "yarns" | "twoARound">, s: ShapeAt, g: Ground): Uint8Array => {
+/**
+ * Each stitch's yarn, and from them the card as a JPEG. In four yarns, only
+ * the stitches the card shows and the ribs' are given theirs: no rule reads
+ * the others. The room it needs is taken as it starts and given back as it
+ * ends.
+ */
+const paint = (space: Space, c: Common, d: Pick<Design, "earth" | "yarns" | "twoARound">, s: ShapeAt, rest: RestAt | undefined, g: Ground): Uint8Array => {
   const k = space.k;
+  if (d.twoARound && !rest) throw new Error("two yarns a round reads the rest of the shape");
   const sizes = { m: 72, yarns: s.n + 1, holeYarns: s.h, base: 8, rgb: 256 * 3, pal: 256 * 3 * 4, out: OUT };
   const p = Object.fromEntries(Object.entries(sizes).map(([part, bytes]) => [part, space.take(bytes)])) as Record<keyof typeof sizes, number>;
   try {
     new Float64Array(k.memory.buffer, p.m, 9).set(d.earth);
-    k.dye(s.dir, s.n, p.m, g.cells, p.yarns);
-    k.dye(s.hdir, s.h, p.m, g.cells, p.holeYarns);
+    k.dyeRunsCube(s.dir, s.want, s.w, p.m, g.cells, g.cube, p.yarns);
+    if (d.twoARound && rest) k.dyeRunsCube(rest.dir, rest.other, rest.o, p.m, g.cells, g.cube, p.yarns);
+    k.dyeCube(s.hdir, s.h, p.m, g.cells, g.cube, p.holeYarns);
     k.oneYarnARibRuns(p.yarns, s.n, s.run, s.runs, p.yarns, p.holeYarns, s.hgroup, s.h, s.alone, s.g);
-    if (d.twoARound) k.twoARoundRuns(p.yarns, s.n, s.first, s.rounds, s.run, s.runs, s.step, s.steps, p.yarns);
+    if (d.twoARound && rest) k.twoARoundRuns(p.yarns, s.n, rest.first, s.rounds, s.run, s.runs, rest.step, rest.steps, p.yarns);
     const mem = space.bytes;
     // The ground's pixels are a stitch past the last, of a yarn whose first colour is the palette's own first.
     mem[p.yarns + s.n] = 4;
@@ -262,26 +333,42 @@ const OUT = 2 << 20;
 export const warmUp = (space: Space, c: Common, g: Ground) => {
   const n = 1 << 15;
   const R = 256;
-  const s = shapeLayout({ n, h: 1024, rounds: R, runs: 8, m: 640, t: 64 * 640, g: 64, steps: 2 });
-  // Laid out as a shape's file is: points spread over the sphere, each a stitch of one of a few ribs or none, in rounds,
-  // each worked into the one a round before; pixels showing them in every shade.
+  const half = n / 2;
+  // Every other run of 64 stitches read in four yarns, the rest in the rest.
+  const runs = half / 64;
+  const counts = { n, rounds: R, steps: 2, o: runs, on: half };
+  const s = shapeLayout({ ...counts, h: 1024, runs: 8, m: 640, t: 64 * 640, g: 64, w: runs, wn: half });
+  const r = restLayout(counts);
+  // Laid out as a shape's files are: points spread over the sphere, each a stitch of one of a few ribs or none, in
+  // rounds, each worked into the one a round before; pixels showing them in every shade.
   const at = space.take(s.length);
+  const restAt = space.take(r.length);
   try {
     const w = shapeLayout(s, at);
+    const wr = restLayout(r, restAt);
     const buffer = space.k.memory.buffer;
-    const dir = new Float32Array(buffer, w.dir, 3 * n);
-    for (let i = 0; i < n; i++) {
+    const point = (i: number) => {
       const z = 1 - (2 * i + 1) / n;
-      const r = Math.sqrt(1 - z * z);
+      const radius = Math.sqrt(1 - z * z);
       const a = i * 2.399963;
-      dir[3 * i] = r * Math.cos(a);
-      dir[3 * i + 1] = r * Math.sin(a);
-      dir[3 * i + 2] = z;
+      return [radius * Math.cos(a), radius * Math.sin(a), z];
+    };
+    const wanted = new Uint32Array(buffer, w.want, 2 * runs);
+    const others = new Uint32Array(buffer, wr.other, 2 * runs);
+    const dir = new Float32Array(buffer, w.dir, 3 * half);
+    const otherDir = new Float32Array(buffer, wr.dir, 3 * half);
+    for (let k = 0; k < runs; k++) {
+      wanted.set([k * 128, 64], 2 * k);
+      others.set([k * 128 + 64, 64], 2 * k);
+      for (let i = 0; i < 64; i++) {
+        dir.set(point(k * 128 + i), 3 * (k * 64 + i));
+        otherDir.set(point(k * 128 + 64 + i), 3 * (k * 64 + i));
+      }
     }
     new Float32Array(buffer, w.hdir, 3 * s.h).set(dir.subarray(0, 3 * s.h));
-    new Uint32Array(buffer, w.first, R + 1).set(Array.from({ length: R + 1 }, (_, r) => (r * n) / R));
+    new Uint32Array(buffer, wr.first, R + 1).set(Array.from({ length: R + 1 }, (_, round) => (round * n) / R));
     new Uint32Array(buffer, w.run, 3 * s.runs).set(Array.from({ length: s.runs }, (_, k) => [k * 512, 512, k]).flat());
-    new Int32Array(buffer, w.step, 2 * s.steps).set([0, 0, n / R, n / R]);
+    new Int32Array(buffer, wr.step, 2 * r.steps).set([0, 0, n / R, n / R]);
     const bytes = new Uint8Array(buffer);
     for (let i = 0; i < s.h; i++) bytes[w.hgroup + i] = i & 7;
     bytes.fill(0, w.alone, w.alone + s.g);
@@ -291,11 +378,16 @@ export const warmUp = (space: Space, c: Common, g: Ground) => {
     for (let i = 0; i < s.t; i++) tables[i] = (i * 7) % n;
     const pix = new Uint16Array(buffer, w.pix, 256 * s.m);
     for (let i = 0; i < 256 * s.m; i++) pix[i] = ((i >> 2) & 63) | (i % (c.L + c.E)) << 8;
-    paint(space, c, { earth: [0.8, -0.6, 0, 0.6, 0.8, 0, 0, 0, 1], yarns: ["#526b9b", "#515e36", "#f1f1e7", "#bba080"], twoARound: true }, w, g);
+    paint(space, c, { earth: [0.8, -0.6, 0, 0.6, 0.8, 0, 0, 0, 1], yarns: ["#526b9b", "#515e36", "#f1f1e7", "#bba080"], twoARound: true }, w, wr, g);
   } finally {
+    space.give(restAt, r.length);
     space.give(at, s.length);
   }
 };
 
-/** The design's card, as a JPEG, drawn on its shape. Synchronous: nothing else can use the kernel's memory meanwhile. */
-export const drawCard = (space: Space, c: Common, d: Design, shape: ShapeAt, g: Ground): Uint8Array => paint(space, c, d, shape, g);
+/**
+ * The design's card, as a JPEG, drawn on its shape - and, in two yarns a
+ * round, the shape's rest. Synchronous: nothing else can use the kernel's
+ * memory meanwhile.
+ */
+export const drawCard = (space: Space, c: Common, d: Design, shape: ShapeAt, rest: RestAt | undefined, g: Ground): Uint8Array => paint(space, c, d, shape, rest, g);

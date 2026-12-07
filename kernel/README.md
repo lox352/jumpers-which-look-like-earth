@@ -13,10 +13,12 @@ It is built twice, from the same source:
 - for the site, `src/kernel/wasm.ts`: with the solvers (the `maps`
   feature), without SIMD;
 - for the link maker, `share/kernel.wasm`: with what only its cards need
-  (the `card` feature) - their JPEG (`src/jpeg.rs`), and a way into each
-  rule from the runs its shapes' files keep each stitch's round, rib and
-  stitch below as (`oneYarnARibRuns`, `twoARoundRuns`) - and with SIMD,
-  which the JPEG's DCT uses and every Worker has; without the solvers.
+  (the `card` feature) - their JPEG (`src/jpeg.rs`); a way into each rule
+  from the runs its shapes' files keep their stitches as (`dyeRuns`,
+  `oneYarnARibRuns`, `twoARoundRuns`); and a shortcut for each stitch's
+  yarn, by the globe on a cube's faces, four stitches at a time
+  (`dyeCube`, `dyeRunsCube`) - and with SIMD, which the shortcut and the
+  JPEG's DCT use and every Worker has; without the solvers.
 
 ## Changing it
 
@@ -51,4 +53,8 @@ round at a time, and eight yarns at a time, and gives the same yarns as it
 did a stitch at a time, for every baked shape, on Earths turned every way
 and on made-up yarns and links. The card's JPEG was ported so
 from the C the link maker had before, and codes every card to the same
-bytes.
+bytes. The shortcut gives dye's yarns: its cube map has each cell's yarn in
+every texel the cell could be looked up in, and a stitch whose texel has
+more than one is worked out as dye works it out. On 643 million stitches,
+every baked shape and map turned many ways, not one differed;
+`share/card.test.ts` checks it wherever the yarn could change.

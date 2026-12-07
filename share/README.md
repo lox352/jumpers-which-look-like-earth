@@ -24,32 +24,36 @@ address is.
 
 ## How a card is drawn
 
-The card is the site's own (`src/ui/card.ts`): the jumper from the front and
-the back on the site's paper, under a stripe of its yarns. The site draws
-it with three.js; here it is coloured instead, in a few milliseconds:
+The card is the site's own (`src/ui/card.ts`): the jumper from the front on
+the site's paper, under a stripe of its yarns. The site draws it with
+three.js; here it is coloured instead, in a few milliseconds:
 
 1. **Baked** (`bake/bake.mjs`, `bake/bake.ts`): each of the 96 shapes - three
    constructions, eight sizes, two necks, two directions, at the site's own
    tension - knitted, laid on the Earth by each of its six maps as the site
    lays it (`src/earth/mapped.ts`: each piece's foot on Antarctica), and drawn
-   by the site's own code in a browser: each view three times, its stitches
-   white, black and numbered, so that each pixel says which stitch it shows
-   and how that stitch is lit there. A jumper at another tension is drawn
+   by the site's own code in a browser: three times, its stitches white,
+   black and numbered, so that each pixel says which stitch it shows and
+   how that stitch is lit there. A jumper at another tension is drawn
    on the shape at the site's tension: the same jumper, its stitches a little
    larger or smaller, which a card cannot show.
 2. **Packed** (`bake/pack.py`): each pixel's light kept as one of 51 shades
    (the same for every shape), so that a card's palette - the paper's, the
    stripe's, and each yarn in every shade and at the jumper's edge - fits
-   256 colours, and each pixel is its stitch and a shade. One file a shape
-   and map, `<shape>/<map>.card`, 2 to 3 MB: each stitch's direction on the
-   Earth, the ribs and rounds and the stitch each is worked into, and the
-   pixels of each 16 × 16 block the jumper is in, each a place in the
-   block's own table of stitches and a shade.
+   256 colours, and each pixel is its stitch and a shade. Two files a shape
+   and map. `<shape>/<map>.card`, 1 to 1.4 MB, is all a card in four yarns
+   reads: the direction on the Earth of each stitch the card shows or that
+   is in a rib - about half of them - the ribs, and the pixels of each
+   16 × 16 block the jumper is in, each a place in the block's own table of
+   stitches and a shade. `<shape>/<map>.rest`, 0.35 to 0.9 MB, is what only
+   two yarns a round reads, its rule going through every stitch: the other
+   stitches' directions, the rounds, and the stitch each is worked into.
 3. **Encoded** (`bake/encode.mjs`): the card's ground, the same on every
    card, coded as JPEG ahead of time, block by block, by the kernel itself,
-   into `data/`, with the palette's makings and the globe's four maps. Its
-   version, a hash of all of it, names the folder in R2 the shapes are kept
-   under, so a card is never drawn from shapes packed for another palette.
+   into `data/`, with the palette's makings and the globe's four maps, each
+   also on a cube's faces for the shortcut below. Its version, a hash of all
+   of it, names the folder in R2 the shapes are kept under, so a card is
+   never drawn from shapes packed for another palette.
 4. **Drawn** (`src/card.ts`, `kernel.wasm`): each stitch's yarn worked out
    by the site's own rules - the Earth turned by the design's turn, read
    off the globe's map, each rib one yarn, two yarns a round if asked - and
@@ -60,10 +64,26 @@ it with three.js; here it is coloured instead, in a few milliseconds:
    SIMD (`kernel/build.sh`): a rule changed there is changed for the site
    and its cards alike, with nothing to bake again.
 
+   Most stitches are far from a coast, so the kernel takes a shortcut: the
+   globe on a cube's six faces, 256 texels along each edge, each texel the
+   yarn of every cell any of its points could be looked up in, or none
+   where it has more than one (`cube_of` in `bake/pack.py`). Four stitches
+   at a time, it finds each one's texel and takes its yarn from there, and
+   works out the stitch's cell as the site does only where the texel has no
+   one yarn: about a fifth of them, near a coast. The yarns are the same -
+   on 643 million stitches, every shape and map turned many ways, and in
+   `card.test.ts` wherever the yarn could change - and a card is drawn
+   about 15 percent sooner.
+
 The card it draws is the site's own to within the JPEG's own losses: on
 average 2.2 levels in 255 apart, only the edges between colours a little
 sharper. `design.test.ts` holds the Worker to the site: every kind of link
-read as the site reads it, with the same words and the same map.
+read as the site reads it, with the same words and the same map; and
+`card.test.ts` the shortcut to the site's own rule.
+
+The card shows the jumper from the front only, as the site's own does:
+half the pixels to code, and, in four yarns, half the stitches to read, and
+a card that a chat cropping it square still shows the whole jumper on.
 
 What it bakes must stay the site's card: the camera is Stage's snapshot's,
 the lights the stage's and the layout drawCard's. The bake lays each map by
@@ -86,18 +106,31 @@ one is live (`npx wrangler r2 object delete`, or from the dashboard).
 
 ## How long it takes
 
-The free plan gives a Worker 10 ms of CPU time a request. A card takes 3
-to 3.7 ms of a laptop's, by its size: each stitch's yarn 1 to 1.7 ms, the
-ribs' 0.05, two yarns a round, if chosen, another 0.04 to 0.06, and coding
-the JPEG 1.7 to 1.9 ms. On Cloudflare a card's request takes 12 to 14 ms at
-the median, reading its shape from R2 (one file, 2 to 3 MB) and copying it
-in included - more than the 10, which Cloudflare has so far let it take. A
-copy of the Worker draws many cards, and keeps the last six shapes it read
-in memory: a card on one of those took 6 to 10 ms. But most links are on
-shapes a copy has not read lately.
+The free plan gives a Worker 10 ms of CPU time a request. A card takes 1.6
+ms of a laptop's in four yarns - each stitch's yarn 0.6 ms, coding the JPEG
+1 - and 2.4 in two yarns a round. On Cloudflare, whose CPUs take two or
+three times as long, a card's request takes about 6 ms at the median in
+four yarns and 8 in two, where it took 12 to 14 with both views, one file,
+and no shortcut. Measured part by part on a copy of the Worker:
+
+- reading the shape from R2 and copying it in, about 0.3 ms a file and 1
+  ms a MB: 1.3 ms in four yarns, which read one file, and 2.2 in two, which
+  read both;
+- drawing the card, about 3.7 ms in four yarns and 5 in two;
+- the edge's cache, looking the card up first and keeping it after, about
+  0.8 ms: the price of a card asked for again costing next to nothing.
+
+Over 10 ms are a sixth of the cards in two yarns a round on the largest
+shapes, and the first card a new copy of the Worker draws, 11 to 13 ms:
+most of that is Cloudflare setting up the copy's R2 and cache the first
+time they are used, which nothing can do ahead. A copy draws many cards,
+and keeps the last six shapes it read in memory, and the last three rests:
+a card on one of those reads nothing. Their room is taken and written as
+the copy starts, as memory the kernel has only just been given is slow to
+write the first time.
 
 The kernel was C until it became the site's own (`../kernel`). On the same
-150 designs, from two Workers alike but for it, the Rust one's cards took
+150 designs, from two Workers alike but for it, the Rust one's cards then took
 13.2 ms of CPU on average and the C one's 13.9, give or take 0.5. On a
 laptop Rust's dye and JPEG are a little slower - 2 or 3 percent - and its
 two yarns a round much quicker: 0.04 to 0.06 ms, to the 0.16 to 0.31 of
@@ -107,7 +140,7 @@ V8 compiles WebAssembly at first to run soon and only later, once it has
 run a while, to run fast. So the Worker draws a made-up card as it starts
 (`warmUp` in `src/card.ts`): by the time the first card's shape has come
 from R2, the fast code is there. That took a copy's first card from about
-25 ms of CPU to about 17.
+25 ms of CPU to about 17, and the rest of the above to 11 to 13.
 
 Each card is kept at Cloudflare's edge after it is drawn, under the
 version, and for a week wherever it is fetched. No more than 60 cards a
@@ -123,9 +156,10 @@ Each request is logged with the CPU time it took (Workers Logs, on in
 ```sh
 cd share
 npx wrangler r2 object put jumpers-share-earth/earth/<version>/<shape>/<map>.card --file <packed>/<shape>/<map>.card --local
+npx wrangler r2 object put jumpers-share-earth/earth/<version>/<shape>/<map>.rest --file <packed>/<shape>/<map>.rest --local
 npx wrangler dev --local        # a shape missing locally is drawn on the default shape
 npx tsc -p .                    # types, against types.d.ts
 ```
 
-The tests (`design.test.ts`, `parts.test.ts`) run with the site's own:
-`npm test` at the top.
+The tests (`design.test.ts`, `card.test.ts`, `parts.test.ts`) run with the
+site's own: `npm test` at the top.

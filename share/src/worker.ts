@@ -22,7 +22,11 @@ import cellsPlain from "../data/cells-plain.bin";
 import cellsI from "../data/cells-i.bin";
 import cellsX from "../data/cells-x.bin";
 import cellsIX from "../data/cells-ix.bin";
-import { Slots, Space, drawCard, readShape, warmUp, type Common, type Kernel } from "./card";
+import cubePlain from "../data/cube-plain.bin";
+import cubeI from "../data/cube-i.bin";
+import cubeX from "../data/cube-x.bin";
+import cubeIX from "../data/cube-ix.bin";
+import { Slots, Space, drawCard, readRest, readShape, warmUp, type Common, type Kernel } from "./card";
 import { cardOf, cellsOf, looksLikeDesign, mapOf, readDesign, shapeOf, words, type Design } from "./design";
 import { isReader, linkPage } from "./parts";
 
@@ -41,29 +45,28 @@ interface Env {
 
 const c = common as Common;
 
-// Made as the Worker starts: the kernel, and what every card uses copied into its memory.
+// Made as the Worker starts: the kernel, and what every card uses copied into its memory: the globe's four maps, each also on a cube's faces.
 const k = new WebAssembly.Instance(wasm, {}).exports as unknown as Kernel;
 const space = new Space(k);
 const u8 = (b: ArrayBuffer) => new Uint8Array(b);
 const cells: Record<string, number> = { plain: space.keep(u8(cellsPlain)), i: space.keep(u8(cellsI)), x: space.keep(u8(cellsX)), ix: space.keep(u8(cellsIX)) };
+const cubes: Record<string, number> = { plain: space.keep(u8(cubePlain)), i: space.keep(u8(cubeI)), x: space.keep(u8(cubeX)), ix: space.keep(u8(cubeIX)) };
 // The ground coded ahead, MCU by MCU, and where each MCU's code starts.
 const groundScan = space.keep(u8(ground));
 const groundTable = space.keep(u8(groundAt));
 const headerBytes = u8(header);
-const grounds = (name: string) => ({ cells: cells[name], header: headerBytes, ground: groundScan, groundAt: groundTable });
+const grounds = (name: string) => ({ cells: cells[name], cube: cubes[name], header: headerBytes, ground: groundScan, groundAt: groundTable });
 warmUp(space, c, grounds("plain"));
-// The last few cards' shapes, each with its map: a card on the same as one just drawn needs nothing fetched.
+// The last few cards' shapes, each with its map, and the last few rests: a card on the same as one just drawn needs nothing fetched.
 const shapes = new Slots(space, c.largest, 6);
+const rests = new Slots(space, c.largestRest, 3);
 let drawn = 0;
 
-/** A shape, with its map, in the kernel's memory, fetched if it is not there: its offset, or undefined if it was not baked. */
-const place = async (env: Env, key: string): Promise<{ at: number; fetched: number } | undefined> => {
-  if (shapes.has(key)) return { at: shapes.place(key, undefined), fetched: 0 };
+/** A part of a shape, with its map: null if it is in the kernel's memory, else its bytes, fetched, or undefined if it was not baked. */
+const fetchPart = async (env: Env, slots: Slots, key: string): Promise<ArrayBuffer | null | undefined> => {
+  if (slots.has(key)) return null;
   const object = await env.SHAPES.get(`earth/${c.version}/${key}`);
-  if (!object) return undefined;
-  const bytes = await object.arrayBuffer();
-  // From here to the card's end nothing waits, so nothing else uses the kernel's memory meanwhile.
-  return { at: shapes.place(key, bytes), fetched: bytes.byteLength };
+  return object ? object.arrayBuffer() : undefined;
 };
 
 /** The design's card, on its own shape, or on one like it if that was not baked. */
@@ -71,9 +74,20 @@ const draw = async (d: Design, env: Env): Promise<{ jpeg: Uint8Array; shape: str
   const map = mapOf(d);
   const like = [shapeOf(d), shapeOf({ ...d, size: "m" }), shapeOf(readDesign(""))];
   for (const shape of [...new Set(like)]) {
-    const placed = await place(env, `${shape}/${map}.card`);
-    if (!placed) continue;
-    return { jpeg: drawCard(space, c, d, readShape(space, placed.at), grounds(cellsOf(d))), shape, fetched: placed.fetched };
+    const card = `${shape}/${map}.card`;
+    const rest = `${shape}/${map}.rest`;
+    // The shape, and its rest if the design has two yarns a round, fetched together; then both placed, and nothing
+    // waits from there to the card's end, so nothing else uses the kernel's memory meanwhile. One kept as it was asked
+    // for may have gone from its slot by the time the other has come, and is fetched after all.
+    let parts: (ArrayBuffer | null | undefined)[];
+    do parts = await Promise.all([fetchPart(env, shapes, card), d.twoARound ? fetchPart(env, rests, rest) : null]);
+    while ((parts[0] === null && !shapes.has(card)) || (d.twoARound && parts[1] === null && !rests.has(rest)));
+    const [shapeBytes, restBytes] = parts;
+    if (shapeBytes === undefined || restBytes === undefined) continue;
+    const s = readShape(space, shapes.place(card, shapeBytes ?? undefined));
+    const r = d.twoARound ? readRest(space, rests.place(rest, restBytes ?? undefined), s) : undefined;
+    const fetched = (shapeBytes?.byteLength ?? 0) + (restBytes?.byteLength ?? 0);
+    return { jpeg: drawCard(space, c, d, s, r, grounds(cellsOf(d))), shape, fetched };
   }
   return undefined;
 };
@@ -97,7 +111,7 @@ const card = async (request: Request, path: string, env: Env, ctx: ExecutionCont
   } catch (e) {
     console.error({ card: shapeOf(d), failed: String(e) });
   }
-  console.log({ card: shapeOf(d), map: mapOf(d), drawnOn: made?.shape, fetched: made?.fetched, first: drawn++ === 0, kept: shapes.count });
+  console.log({ card: shapeOf(d), map: mapOf(d), two: d.twoARound, drawnOn: made?.shape, fetched: made?.fetched, first: drawn++ === 0, kept: shapes.count });
   if (!made) return generic;
   const response = new Response(made.jpeg, {
     headers: {
