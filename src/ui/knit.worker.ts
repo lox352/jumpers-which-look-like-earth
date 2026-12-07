@@ -154,10 +154,14 @@ const spread = async (id: number, choice: Choice, base: string, kind: Fitted) =>
   }
 };
 
-/** A jumper's knitting itself, every stitch and step, for the charts: asked for by the pages that chart it, not sent with every knit. */
-const graph = async (id: number, choice: Choice, base: string) => {
+/**
+ * A jumper's knitting itself, every stitch and step, for the charts: asked for by the pages that chart it, not sent with
+ * every knit. The one laid out with it, if it is still kept; else knitted afresh, which is all the charts need of it,
+ * and not kept - it is not to push out a jumper laid out.
+ */
+const graph = (id: number, choice: Choice) => {
   try {
-    post({ id, graph: true, built: (await laidOut(choice, base)).knitted });
+    post({ id, graph: true, built: kept.get(keyOf(choice))?.knitted ?? knit(choice).knitted });
   } catch (error) {
     post({ id, graph: true, error: messageOf(error) });
   }
@@ -166,7 +170,7 @@ const graph = async (id: number, choice: Choice, base: string) => {
 self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: string; spread?: Fitted; graph?: true }>) => {
   const { id, choice, base } = event.data;
   if (event.data.spread) return spread(id, choice, base, event.data.spread);
-  if (event.data.graph) return graph(id, choice, base);
+  if (event.data.graph) return graph(id, choice);
   try {
     const laid = await laidOut(choice, base);
     const { knitted, counts, fabric, positions, worn, centre } = laid;

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import type { Choice } from "../design/grade";
+import { knit, type Choice } from "../design/grade";
 import type { GraphReply, Knitted } from "./knitted";
 
 // The worker, run here as a module: its replies caught as it posts them, and the site's files read from public/.
@@ -33,5 +33,10 @@ describe("the knitting worker", () => {
     if (!("built" in graph)) throw new Error(graph.error);
     expect(graph.built.stitches.length - 1).toBe(knitted.total);
     expect(graph.built.roundPieces).toEqual(knitted.roundPieces);
+    // One not laid out: knitted for the charts alone, as it knits.
+    const other: Choice = { ...choice, size: "s", direction: "bottom-up" };
+    const alone = await ask<GraphReply>({ id: 3, choice: other, base: "site://", graph: true });
+    if (!("built" in alone)) throw new Error(alone.error);
+    expect(alone.built.stitches.length).toBe(knit(other).knitted.stitches.length);
   }, 60000);
 });

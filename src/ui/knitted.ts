@@ -57,10 +57,17 @@ export interface Knitted {
 
 let worker: Worker | undefined;
 let asked = 0;
+/**
+ * The last knitting the charts asked for, every stitch and step, and once it has come, the knitting itself: so that
+ * charts shown again - back at the needles from the jumper so far - are there at once, not asked for again. Let go
+ * when another jumper is knitted.
+ */
+let lastGraph: { key: string; coming: Promise<SweaterStitches>; built?: SweaterStitches } | undefined;
 
 /** Knit a choice in the worker; the latest ask wins. */
 export const knitInWorker = (choice: Choice): Promise<Knitted> => {
   worker ??= new Worker(new URL("./knit.worker.ts", import.meta.url), { type: "module" });
+  if (lastGraph?.key !== JSON.stringify(choice)) lastGraph = undefined;
   const id = ++asked;
   return new Promise((resolve, reject) => {
     const listen = (event: MessageEvent<Knitted | SpreadReply | GraphReply | { id: number; error: string }>) => {
@@ -102,11 +109,6 @@ export const spreadInWorker = (choice: Choice, kind: Fitted, onProgress: (fracti
 export type GraphReply = { id: number; graph: true } & ({ built: SweaterStitches } | { error: string });
 
 let graphs = 0;
-/**
- * The last knitting asked for, every stitch and step, and once it has come, the knitting itself: so that charts shown
- * again - back at the needles from the jumper so far - are there at once, not asked for again.
- */
-let lastGraph: { key: string; coming: Promise<SweaterStitches>; built?: SweaterStitches } | undefined;
 
 /**
  * A choice's knitting itself, every stitch and step, for the charts: an object each, 125,000 for a 4XL, a tenth of a
