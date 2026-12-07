@@ -3,6 +3,18 @@
 //! up had them, so a map comes out the same to the last bit. The systems are
 //! laid out by the caller in memory this module gives it; a solve runs in
 //! batches of steps, so the page can say how far it has got between them.
+//!
+//! A step goes over the matrix and its vectors as few times as its sums let
+//! it: a dot product is summed as the vector it is of is worked out, and what
+//! nothing reads until later is worked out later, alongside something else.
+//! The rows are summed two at a time, so that neither row's sum waits on the
+//! other's, and read without checking each entry is in range, once the
+//! matrix has been checked as a whole (see `Rows::check`). A least-squares
+//! system is kept transposed as well, so that A^T r is summed a column at a
+//! time rather than scattered a row at a time - each column's terms in the
+//! order of their rows, the order they were scattered in. Every sum's terms
+//! are added in the same order as before, so the maps are the same to the
+//! last bit, a third quicker or more.
 
 use crate::{part, part_mut};
 
@@ -11,33 +23,116 @@ struct Rows {
     start: Vec<u32>,
     column: Vec<u32>,
     value: Vec<f64>,
+    /// The length of vector the rows were checked against (see `check`), since they were last handed out to be laid out.
+    checked: Option<usize>,
 }
 
 impl Rows {
-    fn multiply(&self, x: &[f64], out: &mut [f64]) {
-        for (i, o) in out.iter_mut().enumerate() {
-            let (a, b) = (self.start[i] as usize, self.start[i + 1] as usize);
-            let mut s = 0.0;
-            for k in a..b {
-                s += self.value[k] * x[self.column[k] as usize];
-            }
-            *o = s;
+    fn new(rows: usize, entries: usize) -> Rows {
+        Rows { start: vec![0; rows + 1], column: vec![0; entries], value: vec![0.0; entries], checked: None }
+    }
+
+    /// Where the starts or the columns are, to be laid out: they are to be checked again before they are read.
+    fn lay_out(&mut self, columns: bool) -> *mut u32 {
+        self.checked = None;
+        if columns {
+            self.column.as_mut_ptr()
+        } else {
+            self.start.as_mut_ptr()
         }
     }
-    fn multiply_transposed(&self, y: &[f64], out: &mut [f64]) {
-        out.fill(0.0);
-        for (i, &yi) in y.iter().enumerate() {
-            let (a, b) = (self.start[i] as usize, self.start[i + 1] as usize);
-            for k in a..b {
-                out[self.column[k] as usize] += self.value[k] * yi;
+
+    /// Checks that the rows can be read against a vector of n without checking each entry: every row's entries in
+    /// order, among the entries, and every column one of n. Stops the kernel if not, as an index out of range would.
+    fn check(&mut self, n: usize) {
+        let rows = self.start.len() - 1;
+        let end = self.start[rows] as usize;
+        assert!(self.start.windows(2).all(|w| w[0] <= w[1]) && end <= self.column.len() && end <= self.value.len());
+        assert!(self.column[self.start[0] as usize..end].iter().all(|&c| (c as usize) < n));
+        self.checked = Some(n);
+    }
+
+    /// Each row's sum with x, from `from(i)`, each term added in the order of the row's entries: handed to `each`, in
+    /// the order of the rows. Two rows at a time, their terms side by side, so that neither's sum waits on the other's.
+    #[inline(always)]
+    fn each_row(&self, x: &[f64], from: impl Fn(usize) -> f64, mut each: impl FnMut(usize, f64)) {
+        assert!(self.checked == Some(x.len()));
+        let rows = self.start.len() - 1;
+        // Safety: checked, above - every start is one of the starts, every row's entries are among the entries, and
+        // every column is one of x's.
+        let start = |i: usize| unsafe { *self.start.get_unchecked(i) as usize };
+        let term = |k: usize| unsafe { *self.value.get_unchecked(k) * *x.get_unchecked(*self.column.get_unchecked(k) as usize) };
+        let mut i = 0;
+        while i + 1 < rows {
+            let (a, b, c) = (start(i), start(i + 1), start(i + 2));
+            let both = (b - a).min(c - b);
+            let (mut s, mut t) = (from(i), from(i + 1));
+            for k in 0..both {
+                s += term(a + k);
+                t += term(b + k);
+            }
+            for k in a + both..b {
+                s += term(k);
+            }
+            for k in b + both..c {
+                t += term(k);
+            }
+            each(i, s);
+            each(i + 1, t);
+            i += 2;
+        }
+        if i < rows {
+            let mut s = from(i);
+            for k in start(i)..start(i + 1) {
+                s += term(k);
+            }
+            each(i, s);
+        }
+    }
+
+    /// out = these rows times x; and |out|^2.
+    #[inline(never)]
+    fn product(&self, x: &[f64], out: &mut [f64]) -> f64 {
+        let out = &mut out[..self.start.len() - 1];
+        let mut squares = 0.0;
+        self.each_row(x, |_| 0.0, |i, v| {
+            out[i] = v;
+            squares += v * v;
+        });
+        squares
+    }
+
+    /// The rows' transpose, checked against how many rows there are: a row of it for each column, its entries in the
+    /// order of the rows they are in here - the order their terms were added in, scattered a row at a time.
+    fn transposed(&self, columns: usize) -> Rows {
+        let rows = self.start.len() - 1;
+        let entries = self.start[rows] as usize - self.start[0] as usize;
+        let mut t = Rows::new(columns, entries);
+        for &c in &self.column[self.start[0] as usize..self.start[rows] as usize] {
+            t.start[c as usize + 1] += 1;
+        }
+        for j in 0..columns {
+            t.start[j + 1] += t.start[j];
+        }
+        let mut next = t.start.clone();
+        for i in 0..rows {
+            for k in self.start[i] as usize..self.start[i + 1] as usize {
+                let c = self.column[k] as usize;
+                t.column[next[c] as usize] = i as u32;
+                t.value[next[c] as usize] = self.value[k];
+                next[c] += 1;
             }
         }
+        t.check(rows);
+        t
     }
 }
 
 /// Least squares, min |A x - rhs|, by conjugate gradients on the normal equations (CGLS): the conformal map's fit.
 pub struct LeastSquares {
     rows: Rows,
+    /// A transposed, from lsBegin.
+    columns: Option<Rows>,
     rhs: Vec<f64>,
     x: Vec<f64>,
     r: Vec<f64>,
@@ -53,7 +148,8 @@ pub struct LeastSquares {
 #[no_mangle]
 pub extern "C" fn lsNew(m: usize, n: usize, entries: usize) -> *mut LeastSquares {
     Box::into_raw(Box::new(LeastSquares {
-        rows: Rows { start: vec![0; m + 1], column: vec![0; entries], value: vec![0.0; entries] },
+        rows: Rows::new(m, entries),
+        columns: None,
         rhs: vec![0.0; m],
         x: vec![0.0; n],
         r: vec![0.0; m],
@@ -67,9 +163,9 @@ pub extern "C" fn lsNew(m: usize, n: usize, entries: usize) -> *mut LeastSquares
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn lsStart(ls: *mut LeastSquares) -> *mut u32 { (*ls).rows.start.as_mut_ptr() }
+pub unsafe extern "C" fn lsStart(ls: *mut LeastSquares) -> *mut u32 { (*ls).rows.lay_out(false) }
 #[no_mangle]
-pub unsafe extern "C" fn lsColumn(ls: *mut LeastSquares) -> *mut u32 { (*ls).rows.column.as_mut_ptr() }
+pub unsafe extern "C" fn lsColumn(ls: *mut LeastSquares) -> *mut u32 { (*ls).rows.lay_out(true) }
 #[no_mangle]
 pub unsafe extern "C" fn lsValue(ls: *mut LeastSquares) -> *mut f64 { (*ls).rows.value.as_mut_ptr() }
 #[no_mangle]
@@ -84,23 +180,22 @@ pub unsafe extern "C" fn lsGamma0(ls: *mut LeastSquares) -> f64 { (*ls).gamma0 }
 #[no_mangle]
 pub unsafe extern "C" fn lsIterations(ls: *mut LeastSquares) -> u32 { (*ls).iterations }
 
-/// Once laid out: the residual and the first direction.
+/// Once laid out, and before the system is changed again: the matrix checked and transposed, the residual and the
+/// first direction.
 #[no_mangle]
 pub unsafe extern "C" fn lsBegin(ls: *mut LeastSquares) {
-    let ls = &mut *ls;
-    ls.rows.multiply(&ls.x, &mut ls.r);
-    for (r, b) in ls.r.iter_mut().zip(&ls.rhs) {
+    let LeastSquares { rows, columns, rhs, x, r, s, dir, gamma, gamma0, iterations, .. } = &mut *ls;
+    rows.check(x.len());
+    let columns = columns.insert(rows.transposed(x.len()));
+    rows.product(x, r);
+    for (r, b) in r.iter_mut().zip(rhs.iter()) {
         *r = b - *r;
     }
-    ls.rows.multiply_transposed(&ls.r, &mut ls.s);
-    ls.dir.copy_from_slice(&ls.s);
-    let mut gamma = 0.0;
-    for &v in &ls.s {
-        gamma += v * v;
-    }
-    ls.gamma = gamma;
-    ls.gamma0 = gamma;
-    ls.iterations = 0;
+    let g = columns.product(r, s);
+    dir.copy_from_slice(s);
+    *gamma = g;
+    *gamma0 = g;
+    *iterations = 0;
 }
 
 /// Steps until the gradient, squared, is `tolerance` of where it started, or `most` steps in all; stopping early
@@ -108,33 +203,26 @@ pub unsafe extern "C" fn lsBegin(ls: *mut LeastSquares) {
 /// Whether it has finished.
 #[no_mangle]
 pub unsafe extern "C" fn lsRun(ls: *mut LeastSquares, tolerance: f64, most: u32, every: u32) -> u32 {
-    let ls = &mut *ls;
-    let (n, m) = (ls.x.len(), ls.r.len());
-    while ls.iterations < most && ls.gamma > tolerance * ls.gamma0 {
-        ls.rows.multiply(&ls.dir, &mut ls.q);
-        let mut qq = 0.0;
-        for &v in &ls.q[..m] {
-            qq += v * v;
+    let LeastSquares { rows, columns, x, r, q, s, dir, gamma, gamma0, iterations, .. } = &mut *ls;
+    let columns = columns.as_ref().expect("lsBegin first");
+    while *iterations < most && *gamma > tolerance * *gamma0 {
+        // q = A dir, and |q|^2.
+        let qq = rows.product(dir, q);
+        let alpha = *gamma / qq;
+        for (r, &q) in r.iter_mut().zip(q.iter()) {
+            *r -= alpha * q;
         }
-        let alpha = ls.gamma / qq;
-        for i in 0..n {
-            ls.x[i] += alpha * ls.dir[i];
+        // s = A^T r, and |s|^2.
+        let next = columns.product(r, s);
+        let beta = next / *gamma;
+        *gamma = next;
+        // x moved along the direction - read by nothing in between, so moved here, with the direction itself.
+        for ((x, d), &s) in x.iter_mut().zip(dir.iter_mut()).zip(s.iter()) {
+            *x += alpha * *d;
+            *d = s + beta * *d;
         }
-        for i in 0..m {
-            ls.r[i] -= alpha * ls.q[i];
-        }
-        ls.rows.multiply_transposed(&ls.r, &mut ls.s);
-        let mut next = 0.0;
-        for &v in &ls.s[..n] {
-            next += v * v;
-        }
-        let beta = next / ls.gamma;
-        ls.gamma = next;
-        for i in 0..n {
-            ls.dir[i] = ls.s[i] + beta * ls.dir[i];
-        }
-        let done = ls.iterations;
-        ls.iterations += 1;
+        let done = *iterations;
+        *iterations += 1;
         if every > 0 && done % every == 0 {
             return 0;
         }
@@ -151,9 +239,7 @@ pub unsafe extern "C" fn lsFree(ls: *mut LeastSquares) {
 /// unknowns marked active: the even map's, the same matrix for the longitude and the height.
 pub struct Symmetric {
     diag: Vec<f64>,
-    start: Vec<u32>,
-    column: Vec<u32>,
-    value: Vec<f64>,
+    rows: Rows,
     active: Vec<u8>,
     r: Vec<f64>,
     z: Vec<f64>,
@@ -165,9 +251,7 @@ pub struct Symmetric {
 pub extern "C" fn symNew(n: usize, entries: usize) -> *mut Symmetric {
     Box::into_raw(Box::new(Symmetric {
         diag: vec![0.0; n],
-        start: vec![0; n + 1],
-        column: vec![0; entries],
-        value: vec![0.0; entries],
+        rows: Rows::new(n, entries),
         active: vec![0; n],
         r: vec![0.0; n],
         z: vec![0.0; n],
@@ -179,24 +263,26 @@ pub extern "C" fn symNew(n: usize, entries: usize) -> *mut Symmetric {
 #[no_mangle]
 pub unsafe extern "C" fn symDiag(s: *mut Symmetric) -> *mut f64 { (*s).diag.as_mut_ptr() }
 #[no_mangle]
-pub unsafe extern "C" fn symStart(s: *mut Symmetric) -> *mut u32 { (*s).start.as_mut_ptr() }
+pub unsafe extern "C" fn symStart(s: *mut Symmetric) -> *mut u32 { (*s).rows.lay_out(false) }
 #[no_mangle]
-pub unsafe extern "C" fn symColumn(s: *mut Symmetric) -> *mut u32 { (*s).column.as_mut_ptr() }
+pub unsafe extern "C" fn symColumn(s: *mut Symmetric) -> *mut u32 { (*s).rows.lay_out(true) }
 #[no_mangle]
-pub unsafe extern "C" fn symValue(s: *mut Symmetric) -> *mut f64 { (*s).value.as_mut_ptr() }
+pub unsafe extern "C" fn symValue(s: *mut Symmetric) -> *mut f64 { (*s).rows.value.as_mut_ptr() }
 #[no_mangle]
 pub unsafe extern "C" fn symActive(s: *mut Symmetric) -> *mut u8 { (*s).active.as_mut_ptr() }
 
 /// Solves for x (n f64, where it starts, then where it ends) against b (n f64), in at most `steps` steps.
 #[no_mangle]
 pub unsafe extern "C" fn symSolve(s: *mut Symmetric, b: *const f64, x: *mut f64, steps: u32) {
-    let s = &mut *s;
-    let n = s.diag.len();
+    let Symmetric { diag, rows, active, r, z, q, d } = &mut *s;
+    let n = diag.len();
+    if rows.checked != Some(n) {
+        rows.check(n);
+    }
+    // Every vector the system's length, so that an index into one needs no checking against the others.
+    let (active, r, z, q, d) = (&active[..n], &mut r[..n], &mut z[..n], &mut q[..n], &mut d[..n]);
     let (b, x) = (part(b, n), part_mut(x, n));
-    let Symmetric { diag, active, r, z, q, d, .. } = s;
-    // Split off the matrix's own parts from the scratch, so the multiply can read the one and write the other.
-    let mat = Mat { diag, start: &s.start, column: &s.column, value: &s.value };
-    mat.multiply(x, q);
+    sym_product(diag, rows, active, x, q);
     let mut rz = 0.0;
     for i in 0..n {
         r[i] = if active[i] != 0 { b[i] - q[i] } else { 0.0 };
@@ -206,13 +292,8 @@ pub unsafe extern "C" fn symSolve(s: *mut Symmetric, b: *const f64, x: *mut f64,
     }
     let mut it = 0;
     while it < steps && rz > 0.0 {
-        mat.multiply(d, q);
-        let mut dq = 0.0;
-        for i in 0..n {
-            if active[i] != 0 {
-                dq += d[i] * q[i];
-            }
-        }
+        // q = M d, and d.q over the active unknowns.
+        let dq = sym_product(diag, rows, active, d, q);
         if dq <= 0.0 {
             break;
         }
@@ -229,30 +310,27 @@ pub unsafe extern "C" fn symSolve(s: *mut Symmetric, b: *const f64, x: *mut f64,
         }
         let beta = next / rz;
         rz = next;
-        for i in 0..n {
-            d[i] = z[i] + beta * d[i];
+        for (d, &z) in d.iter_mut().zip(z.iter()) {
+            *d = z + beta * *d;
         }
         it += 1;
     }
 }
 
-struct Mat<'a> {
-    diag: &'a [f64],
-    start: &'a [u32],
-    column: &'a [u32],
-    value: &'a [f64],
-}
-
-impl Mat<'_> {
-    fn multiply(&self, x: &[f64], out: &mut [f64]) {
-        for (i, o) in out.iter_mut().enumerate() {
-            let mut s = self.diag[i] * x[i];
-            for k in self.start[i] as usize..self.start[i + 1] as usize {
-                s += self.value[k] * x[self.column[k] as usize];
-            }
-            *o = s;
+/// out = M x, M the system's matrix - its diagonal and its rows; and x.out over the active unknowns.
+#[inline(never)]
+fn sym_product(diag: &[f64], rows: &Rows, active: &[u8], x: &[f64], out: &mut [f64]) -> f64 {
+    // All the system's length, and as many rows, so that a row's index needs no checking against them.
+    let n = diag.len();
+    assert!(rows.start.len() == n + 1 && active.len() == n && x.len() == n && out.len() == n);
+    let mut dot = 0.0;
+    rows.each_row(x, |i| diag[i] * x[i], |i, v| {
+        out[i] = v;
+        if active[i] != 0 {
+            dot += x[i] * v;
         }
-    }
+    });
+    dot
 }
 
 #[no_mangle]

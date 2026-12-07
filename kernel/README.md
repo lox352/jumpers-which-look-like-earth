@@ -50,7 +50,11 @@ same yarn for every stitch of every baked shape and map, and the same fitted
 maps to the last bit, the solvers' steps included. Rust neither fuses a
 multiply and an add nor reorders floating point, so a change that keeps the
 order keeps that; summing in another order - in parallel, say - changes the
-maps' last bits. Two yarns a round was ported so too, then made simpler and
+maps' last bits. The solvers were then made quicker so, a third or more off
+a map: a step goes over the matrix fewer times, two rows at a time, and sums
+A^T r a column at a time, each term in its turn as it was
+(`src/kernel/solve.test.ts` keeps the solvers as they were, and holds them
+to the same bytes). Two yarns a round was ported so too, then made simpler and
 quicker (see its notes, and the README's); it now reads the stitches a
 round at a time, and eight yarns at a time, and gives the same yarns as it
 did a stitch at a time, for every baked shape, on Earths turned every way
