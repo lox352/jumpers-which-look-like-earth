@@ -54,15 +54,25 @@ comes, and the tests read it from the repository.
 
 Each function but two yarns a round was ported from the TypeScript it
 replaced with the same sums in the same order, and gives the same bytes: the
-same yarn for every stitch of every baked shape and map, and the same fitted
-maps to the last bit, the solvers' steps included. Rust neither fuses a
+same yarn for every stitch of every baked shape and map, and, as ported, the
+same fitted maps to the last bit, the solvers' steps included. Rust neither fuses a
 multiply and an add nor reorders floating point, so a change that keeps the
 order keeps that; summing in another order - in parallel, say - changes the
-maps' last bits. The solvers were then made quicker so, a third or more off
-a map: a step goes over the matrix fewer times, two rows at a time, and sums
-A^T r a column at a time, each term in its turn as it was
-(`src/kernel/solve.test.ts` keeps the solvers as they were, and holds them
-to the same bytes). Two yarns a round was ported so too, then made simpler and
+maps' last bits. The even map's solver was then made quicker so: a step
+goes over the matrix once for both its systems, the longitude's and the
+height's, each sum as it was, so its map is the same to the last bit
+(`src/kernel/solve.test.ts` keeps the solver as it was, and holds it to the
+same bytes). The conformal map's was replaced, a map three to four times
+quicker: conjugate gradients on the normal equations, preconditioned by
+SSOR, in place of conjugate gradients on A itself. It stops where that
+did, the gradient a millionth of where it started, at the same fit to
+within that, but by other sums, so not to the last bit: a direction moves
+a ten-thousandth of a degree or so, a hundredth at the most, which tips a
+few stitches of a jumper, out of tens of thousands, onto the yarn next to
+the one they had. On most jumpers the map is nearer than it was to the fit
+itself, solved as far as it goes (`src/kernel/solve.test.ts` checks the
+solver against the old way, taken as far as it goes). Two yarns a round
+was ported so too, then made simpler and
 quicker (see its notes, and the README's); it now reads the stitches a
 round at a time, and eight yarns at a time, and gives the same yarns as it
 did a stitch at a time, for every baked shape, on Earths turned every way

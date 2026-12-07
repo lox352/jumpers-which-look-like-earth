@@ -3,11 +3,15 @@ import { describe, expect, it } from "vitest";
 import { kernelOf, type Exports, type Rows } from "./kernel";
 
 /*
- * The fitted maps' solvers (kernel/src/solve.rs) against the solvers as they
- * were, kept here: the TypeScript the kernel replaced, which the kernel had
- * as it was until it went over a matrix fewer times and summed A^T r a column
- * at a time. The same bytes, every one, on systems made up for it - empty
- * rows, a column twice in a row, an odd number of rows and of columns.
+ * The fitted maps' solvers (kernel/src/solve.rs), on systems made up for
+ * them - empty rows, a column twice in a row, a column no row reads, an odd
+ * number of rows and of columns. The even map's against its solver as it
+ * was, kept here: the TypeScript the kernel replaced, which the kernel
+ * still is, to the last bit. The conformal map's against the method it
+ * replaced, also kept here: conjugate gradients on A itself, which, taken
+ * as far as they go, find the least-squares fit - which the kernel ends at
+ * to within its tolerance, by other sums, so other last bits, in fewer
+ * steps than they take to the same tolerance.
  */
 
 const bytes = readFileSync(new URL("./kernel.wasm", import.meta.url));
@@ -18,10 +22,12 @@ let seed = 11;
 const rand = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
 const value = () => (rand() < 0.1 ? 0 : rand() * 2 - 1);
 
-/** min |A x - rhs| by conjugate gradients on the normal equations, as it was: the steps it took, x left where it ends. */
-const leastSquaresAsItWas = (rows: Rows, x: Float64Array, tolerance: number, most: number, every: number, onStep: (gamma: number, gamma0: number) => void) => {
+const startsOf = (rows: Rows) => [...Array.from(rows.start), rows.column.length];
+
+/** min |A x - rhs| by conjugate gradients on A itself (CGLS), as the kernel solved it before: the steps it took, x left where it ends. */
+const leastSquaresAsItWas = (rows: Rows, x: Float64Array, tolerance: number, most: number) => {
   const m = rows.rhs.length, n = x.length;
-  const start = [...Array.from(rows.start), rows.column.length];
+  const start = startsOf(rows);
   const multiply = (v: Float64Array, out: Float64Array) => {
     for (let i = 0; i < m; i++) {
       let s = 0;
@@ -55,13 +61,29 @@ const leastSquaresAsItWas = (rows: Rows, x: Float64Array, tolerance: number, mos
     const beta = next / gamma;
     gamma = next;
     for (let i = 0; i < n; i++) dir[i] = s[i] + beta * dir[i];
-    const done = iterations++;
-    if (every > 0 && done % every === 0) onStep(gamma, gamma0);
+    iterations++;
   }
   return iterations;
 };
 
-/** The even map's solve, as it was: x, from where it is, against b, in at most `steps` steps. */
+/** rhs - A x, and its square. */
+const residualOf = (rows: Rows, x: Float64Array) => {
+  const start = startsOf(rows);
+  const r = Float64Array.from(rows.rhs);
+  for (let i = 0; i < r.length; i++) for (let k = start[i]; k < start[i + 1]; k++) r[i] -= rows.value[k] * x[rows.column[k]];
+  return { r, squared: r.reduce((sum, v) => sum + v * v, 0) };
+};
+
+/** The gradient, squared: |A^T (rhs - A x)|^2, which least squares brings to 0. */
+const gradientOf = (rows: Rows, x: Float64Array) => {
+  const start = startsOf(rows);
+  const { r } = residualOf(rows, x);
+  const g = new Float64Array(x.length);
+  for (let i = 0; i < r.length; i++) for (let k = start[i]; k < start[i + 1]; k++) g[rows.column[k]] += rows.value[k] * r[i];
+  return g.reduce((sum, v) => sum + v * v, 0);
+};
+
+/** The even map's solve, as it was: x, from where it is, against b, in at most `steps` steps; the steps it took. */
 const symmetricAsItWas = (diag: Float64Array, rowStart: Int32Array, column: Int32Array, value: Float64Array, active: Uint8Array, b: Float64Array, x: Float64Array, steps: number) => {
   const n = diag.length;
   const multiply = (v: Float64Array, out: Float64Array) => {
@@ -80,7 +102,8 @@ const symmetricAsItWas = (diag: Float64Array, rowStart: Int32Array, column: Int3
     d[i] = z[i];
     rz += r[i] * z[i];
   }
-  for (let it = 0; it < steps && rz > 0; it++) {
+  let it = 0;
+  for (; it < steps && rz > 0; it++) {
     multiply(d, q);
     let dq = 0;
     for (let i = 0; i < n; i++) if (active[i]) dq += d[i] * q[i];
@@ -98,6 +121,7 @@ const symmetricAsItWas = (diag: Float64Array, rowStart: Int32Array, column: Int3
     rz = next;
     for (let i = 0; i < n; i++) d[i] = z[i] + beta * d[i];
   }
+  return it;
 };
 
 /** m rows over n columns, each of up to seven entries - some none, some a column twice. */
@@ -115,8 +139,11 @@ const madeUpRows = (m: number, n: number): Rows => {
   return rows;
 };
 
-/** A symmetric system of n unknowns, its diagonal larger than the rest of its row, some unknowns not active. */
-const madeUpSymmetric = (n: number) => {
+/**
+ * A symmetric system of n unknowns, its diagonal larger than the rest of its row, some unknowns not active; and
+ * `apart` more after them, active, joined to none, each 2 on the diagonal - which a solve finds in one step, exactly.
+ */
+const madeUpSymmetric = (n: number, apart = 0) => {
   const off = new Map<number, number>();
   for (let e = 0; e < n * 3; e++) {
     const i = Math.floor(rand() * n), j = Math.floor(rand() * n);
@@ -126,38 +153,80 @@ const madeUpSymmetric = (n: number) => {
     off.set(j * n + i, w);
   }
   const entries = [...off.entries()].sort((a, b) => a[0] - b[0]);
-  const rowStart = new Int32Array(n + 1);
+  const rowStart = new Int32Array(n + apart + 1);
   for (const [k] of entries) rowStart[Math.floor(k / n) + 1]++;
-  for (let i = 0; i < n; i++) rowStart[i + 1] += rowStart[i];
-  const diag = new Float64Array(n);
+  for (let i = 0; i < n + apart; i++) rowStart[i + 1] += rowStart[i];
+  const diag = new Float64Array(n + apart).fill(2);
+  for (let i = 0; i < n; i++) diag[i] = 0.5 + rand();
   for (const [k, w] of entries) diag[Math.floor(k / n)] -= w;
-  for (let i = 0; i < n; i++) diag[i] += 0.5 + rand();
-  const active = Uint8Array.from({ length: n }, () => (rand() < 0.8 ? 1 : 0));
+  const active = Uint8Array.from({ length: n + apart }, (_, i) => (i >= n || rand() < 0.8 ? 1 : 0));
   return { diag, rowStart, column: Int32Array.from(entries, ([k]) => k % n), value: Float64Array.from(entries, ([, w]) => w), active };
 };
 
 const bytesOf = (a: Float64Array) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
 
-describe("the fitted maps' solvers", () => {
+describe("the conformal map's solver", () => {
   for (const [m, n] of [
     [301, 97],
     [300, 96],
     [41, 41],
   ])
-    it(`solve least squares as they did, to the last bit: ${m} rows, ${n} columns`, () => {
-      const rows = madeUpRows(m, n);
+    it(`ends at the least-squares fit, to within its tolerance, in fewer steps than conjugate gradients on A: ${m} rows, ${n} columns`, () => {
+      // Column 5 read by no row: it stays where it starts.
+      const rows = madeUpRows(m, n - 1);
+      rows.column = Array.from(rows.column, (c) => (c < 5 ? c : c + 1));
       const start = Float64Array.from({ length: n }, value);
       const [x, was] = [start.slice(), start.slice()];
-      const [steps, stepsWas]: [number, number][][] = [[], []];
-      const taken = kernel.leastSquares(rows, x, 1e-12, 150, 7, (g, g0) => steps.push([g, g0]));
-      const takenWas = leastSquaresAsItWas(rows, was, 1e-12, 150, 7, (g, g0) => stepsWas.push([g, g0]));
-      expect(taken).toBe(takenWas);
-      expect(taken).toBeGreaterThan(20);
-      expect(steps).toEqual(stepsWas);
-      expect(bytesOf(x)).toEqual(bytesOf(was));
+      const told: [number, number][] = [];
+      const taken = kernel.leastSquares(rows, x, 1e-12, 1000, 7, (g, g0) => told.push([g, g0]));
+      const takenWas = leastSquaresAsItWas(rows, was, 1e-12, 20000);
+      // The fit itself: conjugate gradients on A, as far as they go.
+      const best = start.slice();
+      leastSquaresAsItWas(rows, best, 1e-28, 1000);
+      expect(best.every(Number.isFinite)).toBe(true);
+      const gamma0 = gradientOf(rows, start);
+
+      // Told every seven steps, stopping at the first it is told the gradient is in the tolerance - not for want of steps.
+      expect(taken).toBeLessThan(1000);
+      expect(taken % 7).toBe(0);
+      expect(told).toHaveLength(taken / 7);
+      for (const [, g0] of told) expect(Math.abs(g0 - gamma0)).toBeLessThan(1e-9 * gamma0);
+      for (const [g, g0] of told.slice(0, -1)) expect(g).toBeGreaterThan(1e-12 * g0);
+      const [last, last0] = told[told.length - 1];
+      expect(last).toBeLessThanOrEqual(1e-12 * last0);
+
+      // As it says, by the gradient worked out afresh; the fit, as near as the tolerance puts it; in fewer steps.
+      expect(gradientOf(rows, x)).toBeLessThan(1e-11 * gamma0);
+      const fit = residualOf(rows, x).squared, least = residualOf(rows, best).squared;
+      expect(fit - least).toBeLessThan(1e-11 * least);
+      expect(x[5]).toBe(start[5]);
+      expect(taken).toBeLessThan(takenWas);
     });
 
-  it("solve a symmetric system as they did, to the last bit, one right-hand side after another", () => {
+  it("says where the gradient is once it has finished, however it finished", () => {
+    const rows = madeUpRows(120, 40);
+    const x = Float64Array.from({ length: 40 }, value);
+    const k = instance().exports as unknown as Exports;
+    const ls = k.lsNew(120, 40, rows.column.length);
+    new Uint32Array(k.memory.buffer, k.lsStart(ls), 121).set(startsOf(rows));
+    new Uint32Array(k.memory.buffer, k.lsColumn(ls), rows.column.length).set(rows.column);
+    new Float64Array(k.memory.buffer, k.lsValue(ls), rows.column.length).set(rows.value);
+    new Float64Array(k.memory.buffer, k.lsRhs(ls), 120).set(rows.rhs);
+    new Float64Array(k.memory.buffer, k.lsX(ls), 40).set(x);
+    k.lsBegin(ls);
+    // Out of steps at 12, between two it was to be measured at: measured where it ended all the same.
+    while (!k.lsRun(ls, 1e-12, 12, 5));
+    expect(k.lsIterations(ls)).toBe(12);
+    const ended = new Float64Array(k.memory.buffer, k.lsX(ls), 40).slice();
+    const gamma = gradientOf(rows, ended);
+    expect(Math.abs(k.lsGamma(ls) - gamma)).toBeLessThan(1e-6 * gamma);
+    expect(k.lsGamma(ls)).toBeGreaterThan(1e-12 * k.lsGamma0(ls));
+    k.lsFree(ls);
+  });
+});
+
+describe("the even map's solver", () => {
+  it("solves a symmetric system as it did, to the last bit, one right-hand side after another", () => {
     const n = 151;
     const { diag, rowStart, column, value: values, active } = madeUpSymmetric(n);
     const system = kernel.symmetric(diag, rowStart, column, values, active);
@@ -176,11 +245,60 @@ describe("the fitted maps' solvers", () => {
     }
   });
 
+  it("solves two right-hand sides side by side as it did one after the other, to the last bit", () => {
+    const n = 151;
+    const { diag, rowStart, column, value: values, active } = madeUpSymmetric(n);
+    const system = kernel.symmetric(diag, rowStart, column, values, active);
+    try {
+      const [x, x2] = [Float64Array.from({ length: n }, value), Float64Array.from({ length: n }, value)];
+      const [was, was2] = [x.slice(), x2.slice()];
+      for (let solve = 0; solve < 3; solve++) {
+        const [b, b2] = [Float64Array.from({ length: n }, value), Float64Array.from({ length: n }, value)];
+        system.solveBoth(b, x, b2, x2, 40);
+        symmetricAsItWas(diag, rowStart, column, values, active, b, was, 40);
+        symmetricAsItWas(diag, rowStart, column, values, active, b2, was2, 40);
+        expect(bytesOf(x)).toEqual(bytesOf(was));
+        expect(bytesOf(x2)).toEqual(bytesOf(was2));
+      }
+    } finally {
+      system.free();
+    }
+  });
+
+  it("goes on with one of two side by side where the other is done, either way round, to the last bit", () => {
+    // One right-hand side on the unknowns joined up, found in 40 steps; the other on those apart, found in one.
+    const n = 151, apart = 9;
+    const { diag, rowStart, column, value: values, active } = madeUpSymmetric(n, apart);
+    const b = Float64Array.from({ length: n + apart }, (_, i) => (i < n ? value() : 0));
+    const b2 = Float64Array.from({ length: n + apart }, (_, i) => (i < n ? 0 : value()));
+    const system = kernel.symmetric(diag, rowStart, column, values, active);
+    try {
+      for (const [first, second] of [
+        [b, b2],
+        [b2, b],
+      ]) {
+        const [x, x2, was, was2] = Array.from({ length: 4 }, () => new Float64Array(n + apart));
+        system.solveBoth(first, x, second, x2, 40);
+        const steps = symmetricAsItWas(diag, rowStart, column, values, active, first, was, 40);
+        const steps2 = symmetricAsItWas(diag, rowStart, column, values, active, second, was2, 40);
+        expect([steps, steps2].sort((p, q) => p - q)).toEqual([1, 40]);
+        expect(bytesOf(x)).toEqual(bytesOf(was));
+        expect(bytesOf(x2)).toEqual(bytesOf(was2));
+      }
+    } finally {
+      system.free();
+    }
+  });
+});
+
+describe("the solvers, on matrices laid out wrong", () => {
   it("refuse a matrix that reaches past its columns, as an index out of range did", () => {
     // Each in a kernel of its own: one stopped part way through is not to be used again.
     expect(() => kernelOf(instance()).leastSquares({ start: [0, 1], column: [0, 2], value: [1, 1], rhs: [1, 1] }, new Float64Array(2), 1e-12, 10, 0)).toThrow();
     const past = kernelOf(instance()).symmetric(Float64Array.of(2, 2), Int32Array.of(0, 1, 1), Int32Array.of(2), Float64Array.of(-1), Uint8Array.of(1, 1));
     expect(() => past.solve(Float64Array.of(1, 1), new Float64Array(2), 5)).toThrow();
+    const pastBoth = kernelOf(instance()).symmetric(Float64Array.of(2, 2), Int32Array.of(0, 1, 1), Int32Array.of(2), Float64Array.of(-1), Uint8Array.of(1, 1));
+    expect(() => pastBoth.solveBoth(Float64Array.of(1, 1), new Float64Array(2), Float64Array.of(1, 1), new Float64Array(2), 5)).toThrow();
   });
 
   it("refuse rows out of order, which they once read as a row of nothing, and now would read past the matrix", () => {
@@ -188,7 +306,7 @@ describe("the fitted maps' solvers", () => {
     expect(() => outOfOrder.solve(Float64Array.of(1, 1), new Float64Array(2), 5)).toThrow();
   });
 
-  it("check a matrix again as each call begins, and transpose it again once it has been handed out to be laid out", () => {
+  it("read A once, as the solve begins, and make A^T A afresh once A has been handed out to be laid out", () => {
     const fresh = () => {
       const k = instance().exports as unknown as Exports;
       const ls = k.lsNew(2, 2, 2);
@@ -199,16 +317,20 @@ describe("the fitted maps' solvers", () => {
       k.lsBegin(ls);
       return { k, ls };
     };
-    // Laid out and begun, it runs.
+    const solved = (k: Exports, ls: number) => {
+      while (!k.lsRun(ls, 1e-12, 10, 0));
+      return Array.from(new Float64Array(k.memory.buffer, k.lsX(ls), 2));
+    };
+    // Laid out and begun, it runs: x = 1, 2x = 1.
     const { k, ls } = fresh();
-    expect(k.lsRun(ls, 1e-12, 10, 0)).toBe(1);
-    // A column written past the columns between calls, through what was handed out before: stopped as the next begins.
+    expect(solved(k, ls)).toEqual([1, 0.5]);
+    // A column written past the columns after it began, through what was handed out before: never read.
     const stale = fresh();
     const columns = new Uint32Array(stale.k.memory.buffer, stale.k.lsColumn(stale.ls), 2);
     stale.k.lsBegin(stale.ls);
     columns[1] = 5;
-    expect(() => stale.k.lsRun(stale.ls, 1e-12, 10, 0)).toThrow();
-    // A handed out again after it was begun: to be begun again, so that A and its transpose agree.
+    expect(solved(stale.k, stale.ls)).toEqual([1, 0.5]);
+    // A handed out again after it was begun: to be begun again, so that A^T A is A's.
     const again = fresh();
     again.k.lsValue(again.ls);
     expect(() => again.k.lsRun(again.ls, 1e-12, 10, 0)).toThrow();

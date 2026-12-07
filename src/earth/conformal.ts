@@ -1,3 +1,4 @@
+import type { Rows } from "../kernel/kernel";
 import { kernel } from "../kernel/site";
 import { type Garment, Kind, Piece } from "./garment";
 import { transferShape } from "./transfer";
@@ -40,8 +41,8 @@ import { transferShape } from "./transfer";
  *    from. The body is cut at the back marker, the longitude running on by
  *    a whole turn across it, and each sleeve down its underarm; a sleeve is
  *    joined to the yoke at the shoulder, not to the body under the arm.
- *    Solved by conjugate gradients on the least-squares problem, started
- *    from 1, in the kernel (kernel/src/solve.rs).
+ *    Solved in the kernel (kernel/src/solve.rs), by conjugate gradients on
+ *    its normal equations, preconditioned by SSOR, started from 1.
  * 3. Onto the sphere as a Mercator chart: the latitude from the fitted
  *    height by the Gudermannian, the equator halfway between the neck and
  *    the hem.
@@ -180,8 +181,86 @@ export const fabricTriangles = (g: Garment) => {
   return tris;
 };
 
-/** A sparse matrix by rows, for least squares. */
-interface Rows { start: number[]; column: number[]; value: number[]; rhs: number[] }
+/**
+ * The knitting's triangles as the fitted maps take them (fabricTriangles), cut where the Earth is cut: none under the
+ * arm, where a sleeve meets the body, nor down a sleeve's underarm, where its rounds begin. With each corner's whole
+ * turn of longitude across the back marker: 2 pi where a triangle spans it, at its corners whose longitude by the
+ * knitting alone, `lon`, is short of it.
+ */
+export const cutTriangles = (g: Garment, lon: Float64Array) => {
+  // Each stitch's place round its round, to find the sleeves' underarm cut.
+  const along = new Float64Array(g.count);
+  for (const r of g.rounds) for (let k = 0; k < r.length; k++) along[r.start + k] = k / r.length;
+  const all = fabricTriangles(g);
+  const tris = new Int32Array(all.length), turns = new Float64Array(all.length);
+  let kept = 0;
+  for (let t = 0; t < all.length; t += 3) {
+    let sleeves = 0, body = false, low = Infinity, high = -Infinity, west = Infinity, east = -Infinity;
+    for (let i = 0; i < 3; i++) {
+      const s = all[t + i];
+      if (isSleeve(g.piece[s])) {
+        sleeves++;
+        low = Math.min(low, along[s]);
+        high = Math.max(high, along[s]);
+      } else {
+        if (g.piece[s] === Piece.Body) body = true;
+        west = Math.min(west, lon[s]);
+        east = Math.max(east, lon[s]);
+      }
+    }
+    if (sleeves && body) continue; // under the arm: cut
+    if (sleeves && high - low > 0.5) continue; // down the sleeve's underarm: cut
+    const across = sleeves < 3 && east - west > Math.PI;
+    for (let i = 0; i < 3; i++) {
+      const s = all[t + i];
+      tris[kept + i] = s;
+      turns[kept + i] = across && !isSleeve(g.piece[s]) && lon[s] < 0 ? 2 * Math.PI : 0;
+    }
+    kept += 3;
+  }
+  return { tris: tris.subarray(0, kept), turns: turns.subarray(0, kept) };
+};
+
+/**
+ * A triangle of the knitting in its own plane, as it hangs: its corners `a`, `b` and `c` of `positions` laid with the
+ * first at the origin and the second along x. Written to `out`: twice its area, the length of its first side, then
+ * each corner's x and y. Each fitted map's measure of a triangle's shape.
+ */
+export const inPlane = (positions: Float32Array, a: number, b: number, c: number, out: Float64Array) => {
+  const p = positions;
+  const q0x = p[3 * a], q0y = p[3 * a + 1], q0z = p[3 * a + 2];
+  const e1x = p[3 * b] - q0x, e1y = p[3 * b + 1] - q0y, e1z = p[3 * b + 2] - q0z;
+  const e2x = p[3 * c] - q0x, e2y = p[3 * c + 1] - q0y, e2z = p[3 * c + 2] - q0z;
+  const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+  const twice = Math.hypot(nx, ny, nz), l1 = Math.hypot(e1x, e1y, e1z);
+  const Xx = e1x / l1, Xy = e1y / l1, Xz = e1z / l1;
+  const Yx = (ny * Xz - nz * Xy) / twice, Yy = (nz * Xx - nx * Xz) / twice, Yz = (nx * Xy - ny * Xx) / twice;
+  // The first corner from itself, as the others are: nought, signed as they would make it.
+  const w0x = q0x - q0x, w0y = q0y - q0y, w0z = q0z - q0z;
+  out[0] = twice;
+  out[1] = l1;
+  out[2] = w0x * Xx + w0y * Xy + w0z * Xz;
+  out[3] = w0x * Yx + w0y * Yy + w0z * Yz;
+  out[4] = e1x * Xx + e1y * Xy + e1z * Xz;
+  out[5] = e1x * Yx + e1y * Yy + e1z * Yz;
+  out[6] = e2x * Xx + e2y * Xy + e2z * Xz;
+  out[7] = e2x * Yx + e2y * Yy + e2z * Yz;
+};
+
+/** A least-squares system, laid out a row at a time with room to spare: `m` rows and `entries` entries so far. */
+interface Laying { start: Uint32Array; column: Uint32Array; value: Float64Array; rhs: Float64Array; m: number; entries: number }
+
+const laying = (rows: number, entries: number): Laying => ({
+  start: new Uint32Array(rows),
+  column: new Uint32Array(entries),
+  value: new Float64Array(entries),
+  rhs: new Float64Array(rows),
+  m: 0,
+  entries: 0,
+});
+
+/** The rows laid so far, as the kernel reads them. */
+const laid = (r: Laying): Rows => ({ start: r.start.subarray(0, r.m), column: r.column.subarray(0, r.entries), value: r.value.subarray(0, r.entries), rhs: r.rhs.subarray(0, r.m) });
 
 const multiply = (r: Rows, x: Float64Array, out: Float64Array) => {
   const m = r.rhs.length;
@@ -218,30 +297,25 @@ export const conformal = (g: Garment, options: ConformalOptions = {}): Conformal
   const known = fromTheKnitting(g);
   options.onProgress?.(0.02);
 
-  // Each stitch's place round its round, to find the sleeves' underarm cut.
-  const along = new Float64Array(g.count);
-  for (const r of g.rounds) for (let k = 0; k < r.length; k++) along[r.start + k] = k / r.length;
-  // The triangles fitted: oriented as 1 lays them, with the longitude's whole turn across the back marker.
-  const all = fabricTriangles(g);
-  const tris: number[] = [], turns: number[] = [];
-  for (let t = 0; t < all.length; t += 3) {
-    const v = [all[t], all[t + 1], all[t + 2]];
-    const sleeve = v.filter((s) => isSleeve(g.piece[s]));
-    if (sleeve.length && v.some((s) => g.piece[s] === Piece.Body)) continue; // under the arm: cut
-    if (sleeve.length) {
-      const f = sleeve.map((s) => along[s]);
-      if (Math.max(...f) - Math.min(...f) > 0.5) continue; // down the sleeve's underarm: cut
-    }
-    const turn = [0, 0, 0];
-    const lons = v.filter((s) => !isSleeve(g.piece[s])).map((s) => known.lon[s]);
-    if (lons.length && Math.max(...lons) - Math.min(...lons) > Math.PI) {
-      v.forEach((s, i) => { if (!isSleeve(g.piece[s]) && known.lon[s] < 0) turn[i] = 2 * Math.PI; });
-    }
-    const L = v.map((s, i) => known.lon[s] + turn[i]), H = v.map((s) => known.u[s]);
-    const area = (L[1] - L[0]) * (H[2] - H[0]) - (L[2] - L[0]) * (H[1] - H[0]);
+  // The triangles fitted, cut as cutTriangles cuts them: oriented as 1 lays them, and none that 1 lays flat.
+  const cut = cutTriangles(g, known.lon);
+  const tris = new Int32Array(cut.tris.length), turns = new Float64Array(cut.tris.length);
+  let kept = 0;
+  for (let t = 0; t < cut.tris.length; t += 3) {
+    const a = cut.tris[t], b = cut.tris[t + 1], c = cut.tris[t + 2];
+    const L0 = known.lon[a] + cut.turns[t], L1 = known.lon[b] + cut.turns[t + 1], L2 = known.lon[c] + cut.turns[t + 2];
+    const H0 = known.u[a], H1 = known.u[b], H2 = known.u[c];
+    const area = (L1 - L0) * (H2 - H0) - (L2 - L0) * (H1 - H0);
     if (Math.abs(area) < 1e-12) continue;
-    const order = area < 0 ? [0, 2, 1] : [0, 1, 2];
-    for (const i of order) { tris.push(v[i]); turns.push(turn[i]); }
+    // Its second and third corners the other way round where 1 lays it the other way round.
+    const swap = area < 0;
+    tris[kept] = a;
+    tris[kept + 1] = swap ? c : b;
+    tris[kept + 2] = swap ? b : c;
+    turns[kept] = cut.turns[t];
+    turns[kept + 1] = cut.turns[swap ? t + 2 : t + 1];
+    turns[kept + 2] = cut.turns[swap ? t + 1 : t + 2];
+    kept += 3;
   }
 
   const fabric: number[] = [];
@@ -250,47 +324,53 @@ export const conformal = (g: Garment, options: ConformalOptions = {}): Conformal
   const n = 2 * fabric.length;
   const cell = Math.sqrt(g.stitchCm * g.rowCm);
   const radius = (g.counts.body * g.stitchCm) / (2 * Math.PI);
+  // Room for every row: two for each triangle, one for each stitch's step round its round, and one for each unknown.
+  let steps = 0;
+  for (const r of g.rounds) if (!r.rib) steps += isSleeve(r.piece) ? r.length - 1 : r.length;
+  const most = (2 * kept) / 3 + steps + n;
+  const mostEntries = 4 * kept + 2 * steps + n;
 
   // The conformal rows: in each triangle's own plane, the longitude and height's
   // Cauchy-Riemann equations, weighted by the triangle's size. `flip` says which way round the plane is laid.
+  const flat = new Float64Array(8);
   const conformalRows = (flip: number) => {
-    const rows: Rows = { start: [], column: [], value: [], rhs: [] };
-    const p = positions;
-    for (let t = 0; t < tris.length; t += 3) {
-      const v = [tris[t], tris[t + 1], tris[t + 2]];
-      const q = v.map((s) => [p[3 * s], p[3 * s + 1], p[3 * s + 2]]);
-      const e1 = [0, 1, 2].map((k) => q[1][k] - q[0][k]), e2 = [0, 1, 2].map((k) => q[2][k] - q[0][k]);
-      const normal = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-      const twice = Math.hypot(...normal), l1 = Math.hypot(...e1);
+    const rows = laying(most, mostEntries);
+    // A sliver - fabric crumpled edge-on as it hangs - counts as at least a third of a stitch's area, so it can't outweigh the rest.
+    const least = (g.stitchCm * g.rowCm) / 3;
+    for (let t = 0; t < kept; t += 3) {
+      inPlane(positions, tris[t], tris[t + 1], tris[t + 2], flat);
+      const twice = flat[0], l1 = flat[1];
       if (twice < 1e-9 || l1 < 1e-9) continue;
-      const X = e1.map((x) => x / l1);
-      const Y = [normal[1] * X[2] - normal[2] * X[1], normal[2] * X[0] - normal[0] * X[2], normal[0] * X[1] - normal[1] * X[0]].map((x) => x / twice);
-      const flat = q.map((pt) => {
-        const w = [0, 1, 2].map((k) => pt[k] - q[0][k]);
-        return [w[0] * X[0] + w[1] * X[1] + w[2] * X[2], w[0] * Y[0] + w[1] * Y[1] + w[2] * Y[2]];
-      });
-      // A sliver - fabric crumpled edge-on as it hangs - counts as at least a third of a stitch's area, so it can't outweigh the rest.
-      const size = Math.sqrt(Math.max(twice, (g.stitchCm * g.rowCm) / 3));
-      const W = [0, 1, 2].map((j) => {
-        const a = flat[(j + 2) % 3], b = flat[(j + 1) % 3];
-        return [(a[0] - b[0]) / size, (flip * (a[1] - b[1])) / size];
-      });
+      const size = Math.sqrt(Math.max(twice, least));
       // Real part: sum a lon - b u; imaginary: sum a u + b lon. The turns across the back marker go to the right-hand side.
       let re = 0, im = 0;
-      rows.start.push(rows.column.length);
+      rows.start[rows.m] = rows.entries;
       for (let j = 0; j < 3; j++) {
-        rows.column.push(2 * column[v[j]], 2 * column[v[j]] + 1);
-        rows.value.push(W[j][0], -W[j][1]);
-        re += W[j][0] * turns[t + j];
+        // Corner j's a and b: the corners after it, the one after next less the next.
+        const next = 2 + 2 * ((j + 1) % 3), after = 2 + 2 * ((j + 2) % 3);
+        const a = (flat[after] - flat[next]) / size, b = (flip * (flat[after + 1] - flat[next + 1])) / size;
+        const s = column[tris[t + j]];
+        rows.column[rows.entries] = 2 * s;
+        rows.column[rows.entries + 1] = 2 * s + 1;
+        rows.value[rows.entries] = a;
+        rows.value[rows.entries + 1] = -b;
+        rows.entries += 2;
+        re += a * turns[t + j];
       }
-      rows.rhs.push(-re);
-      rows.start.push(rows.column.length);
+      rows.rhs[rows.m++] = -re;
+      rows.start[rows.m] = rows.entries;
       for (let j = 0; j < 3; j++) {
-        rows.column.push(2 * column[v[j]] + 1, 2 * column[v[j]]);
-        rows.value.push(W[j][0], W[j][1]);
-        im += W[j][1] * turns[t + j];
+        const next = 2 + 2 * ((j + 1) % 3), after = 2 + 2 * ((j + 2) % 3);
+        const a = (flat[after] - flat[next]) / size, b = (flip * (flat[after + 1] - flat[next + 1])) / size;
+        const s = column[tris[t + j]];
+        rows.column[rows.entries] = 2 * s + 1;
+        rows.column[rows.entries + 1] = 2 * s;
+        rows.value[rows.entries] = a;
+        rows.value[rows.entries + 1] = b;
+        rows.entries += 2;
+        im += b * turns[t + j];
       }
-      rows.rhs.push(-im);
+      rows.rhs[rows.m++] = -im;
     }
     return rows;
   };
@@ -299,7 +379,7 @@ export const conformal = (g: Garment, options: ConformalOptions = {}): Conformal
   // Which way round: the one under which 1, near enough conformal by its making, fits well, not mirrored.
   let rows = conformalRows(1);
   const mirrored = conformalRows(-1);
-  if (residual(mirrored, start) < residual(rows, start)) rows = mirrored;
+  if (residual(laid(mirrored), start) < residual(laid(rows), start)) rows = mirrored;
 
   // Each round towards level; a sleeve's not across its underarm cut.
   const level = (Math.sqrt(LEVEL) * cell) / g.stitchCm;
@@ -308,32 +388,34 @@ export const conformal = (g: Garment, options: ConformalOptions = {}): Conformal
     const last = isSleeve(r.piece) ? r.length - 1 : r.length;
     for (let k = 0; k < last; k++) {
       const a = r.start + k, b = r.start + ((k + 1) % r.length);
-      rows.start.push(rows.column.length);
-      rows.column.push(2 * column[b] + 1, 2 * column[a] + 1);
-      rows.value.push(level, -level);
-      rows.rhs.push(0);
+      rows.start[rows.m] = rows.entries;
+      rows.column[rows.entries] = 2 * column[b] + 1;
+      rows.column[rows.entries + 1] = 2 * column[a] + 1;
+      rows.value[rows.entries] = level;
+      rows.value[rows.entries + 1] = -level;
+      rows.entries += 2;
+      rows.rhs[rows.m++] = 0;
     }
   }
   // Each stitch towards 1.
   const pull = (Math.sqrt(TOWARD_KNITTING) * cell) / radius;
-  for (let i = 0; i < fabric.length; i++) {
-    for (const x of [0, 1]) {
-      rows.start.push(rows.column.length);
-      rows.column.push(2 * i + x);
-      rows.value.push(pull);
-      rows.rhs.push(pull * start[2 * i + x]);
-    }
+  for (let i = 0; i < n; i++) {
+    rows.start[rows.m] = rows.entries;
+    rows.column[rows.entries] = i;
+    rows.value[rows.entries++] = pull;
+    rows.rhs[rows.m++] = pull * start[i];
   }
 
-  // Conjugate gradients on the least-squares problem, each column scaled to unit length, started from 1.
+  // Each column scaled to unit length, started from 1.
+  const entries = rows.entries;
   const norm = new Float64Array(n);
-  for (let k = 0; k < rows.column.length; k++) norm[rows.column[k]] += rows.value[k] ** 2;
+  for (let k = 0; k < entries; k++) norm[rows.column[k]] += rows.value[k] ** 2;
   const scale = norm.map((v) => 1 / Math.sqrt(v || 1));
-  for (let k = 0; k < rows.column.length; k++) rows.value[k] *= scale[rows.column[k]];
+  for (let k = 0; k < entries; k++) rows.value[k] *= scale[rows.column[k]];
   const x = start.map((v, i) => v / scale[i]);
-  // Solved by the kernel (kernel/src/solve.rs), the same sums in the same order.
+  // Solved by the kernel (kernel/src/solve.rs), how far it has got said every ten steps.
   const tolerance = options.tolerance ?? 1e-12;
-  const iterations = kernel.leastSquares(rows, x, tolerance, 20000, 50, (gamma, gamma0) =>
+  const iterations = kernel.leastSquares(laid(rows), x, tolerance, 20000, 10, (gamma, gamma0) =>
     options.onProgress?.(0.02 + 0.96 * Math.min(1, Math.log(gamma0 / gamma) / Math.log(1 / tolerance))),
   );
 

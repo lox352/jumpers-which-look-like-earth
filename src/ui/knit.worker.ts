@@ -146,7 +146,7 @@ const mapOf = async (choice: Choice, base: string, kind: Fitted, onProgress: (fr
   return made;
 };
 
-/** A fitted projection, for a choice: see earth/maps. A second or two, so it reports how far it has got. */
+/** A fitted projection, for a choice: see earth/maps. A second or so, so it reports how far it has got. */
 const spread = async (id: number, choice: Choice, base: string, kind: Fitted) => {
   try {
     await ready();

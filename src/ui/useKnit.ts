@@ -42,7 +42,7 @@ export const useKnit = (design: Design) => {
       });
   }, [choice]);
 
-  // A fitted map, when asked: worked out in the worker, a second or two a jumper and map, then kept.
+  // A fitted map, when asked: worked out in the worker, a second or so a jumper and map, then kept.
   const [fitted, setFitted] = useState<{ key: string; seam: Float32Array; folded: Float32Array }>();
   const [spreading, setSpreading] = useState<number>();
   const sleeves = sleevesOf(design);
