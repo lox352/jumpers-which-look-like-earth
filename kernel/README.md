@@ -58,11 +58,22 @@ same yarn for every stitch of every baked shape and map, and, as ported, the
 same fitted maps to the last bit, the solvers' steps included. Rust neither fuses a
 multiply and an add nor reorders floating point, so a change that keeps the
 order keeps that; summing in another order - in parallel, say - changes the
-maps' last bits. The even map's solver was then made quicker so: a step
-goes over the matrix once for both its systems, the longitude's and the
-height's, each sum as it was, so its map is the same to the last bit
-(`src/kernel/solve.test.ts` keeps the solver as it was, and holds it to the
-same bytes). The conformal map's was replaced, a map three to four times
+maps' last bits. The even map's solver was then made quicker so - a step
+went over the matrix once for both its systems, the longitude's and the
+height's, each sum as it was - and then replaced, a map two to three times
+quicker: its systems, the same matrix in every round of its fit, are solved
+exactly, by the matrix's Cholesky factor (L D L^T), made once, in place of
+sixty steps of conjugate gradients a round, which stopped short. The
+factor's unknowns are eliminated in an order nested dissection finds from
+where the stitches hang, which keeps it to a few dozen entries a stitch.
+That changes the map to where the old one was heading: the old one, its
+steps taken on to a thousand a round, is the new one. On most jumpers under
+3% of the stitches take another yarn, half of them under 1.2%; on five with
+a ribbed neck, where the old steps stopped furthest short, 4-10%, near the
+neck, where the map comes out a little less even and a little more
+stretched than the old one (`src/kernel/solve.test.ts` checks the solver
+against the same systems solved densely).
+The conformal map's was replaced, a map three to four times
 quicker: conjugate gradients on the normal equations, preconditioned by
 SSOR, in place of conjugate gradients on A itself. It stops where that
 did, the gradient a millionth of where it started, at the same fit to

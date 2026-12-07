@@ -34,8 +34,10 @@ export interface Exports {
   symColumn(s: number): number;
   symValue(s: number): number;
   symActive(s: number): number;
-  symSolve(s: number, b: number, x: number, steps: number): void;
-  symSolve2(s: number, b: number, x: number, b2: number, x2: number, steps: number): void;
+  symPosition(s: number): number;
+  symFactor(s: number): number;
+  symFill(s: number): number;
+  symSolve2(s: number, b: number, x: number, b2: number, x2: number): number;
   symFree(s: number): void;
   yarnsNew(n: number, rounds: number, h: number, ribs: number): number;
   yarnsPart(p: number, which: number): number;
@@ -68,6 +70,14 @@ export interface Rows {
 }
 
 export type Kernel = ReturnType<typeof kernelOf>;
+
+/** Thrown where a symmetric system is not positive definite over its active unknowns, as factored: it has no solve. */
+export class NotPositiveDefinite extends Error {
+  constructor() {
+    super("the system is not positive definite");
+    this.name = "NotPositiveDefinite";
+  }
+}
 
 export const kernelOf = (instance: WebAssembly.Instance) => {
   const k = instance.exports as unknown as Exports;
@@ -190,40 +200,43 @@ export const kernelOf = (instance: WebAssembly.Instance) => {
   };
 
   /**
-   * A symmetric system - its diagonal, and the rest by rows - over the
-   * unknowns marked active, to solve against one right-hand side after
-   * another by conjugate gradients preconditioned by the diagonal. Free it
-   * when done.
+   * A symmetric system - its diagonal, and the rest by rows - positive definite over the unknowns marked active:
+   * factored once, its unknowns ordered by where they are (three numbers each), to solve exactly against one pair of
+   * right-hand sides after another. Of the rows among the active unknowns, the factor reads only each one's entries
+   * on the unknowns eliminated before it, so they must be symmetric: each entry as its mirror is. Throws
+   * NotPositiveDefinite if it is not positive definite. Free it when done.
    */
-  const symmetric = (diag: Float64Array, rowStart: Int32Array, column: Int32Array, value: Float64Array, active: Uint8Array) => {
+  const symmetric = (diag: Float64Array, rowStart: Int32Array, column: Int32Array, value: Float64Array, active: Uint8Array, position: Float32Array) => {
     const n = diag.length;
     const entries = column.length;
     const s = k.symNew(n, entries);
-    new Float64Array(bytes(), k.symDiag(s), n).set(diag);
-    new Uint32Array(bytes(), k.symStart(s), n + 1).set(rowStart.subarray(0, n + 1));
-    new Uint32Array(bytes(), k.symColumn(s), entries).set(column);
-    new Float64Array(bytes(), k.symValue(s), entries).set(value);
-    new Uint8Array(bytes(), k.symActive(s), n).set(active);
+    // Given back here if it is not factored - refused, or stopped short by rows laid out wrong, say: the caller never has it.
+    try {
+      new Float64Array(bytes(), k.symDiag(s), n).set(diag);
+      new Uint32Array(bytes(), k.symStart(s), n + 1).set(rowStart.subarray(0, n + 1));
+      new Uint32Array(bytes(), k.symColumn(s), entries).set(column);
+      new Float64Array(bytes(), k.symValue(s), entries).set(value);
+      new Uint8Array(bytes(), k.symActive(s), n).set(active);
+      new Float32Array(bytes(), k.symPosition(s), 3 * n).set(position.subarray(0, 3 * n));
+      if (!k.symFactor(s)) throw new NotPositiveDefinite();
+    } catch (e) {
+      k.symFree(s);
+      throw e;
+    }
     return {
-      /** x, from where it is, solved against b in at most `steps` steps. */
-      solve: (b: Float64Array, x: Float64Array, steps: number) => {
-        const [pb, px] = layout(8 * n, 8 * n);
-        new Float64Array(bytes(), pb, n).set(b);
-        new Float64Array(bytes(), px, n).set(x);
-        k.symSolve(s, pb, px, steps);
-        x.set(new Float64Array(bytes(), px, n));
-      },
-      /** x against b and x2 against b2, side by side: each as `solve` would leave it, the matrix read once a step for both. */
-      solveBoth: (b: Float64Array, x: Float64Array, b2: Float64Array, x2: Float64Array, steps: number) => {
+      /** x against b and x2 against b2, exactly: their active unknowns. The rest stay where they are, and are read there. */
+      solveBoth: (b: Float64Array, x: Float64Array, b2: Float64Array, x2: Float64Array) => {
         const [pb, px, pb2, px2] = layout(8 * n, 8 * n, 8 * n, 8 * n);
         new Float64Array(bytes(), pb, n).set(b);
         new Float64Array(bytes(), px, n).set(x);
         new Float64Array(bytes(), pb2, n).set(b2);
         new Float64Array(bytes(), px2, n).set(x2);
-        k.symSolve2(s, pb, px, pb2, px2, steps);
+        if (!k.symSolve2(s, pb, px, pb2, px2)) throw new Error("the system is not factored");
         x.set(new Float64Array(bytes(), px, n));
         x2.set(new Float64Array(bytes(), px2, n));
       },
+      /** How many entries the factor has below its diagonal: what ordering the unknowns saved. */
+      fill: () => k.symFill(s),
       free: () => k.symFree(s),
     };
   };

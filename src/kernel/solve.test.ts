@@ -1,17 +1,17 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { kernelOf, type Exports, type Rows } from "./kernel";
+import { kernelOf, NotPositiveDefinite, type Exports, type Rows } from "./kernel";
 
 /*
  * The fitted maps' solvers (kernel/src/solve.rs), on systems made up for
  * them - empty rows, a column twice in a row, a column no row reads, an odd
- * number of rows and of columns. The even map's against its solver as it
- * was, kept here: the TypeScript the kernel replaced, which the kernel
- * still is, to the last bit. The conformal map's against the method it
- * replaced, also kept here: conjugate gradients on A itself, which, taken
- * as far as they go, find the least-squares fit - which the kernel ends at
- * to within its tolerance, by other sums, so other last bits, in fewer
- * steps than they take to the same tolerance.
+ * number of rows and of columns. The even map's against the same system
+ * solved densely, by Gaussian elimination: it is solved exactly, so to
+ * within rounding. The conformal map's against the method it replaced, kept
+ * here: conjugate gradients on A itself, which, taken as far as they go,
+ * find the least-squares fit - which the kernel ends at to within its
+ * tolerance, by other sums, so other last bits, in fewer steps than they
+ * take to the same tolerance.
  */
 
 const bytes = readFileSync(new URL("./kernel.wasm", import.meta.url));
@@ -83,45 +83,40 @@ const gradientOf = (rows: Rows, x: Float64Array) => {
   return g.reduce((sum, v) => sum + v * v, 0);
 };
 
-/** The even map's solve, as it was: x, from where it is, against b, in at most `steps` steps; the steps it took. */
-const symmetricAsItWas = (diag: Float64Array, rowStart: Int32Array, column: Int32Array, value: Float64Array, active: Uint8Array, b: Float64Array, x: Float64Array, steps: number) => {
-  const n = diag.length;
-  const multiply = (v: Float64Array, out: Float64Array) => {
-    for (let i = 0; i < n; i++) {
-      let s = diag[i] * v[i];
-      for (let k = rowStart[i]; k < rowStart[i + 1]; k++) s += value[k] * v[column[k]];
-      out[i] = s;
+/**
+ * A symmetric system's active unknowns solved densely, by Gaussian elimination with partial pivoting: the rest held
+ * where x has them, their terms carried to the right-hand side. x as it would be left.
+ */
+const solvedDensely = (diag: Float64Array, rowStart: Int32Array, column: Int32Array, value: Float64Array, active: Uint8Array, b: Float64Array, x: Float64Array) => {
+  const at = Array.from(active.keys()).filter((u) => active[u]);
+  const index = new Map(at.map((u, k) => [u, k]));
+  const m = at.length;
+  const A = Array.from({ length: m }, () => new Float64Array(m + 1));
+  at.forEach((u, k) => {
+    A[k][k] += diag[u];
+    A[k][m] = b[u];
+    for (let e = rowStart[u]; e < rowStart[u + 1]; e++) {
+      const j = index.get(column[e]);
+      if (j === undefined) A[k][m] -= value[e] * x[column[e]];
+      else A[k][j] += value[e];
     }
-  };
-  const r = new Float64Array(n), z = new Float64Array(n), q = new Float64Array(n), d = new Float64Array(n);
-  multiply(x, q);
-  let rz = 0;
-  for (let i = 0; i < n; i++) {
-    r[i] = active[i] ? b[i] - q[i] : 0;
-    z[i] = active[i] ? r[i] / diag[i] : 0;
-    d[i] = z[i];
-    rz += r[i] * z[i];
-  }
-  let it = 0;
-  for (; it < steps && rz > 0; it++) {
-    multiply(d, q);
-    let dq = 0;
-    for (let i = 0; i < n; i++) if (active[i]) dq += d[i] * q[i];
-    if (dq <= 0) break;
-    const a = rz / dq;
-    let next = 0;
-    for (let i = 0; i < n; i++) {
-      if (!active[i]) continue;
-      x[i] += a * d[i];
-      r[i] -= a * q[i];
-      z[i] = r[i] / diag[i];
-      next += r[i] * z[i];
+  });
+  for (let c = 0; c < m; c++) {
+    let p = c;
+    for (let r = c + 1; r < m; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]];
+    for (let r = c + 1; r < m; r++) {
+      const f = A[r][c] / A[c][c];
+      for (let j = c; j <= m; j++) A[r][j] -= f * A[c][j];
     }
-    const beta = next / rz;
-    rz = next;
-    for (let i = 0; i < n; i++) d[i] = z[i] + beta * d[i];
   }
-  return it;
+  const out = x.slice();
+  for (let c = m - 1; c >= 0; c--) {
+    let sum = A[c][m];
+    for (let j = c + 1; j < m; j++) sum -= A[c][j] * out[at[j]];
+    out[at[c]] = sum / A[c][c];
+  }
+  return out;
 };
 
 /** m rows over n columns, each of up to seven entries - some none, some a column twice. */
@@ -305,69 +300,175 @@ describe("the conformal map's solver", () => {
   });
 });
 
+/** A square grid of unknowns, each joined to those next to it, and a little on the diagonal: by rows, and where each is. */
+const grid = (side: number) => {
+  const n = side * side;
+  const rowStart = new Int32Array(n + 1), column: number[] = [], position = new Float32Array(3 * n);
+  for (let u = 0; u < n; u++) {
+    const [i, j] = [Math.floor(u / side), u % side];
+    for (const [di, dj] of [[-1, 0], [0, -1], [0, 1], [1, 0]]) if (i + di >= 0 && i + di < side && j + dj >= 0 && j + dj < side) column.push(u + di * side + dj);
+    rowStart[u + 1] = column.length;
+    position.set([i, j, 0], 3 * u);
+  }
+  const diag = Float64Array.from({ length: n }, (_, u) => rowStart[u + 1] - rowStart[u] + 0.01);
+  return { diag, rowStart, column: Int32Array.from(column), value: new Float64Array(column.length).fill(-1), active: new Uint8Array(n).fill(1), position };
+};
+
+/** Two right-hand sides, and two places to start from - which only the unknowns not active keep. */
+const sides = (n: number) => Array.from({ length: 4 }, () => Float64Array.from({ length: n }, value));
+
+/** A kernel of its own, and the systems it has given back. */
+const counted = () => {
+  const exports = instance().exports as unknown as Exports;
+  const freed: number[] = [];
+  const symFree = (s: number) => {
+    freed.push(s);
+    exports.symFree(s);
+  };
+  return { k: kernelOf({ exports: { ...exports, symFree } } as unknown as WebAssembly.Instance), freed };
+};
+
 describe("the even map's solver", () => {
-  it("solves a symmetric system as it did, to the last bit, one right-hand side after another", () => {
-    const n = 151;
-    const { diag, rowStart, column, value: values, active } = madeUpSymmetric(n);
-    const system = kernel.symmetric(diag, rowStart, column, values, active);
-    try {
-      const x = Float64Array.from({ length: n }, value);
-      const was = x.slice();
-      for (let solve = 0; solve < 3; solve++) {
-        const b = Float64Array.from({ length: n }, value);
-        system.solve(b, x, 40);
-        symmetricAsItWas(diag, rowStart, column, values, active, b, was, 40);
-        expect(bytesOf(x)).toEqual(bytesOf(was));
-      }
-      expect(x.some((v, i) => v !== 0 && active[i])).toBe(true);
-    } finally {
-      system.free();
-    }
-  });
-
-  it("solves two right-hand sides side by side as it did one after the other, to the last bit", () => {
-    const n = 151;
-    const { diag, rowStart, column, value: values, active } = madeUpSymmetric(n);
-    const system = kernel.symmetric(diag, rowStart, column, values, active);
-    try {
-      const [x, x2] = [Float64Array.from({ length: n }, value), Float64Array.from({ length: n }, value)];
-      const [was, was2] = [x.slice(), x2.slice()];
-      for (let solve = 0; solve < 3; solve++) {
-        const [b, b2] = [Float64Array.from({ length: n }, value), Float64Array.from({ length: n }, value)];
-        system.solveBoth(b, x, b2, x2, 40);
-        symmetricAsItWas(diag, rowStart, column, values, active, b, was, 40);
-        symmetricAsItWas(diag, rowStart, column, values, active, b2, was2, 40);
-        expect(bytesOf(x)).toEqual(bytesOf(was));
-        expect(bytesOf(x2)).toEqual(bytesOf(was2));
-      }
-    } finally {
-      system.free();
-    }
-  });
-
-  it("goes on with one of two side by side where the other is done, either way round, to the last bit", () => {
-    // One right-hand side on the unknowns joined up, found in 40 steps; the other on those apart, found in one.
-    const n = 151, apart = 9;
+  it("solves a symmetric system exactly, one pair of right-hand sides after another, the unknowns not active where they are", () => {
+    const n = 151, apart = 9, all = n + apart;
     const { diag, rowStart, column, value: values, active } = madeUpSymmetric(n, apart);
-    const b = Float64Array.from({ length: n + apart }, (_, i) => (i < n ? value() : 0));
-    const b2 = Float64Array.from({ length: n + apart }, (_, i) => (i < n ? 0 : value()));
-    const system = kernel.symmetric(diag, rowStart, column, values, active);
+    // Rows that read unknowns not active, which they read where they are.
+    expect(Array.from(active.keys()).some((u) => active[u] && column.subarray(rowStart[u], rowStart[u + 1]).some((c) => !active[c]))).toBe(true);
+    const system = kernel.symmetric(diag, rowStart, column, values, active, Float32Array.from({ length: 3 * all }, rand));
     try {
-      for (const [first, second] of [
-        [b, b2],
-        [b2, b],
-      ]) {
-        const [x, x2, was, was2] = Array.from({ length: 4 }, () => new Float64Array(n + apart));
-        system.solveBoth(first, x, second, x2, 40);
-        const steps = symmetricAsItWas(diag, rowStart, column, values, active, first, was, 40);
-        const steps2 = symmetricAsItWas(diag, rowStart, column, values, active, second, was2, 40);
-        expect([steps, steps2].sort((p, q) => p - q)).toEqual([1, 40]);
-        expect(bytesOf(x)).toEqual(bytesOf(was));
-        expect(bytesOf(x2)).toEqual(bytesOf(was2));
+      for (let solve = 0; solve < 3; solve++) {
+        const [b, b2, x, x2] = sides(all);
+        const [want, want2] = [solvedDensely(diag, rowStart, column, values, active, b, x), solvedDensely(diag, rowStart, column, values, active, b2, x2)];
+        system.solveBoth(b, x, b2, x2);
+        for (const [got, wanted] of [
+          [x, want],
+          [x2, want2],
+        ])
+          for (let u = 0; u < all; u++) {
+            if (active[u]) expect(Math.abs(got[u] - wanted[u])).toBeLessThan(1e-12);
+            else expect(got[u]).toBe(wanted[u]);
+          }
       }
     } finally {
       system.free();
     }
+  });
+
+  it("solves each of two right-hand sides side by side as it would the other, to the last bit", () => {
+    const n = 151;
+    const { diag, rowStart, column, value: values, active } = madeUpSymmetric(n);
+    const system = kernel.symmetric(diag, rowStart, column, values, active, Float32Array.from({ length: 3 * n }, rand));
+    try {
+      const [b, b2, x, x2] = sides(n);
+      const [y, y2] = [x2.slice(), x.slice()];
+      system.solveBoth(b, x, b2, x2);
+      system.solveBoth(b2, y, b, y2);
+      expect(bytesOf(x)).toEqual(bytesOf(y2));
+      expect(bytesOf(x2)).toEqual(bytesOf(y));
+    } finally {
+      system.free();
+    }
+  });
+
+  it("solves exactly wherever the unknowns are: all in one place, or nowhere", () => {
+    const n = 151;
+    const { diag, rowStart, column, value: values, active } = madeUpSymmetric(n);
+    for (const position of [new Float32Array(3 * n), new Float32Array(3 * n).fill(NaN)]) {
+      const system = kernel.symmetric(diag, rowStart, column, values, active, position);
+      try {
+        const [b, b2, x, x2] = sides(n);
+        const want = solvedDensely(diag, rowStart, column, values, active, b, x);
+        system.solveBoth(b, x, b2, x2);
+        for (let u = 0; u < n; u++) expect(Math.abs(x[u] - want[u])).toBeLessThan(1e-12);
+      } finally {
+        system.free();
+      }
+    }
+  });
+
+  it("orders the unknowns by where they are, which keeps the factor small: a grid's, a fraction of what its rows' own order makes", () => {
+    const side = 60, n = side * side;
+    const { diag, rowStart, column, value: values, active, position } = grid(side);
+    // Taken in the order of its rows, a grid fills in each row's band, side unknowns wide: 214,170 entries. Cut only
+    // between its rows, as it would be were the unknowns all in one place, it fills in a third more.
+    const banded = n * side - (side * (side + 1)) / 2;
+    const system = kernel.symmetric(diag, rowStart, column, values, active, position);
+    try {
+      expect(system.fill()).toBeLessThan(banded / 2);
+      // Solved exactly: what is left of b once A x is taken from it is rounding.
+      const [b, b2, x, x2] = sides(n);
+      system.solveBoth(b, x, b2, x2);
+      for (let u = 0; u < n; u++) {
+        let left = b[u] - diag[u] * x[u];
+        for (let e = rowStart[u]; e < rowStart[u + 1]; e++) left -= values[e] * x[column[e]];
+        expect(Math.abs(left)).toBeLessThan(1e-11);
+      }
+    } finally {
+      system.free();
+    }
+  });
+
+  it("refuses a system not positive definite, gives it back, and goes on to the next", () => {
+    const { k, freed } = counted();
+    const twos = () => k.symmetric(Float64Array.of(1, 1), Int32Array.of(0, 1, 2), Int32Array.of(1, 0), Float64Array.of(2, 2), Uint8Array.of(1, 1), new Float32Array(6));
+    expect(twos).toThrow(NotPositiveDefinite);
+    // An active unknown with nothing on its diagonal, and nothing else: none either.
+    expect(() => k.symmetric(Float64Array.of(1, 0), Int32Array.of(0, 0, 0), new Int32Array(0), new Float64Array(0), Uint8Array.of(1, 1), new Float32Array(6))).toThrow(NotPositiveDefinite);
+    expect(freed).toHaveLength(2);
+    const system = k.symmetric(Float64Array.of(2, 2), Int32Array.of(0, 1, 2), Int32Array.of(1, 0), Float64Array.of(1, 1), Uint8Array.of(1, 1), new Float32Array(6));
+    const [x, x2] = [new Float64Array(2), new Float64Array(2)];
+    system.solveBoth(Float64Array.of(3, 3), x, Float64Array.of(1, -1), x2);
+    expect([...x, ...x2].map((v) => +v.toFixed(12))).toEqual([1, 1, 1, -1]);
+    system.free();
+  });
+
+  it("solves nothing with a system not factored, and says so", () => {
+    const k = instance().exports as unknown as Exports;
+    // Nothing on its diagonal: not positive definite until laid out again.
+    const s = k.symNew(2, 0);
+    new Uint8Array(k.memory.buffer, k.symActive(s), 2).set([1, 1]);
+    const at = k.alloc(32 * 2);
+    const was = [1, 1, 5, 6, 1, 1, 7, 8];
+    new Float64Array(k.memory.buffer, at, 8).set(was);
+    const solved = () => k.symSolve2(s, at, at + 16, at + 32, at + 48);
+    // Never factored, then factored and refused: x and x2 as they were.
+    expect(solved()).toBe(0);
+    expect(k.symFactor(s)).toBe(0);
+    expect(solved()).toBe(0);
+    expect([...new Float64Array(k.memory.buffer, at, 8)]).toEqual(was);
+    // Laid out again, positive definite, and factored: solved.
+    new Float64Array(k.memory.buffer, k.symDiag(s), 2).set([2, 4]);
+    expect(k.symFactor(s)).toBe(1);
+    expect(solved()).toBe(1);
+    expect([...new Float64Array(k.memory.buffer, at, 8)]).toEqual([1, 1, 0.5, 0.25, 1, 1, 0.5, 0.25]);
+    k.symFree(s);
+  });
+
+  it("factored again, solves the system as it is laid out then", () => {
+    const n = 151;
+    const { diag, rowStart, column, value: values, active } = madeUpSymmetric(n);
+    const k = instance().exports as unknown as Exports;
+    const s = k.symNew(n, column.length);
+    new Float64Array(k.memory.buffer, k.symDiag(s), n).set(diag);
+    new Uint32Array(k.memory.buffer, k.symStart(s), n + 1).set(rowStart);
+    new Uint32Array(k.memory.buffer, k.symColumn(s), column.length).set(column);
+    new Float64Array(k.memory.buffer, k.symValue(s), column.length).set(values);
+    new Uint8Array(k.memory.buffer, k.symActive(s), n).set(active);
+    new Float32Array(k.memory.buffer, k.symPosition(s), 3 * n).set(Float32Array.from({ length: 3 * n }, rand));
+    expect(k.symFactor(s)).toBe(1);
+    // Every entry halved, and the diagonal doubled: another system, as positive definite.
+    const halved = values.map((v) => v / 2), doubled = diag.map((d) => 2 * d);
+    new Float64Array(k.memory.buffer, k.symValue(s), column.length).set(halved);
+    new Float64Array(k.memory.buffer, k.symDiag(s), n).set(doubled);
+    expect(k.symFactor(s)).toBe(1);
+    const [b, b2, x, x2] = sides(n);
+    const want = solvedDensely(doubled, rowStart, column, halved, active, b, x);
+    const at = k.alloc(32 * n);
+    new Float64Array(k.memory.buffer, at, 4 * n).set([...b, ...x, ...b2, ...x2]);
+    k.symSolve2(s, at, at + 8 * n, at + 16 * n, at + 24 * n);
+    const got = new Float64Array(k.memory.buffer, at + 8 * n, n);
+    for (let u = 0; u < n; u++) expect(Math.abs(got[u] - want[u])).toBeLessThan(1e-12);
+    k.symFree(s);
   });
 });
 
@@ -375,15 +476,17 @@ describe("the solvers, on matrices laid out wrong", () => {
   it("refuse a matrix that reaches past its columns, as an index out of range did", () => {
     // Each in a kernel of its own: one stopped part way through is not to be used again.
     expect(() => kernelOf(instance()).leastSquares({ start: [0, 1], column: [0, 2], value: [1, 1], rhs: [1, 1] }, new Float64Array(2), 1e-12, 10, 0)).toThrow();
-    const past = kernelOf(instance()).symmetric(Float64Array.of(2, 2), Int32Array.of(0, 1, 1), Int32Array.of(2), Float64Array.of(-1), Uint8Array.of(1, 1));
-    expect(() => past.solve(Float64Array.of(1, 1), new Float64Array(2), 5)).toThrow();
-    const pastBoth = kernelOf(instance()).symmetric(Float64Array.of(2, 2), Int32Array.of(0, 1, 1), Int32Array.of(2), Float64Array.of(-1), Uint8Array.of(1, 1));
-    expect(() => pastBoth.solveBoth(Float64Array.of(1, 1), new Float64Array(2), Float64Array.of(1, 1), new Float64Array(2), 5)).toThrow();
+    expect(() => kernelOf(instance()).symmetric(Float64Array.of(2, 2), Int32Array.of(0, 1, 1), Int32Array.of(2), Float64Array.of(-1), Uint8Array.of(1, 1), new Float32Array(6))).toThrow();
   });
 
   it("refuse rows out of order, which they once read as a row of nothing, and now would read past the matrix", () => {
-    const outOfOrder = kernelOf(instance()).symmetric(Float64Array.of(2, 2), Int32Array.of(0, 1, 0), Int32Array.of(1), Float64Array.of(-1), Uint8Array.of(1, 1));
-    expect(() => outOfOrder.solve(Float64Array.of(1, 1), new Float64Array(2), 5)).toThrow();
+    expect(() => kernelOf(instance()).symmetric(Float64Array.of(2, 2), Int32Array.of(0, 1, 0), Int32Array.of(1), Float64Array.of(-1), Uint8Array.of(1, 1), new Float32Array(6))).toThrow();
+  });
+
+  it("give back a system stopped as it is factored, which the caller never has to give back", () => {
+    const { k, freed } = counted();
+    expect(() => k.symmetric(Float64Array.of(2, 2), Int32Array.of(0, 1, 1), Int32Array.of(2), Float64Array.of(-1), Uint8Array.of(1, 1), new Float32Array(6))).toThrow(WebAssembly.RuntimeError);
+    expect(freed).toHaveLength(1);
   });
 
   it("read A once, as the solve begins, and make A^T A afresh once A has been handed out to be laid out", () => {
