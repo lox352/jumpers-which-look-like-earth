@@ -81,7 +81,7 @@ function Knit({ first }: { first: Project }) {
 
   // Its yarns as pinned when it was cast on; pinned now, where they were not (opened from its link) or no longer fit its knitting - once its map is laid, not the stand-in while it is worked out.
   const pinned = useMemo(() => (knitted ? unpin(p.pinned, knitted.stitchCount) : undefined), [knitted, p.pinned]);
-  const total = knitted ? knitted.built.stitches.length - 1 : undefined;
+  const total = knitted?.total;
   const made = laid && fresh && knitted && fresh.length === knitted.stitchCount ? fresh : undefined;
   useEffect(() => {
     if (!made) return;
