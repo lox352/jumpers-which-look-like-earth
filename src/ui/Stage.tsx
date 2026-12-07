@@ -108,7 +108,7 @@ export function Stage({ knitted, yarnOf, colours, palette, mode, earth, onTurn, 
     key.position.set(-0.5, 0.8, 1);
     camera.add(key);
     scene.add(camera);
-    const state = { renderer, scene, camera, target: new THREE.Vector3(), centre: new THREE.Vector3(), radius: 60, framed: false, yaw: 0, pitch: 6 * DEG, zoom: 1, dirty: true, place: () => {} };
+    const state: NonNullable<typeof three.current> = { renderer, scene, camera, target: new THREE.Vector3(), centre: new THREE.Vector3(), radius: 60, framed: false, yaw: 0, pitch: 6 * DEG, zoom: 1, dirty: true, place: () => {} };
     three.current = state;
 
     const place = () => {
