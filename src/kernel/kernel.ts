@@ -70,12 +70,33 @@ export const kernelOf = (instance: WebAssembly.Instance) => {
   };
   const bytes = () => k.memory.buffer;
 
-  /** Each of n points' yarns, the Earth turned by m: the point of the Earth under each direction (three numbers a point) looked up in the globe. */
+  // The globes dyed against, each copied into the kernel's memory once: a globe is never changed once made (see
+  // src/earth/globe.ts), and dye runs every frame of a drag. The last few kept, the oldest given back first.
+  const globes = new Map<Uint8Array, number>();
+  const globeAt = (cells: Uint8Array) => {
+    let at = globes.get(cells);
+    if (at === undefined) {
+      if (globes.size >= 4) {
+        const [old, oldAt] = globes.entries().next().value!;
+        k.free(oldAt, old.length);
+        globes.delete(old);
+      }
+      at = k.alloc(cells.length);
+      new Uint8Array(bytes(), at, cells.length).set(cells);
+      globes.set(cells, at);
+    }
+    return at;
+  };
+
+  /**
+   * Each of n points' yarns, the Earth turned by m: the point of the Earth under each direction (three numbers a
+   * point) looked up in the globe, which must not be changed once given.
+   */
   const dye = (dir: Float32Array, n: number, m: ArrayLike<number>, cells: Uint8Array, out: Uint8Array) => {
-    const [pDir, pM, pCells, pOut] = layout(12 * n, 72, cells.length, n);
+    const pCells = globeAt(cells);
+    const [pDir, pM, pOut] = layout(12 * n, 72, n);
     new Float32Array(bytes(), pDir, 3 * n).set(dir.subarray(0, 3 * n));
     new Float64Array(bytes(), pM, 9).set(m);
-    new Uint8Array(bytes(), pCells, cells.length).set(cells);
     k.dye(pDir, n, pM, pCells, pOut);
     out.set(new Uint8Array(bytes(), pOut, n));
     return out;

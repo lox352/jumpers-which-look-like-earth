@@ -67,7 +67,7 @@ export const linkPage = (link: Link, { site, name, here }: Site, sendOn: boolean
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="${CARD.width}">
 <meta property="og:image:height" content="${CARD.height}">
-<meta property="og:image:alt" content="${escape(`${link.title}: the jumper from the front and the back`)}">
+<meta property="og:image:alt" content="${escape(`${link.title}: the jumper from the front`)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="${escape(link.card)}">
 <meta name="description" content="${escape(link.about)}">

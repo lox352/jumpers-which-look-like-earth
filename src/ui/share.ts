@@ -18,8 +18,15 @@ const maker = (): string | undefined => {
   return location.hostname === "jumpers.whichlooklike.earth" ? "https://share.whichlooklike.earth" : undefined;
 };
 
-/** The link to a design, from its hash (see toHash): the link maker's, or the site's own where there is none. */
+/** The longest design the link maker reads (looksLikeDesign in share/src/design.ts): yarns named at length in some scripts are longer. */
+const LONGEST = 1500;
+
+/**
+ * The link to a design, from its hash (see toHash): the link maker's, or the
+ * site's own where there is none, or the design is too long for it.
+ */
 export const shareLink = (hash: string): string => {
   const origin = maker();
-  return origin ? `${origin}/${hash.replace(/^#/, "")}` : `${location.origin}${location.pathname}${hash}`;
+  const design = hash.replace(/^#/, "");
+  return origin && design.length <= LONGEST ? `${origin}/${design}` : `${location.origin}${location.pathname}${hash}`;
 };

@@ -207,35 +207,39 @@ export const even = (g: Garment, options: EvenOptions = {}): Float32Array => {
   const lon = start.lon.slice(), h = start.z.slice();
   const rounds = options.rounds ?? ROUNDS;
   const bl = new Float64Array(n), bh = new Float64Array(n);
-  for (let round = 0; round < rounds; round++) {
-    for (let s = 0; s < n; s++) { bl[s] = active[s] ? pull * start.lon[s] : 0; bh[s] = active[s] ? pull * start.z[s] : 0; }
-    for (let t = 0; t < T; t++) {
-      if (!weight[t]) continue;
-      const J = jacobian(lon, h, t);
-      // In the sky's own east and north at the triangle's latitude, the nearest turn to how the map lays it, at the even scale.
-      const zc = unfold((h[tris[3 * t]] + h[tris[3 * t + 1]] + h[tris[3 * t + 2]]) / 3);
-      const cos = Math.max(0.08, Math.sqrt(Math.max(0, 1 - zc * zc)));
-      const S = [J[0] * cos, J[1] * cos, (J[2] / cos) * sign, (J[3] / cos) * sign];
-      const angle = Math.atan2(S[2] - S[1], S[0] + S[3]);
-      const c = scale * Math.cos(angle), sn = scale * Math.sin(angle);
-      // Back into the plane's longitude and height.
-      const tl = [c / cos, -sn / cos], th = [sn * cos * sign, c * cos * sign];
-      for (let j = 0; j < 3; j++) {
-        const s = tris[3 * t + j], gx = grad[6 * t + 2 * j], gy = grad[6 * t + 2 * j + 1];
-        bl[s] += weight[t] * (gx * tl[0] + gy * tl[1]);
-        bh[s] += weight[t] * (gx * th[0] + gy * th[1]);
-        // The whole turn across the back marker, carried to the right-hand side.
-        for (let k = 0; k < 3; k++) {
-          const o = turns[3 * t + k];
-          if (o) bl[s] -= weight[t] * (gx * grad[6 * t + 2 * k] + gy * grad[6 * t + 2 * k + 1]) * o;
+  // The system given back however the fit ends: it is in the kernel's memory, not the page's.
+  try {
+    for (let round = 0; round < rounds; round++) {
+      for (let s = 0; s < n; s++) { bl[s] = active[s] ? pull * start.lon[s] : 0; bh[s] = active[s] ? pull * start.z[s] : 0; }
+      for (let t = 0; t < T; t++) {
+        if (!weight[t]) continue;
+        const J = jacobian(lon, h, t);
+        // In the sky's own east and north at the triangle's latitude, the nearest turn to how the map lays it, at the even scale.
+        const zc = unfold((h[tris[3 * t]] + h[tris[3 * t + 1]] + h[tris[3 * t + 2]]) / 3);
+        const cos = Math.max(0.08, Math.sqrt(Math.max(0, 1 - zc * zc)));
+        const S = [J[0] * cos, J[1] * cos, (J[2] / cos) * sign, (J[3] / cos) * sign];
+        const angle = Math.atan2(S[2] - S[1], S[0] + S[3]);
+        const c = scale * Math.cos(angle), sn = scale * Math.sin(angle);
+        // Back into the plane's longitude and height.
+        const tl = [c / cos, -sn / cos], th = [sn * cos * sign, c * cos * sign];
+        for (let j = 0; j < 3; j++) {
+          const s = tris[3 * t + j], gx = grad[6 * t + 2 * j], gy = grad[6 * t + 2 * j + 1];
+          bl[s] += weight[t] * (gx * tl[0] + gy * tl[1]);
+          bh[s] += weight[t] * (gx * th[0] + gy * th[1]);
+          // The whole turn across the back marker, carried to the right-hand side.
+          for (let k = 0; k < 3; k++) {
+            const o = turns[3 * t + k];
+            if (o) bl[s] -= weight[t] * (gx * grad[6 * t + 2 * k] + gy * grad[6 * t + 2 * k + 1]) * o;
+          }
         }
       }
+      solve(bl, lon);
+      solve(bh, h);
+      options.onProgress?.(0.02 + (0.96 * (round + 1)) / rounds);
     }
-    solve(bl, lon);
-    solve(bh, h);
-    options.onProgress?.(0.02 + (0.96 * (round + 1)) / rounds);
+  } finally {
+    system.free();
   }
-  system.free();
 
   // Onto the sphere; past a pole, over it to the other side.
   const directions = new Float32Array(n * 3);

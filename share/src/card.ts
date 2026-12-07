@@ -63,6 +63,14 @@ export interface Common {
   largestRest: number;
 }
 
+/**
+ * How this draws a card, beyond the kernel and the shapes, which have
+ * versions of their own: the palette, the layout. Each card is kept at the
+ * edge for a year under all three, so raise this with any change here to
+ * how a card looks, or the cards drawn before it go on being served.
+ */
+export const DRAWING = 1;
+
 const align = (at: number) => (at + 15) & ~15;
 
 /**

@@ -26,7 +26,7 @@ import cubePlain from "../data/cube-plain.bin";
 import cubeI from "../data/cube-i.bin";
 import cubeX from "../data/cube-x.bin";
 import cubeIX from "../data/cube-ix.bin";
-import { Slots, Space, drawCard, readRest, readShape, warmUp, type Common, type Kernel } from "./card";
+import { DRAWING, Slots, Space, drawCard, readRest, readShape, warmUp, type Common, type Kernel } from "./card";
 import { cardOf, cellsOf, looksLikeDesign, mapOf, readDesign, shapeOf, words, type Design } from "./design";
 import { isReader, linkPage } from "./parts";
 
@@ -97,8 +97,8 @@ const HTML = { "Content-Type": "text/html; charset=utf-8" };
 /** A link's card: from the edge's cache, or drawn and kept there. */
 const card = async (request: Request, path: string, env: Env, ctx: ExecutionContext): Promise<Response> => {
   const d = readDesign(path);
-  // One card for every link to the same jumper, kept under the shapes it was drawn from and the kernel that drew it.
-  const key = new Request(`${env.HERE}/card/${cardOf(d)}.jpg?v=${c.version}.${kernelBuilt.version}`);
+  // One card for every link to the same jumper, kept under the shapes it was drawn from, the kernel that drew it and how card.ts drew it.
+  const key = new Request(`${env.HERE}/card/${cardOf(d)}.jpg?v=${c.version}.${kernelBuilt.version}.${DRAWING}`);
   const cache = caches.default;
   const hit = await cache.match(key);
   if (hit) return request.method === "HEAD" ? new Response(null, hit) : hit;
@@ -146,6 +146,8 @@ export default {
     if (looksLikeDesign(path)) return page(request, path, env);
     // The site's own icon, for what shows one beside a link's preview.
     if (/^favicon\.(ico|svg)$/.test(path)) return Response.redirect(`${env.SITE}/favicon.svg`, 301);
+    // A design too long to read for its preview - its yarns named at length - is still the design: sent on to it.
+    if (/^(round|fitted|raglan)\//.test(path)) return Response.redirect(`${env.SITE}/#${path}`, 302);
     return Response.redirect(`${env.SITE}/`, 302);
   },
 };
