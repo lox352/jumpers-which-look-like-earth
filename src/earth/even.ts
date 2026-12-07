@@ -1,4 +1,4 @@
-import { fabricTriangles, fromTheKnitting } from "./conformal";
+import { cutTriangles, fromTheKnitting, inPlane } from "./conformal";
 import { kernel } from "../kernel/site";
 import { type Garment, Kind, Piece } from "./garment";
 import { transferShape } from "./transfer";
@@ -114,39 +114,23 @@ export const even = (g: Garment, options: EvenOptions = {}): Float32Array => {
   options.onProgress?.(0.02);
 
   // The triangles, cut as the conformal fit cuts them, the longitude's whole turn across the back marker as offsets.
-  const along = new Float64Array(n);
-  for (const r of g.rounds) for (let k = 0; k < r.length; k++) along[r.start + k] = k / r.length;
-  const all = fabricTriangles(g);
-  const tris: number[] = [], turns: number[] = [];
-  for (let t = 0; t < all.length; t += 3) {
-    const v = [all[t], all[t + 1], all[t + 2]];
-    const sleeve = v.filter((s) => isSleeve(g.piece[s]));
-    if (sleeve.length && v.some((s) => g.piece[s] === Piece.Body)) continue;
-    if (sleeve.length) { const f = sleeve.map((s) => along[s]); if (Math.max(...f) - Math.min(...f) > 0.5) continue; }
-    const turn = [0, 0, 0];
-    const lons = v.filter((s) => !isSleeve(g.piece[s])).map((s) => start.lon[s]);
-    if (lons.length && Math.max(...lons) - Math.min(...lons) > Math.PI) v.forEach((s, i) => { if (!isSleeve(g.piece[s]) && start.lon[s] < 0) turn[i] = 2 * Math.PI; });
-    tris.push(...v); turns.push(...turn);
-  }
+  const { tris, turns } = cutTriangles(g, start.lon);
   const T = tris.length / 3;
 
   // Each triangle in its own plane as it hangs: its corners' gradients, and its weight.
   const grad = new Float64Array(T * 6), weight = new Float64Array(T);
   const cell = g.stitchCm * g.rowCm;
   let fabricArea = 0;
+  const flat = new Float64Array(8);
   for (let t = 0; t < T; t++) {
-    const q = [0, 1, 2].map((j) => { const s = tris[3 * t + j]; return [p[3 * s], p[3 * s + 1], p[3 * s + 2]]; });
-    const e1 = [0, 1, 2].map((k) => q[1][k] - q[0][k]), e2 = [0, 1, 2].map((k) => q[2][k] - q[0][k]);
-    const nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-    const twice = Math.hypot(...nn), l1 = Math.hypot(...e1);
+    inPlane(p, tris[3 * t], tris[3 * t + 1], tris[3 * t + 2], flat);
+    const twice = flat[0], l1 = flat[1];
     if (twice < 1e-6 || l1 < 1e-6) continue;
-    const X = e1.map((x) => x / l1);
-    const Y = [nn[1] * X[2] - nn[2] * X[1], nn[2] * X[0] - nn[0] * X[2], nn[0] * X[1] - nn[1] * X[0]].map((x) => x / twice);
-    const xy = q.map((pt) => { const w = [0, 1, 2].map((k) => pt[k] - q[0][k]); return [w[0] * X[0] + w[1] * X[1] + w[2] * X[2], w[0] * Y[0] + w[1] * Y[1] + w[2] * Y[2]]; });
     for (let j = 0; j < 3; j++) {
-      const a = xy[(j + 1) % 3], b = xy[(j + 2) % 3];
-      grad[6 * t + 2 * j] = -(b[1] - a[1]) / twice;
-      grad[6 * t + 2 * j + 1] = (b[0] - a[0]) / twice;
+      // From the corner after it to the one after that.
+      const a = 2 + 2 * ((j + 1) % 3), b = 2 + 2 * ((j + 2) % 3);
+      grad[6 * t + 2 * j] = -(flat[b + 1] - flat[a + 1]) / twice;
+      grad[6 * t + 2 * j + 1] = (flat[b] - flat[a]) / twice;
     }
     // A sliver weighs as a sixth of a stitch, or the fit leans on it.
     weight[t] = Math.max(twice / 2, cell / 6);
@@ -167,29 +151,59 @@ export const even = (g: Garment, options: EvenOptions = {}): Float32Array => {
   // The system, the same for longitude and height: each triangle's gradient against its target, and the pull.
   const pull = PULL * cell;
   const diag = new Float64Array(n);
-  const off = new Map<number, number>();
+  // Off the diagonal, each term by its row, in the order the triangles give them: counted, then laid out.
+  const rowStart = new Int32Array(n + 1);
+  for (let t = 0; t < T; t++) {
+    if (!weight[t]) continue;
+    for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) if (tris[3 * t + j] !== tris[3 * t + k]) rowStart[tris[3 * t + j] + 1]++;
+  }
+  for (let i = 0; i < n; i++) rowStart[i + 1] += rowStart[i];
+  const at = rowStart.slice(0, n), termColumn = new Int32Array(rowStart[n]), term = new Float64Array(rowStart[n]);
   for (let t = 0; t < T; t++) {
     if (!weight[t]) continue;
     for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) {
       const w = weight[t] * (grad[6 * t + 2 * j] * grad[6 * t + 2 * k] + grad[6 * t + 2 * j + 1] * grad[6 * t + 2 * k + 1]);
       const a = tris[3 * t + j], b = tris[3 * t + k];
       if (a === b) diag[a] += w;
-      else off.set(a * n + b, (off.get(a * n + b) ?? 0) + w);
+      else {
+        termColumn[at[a]] = b;
+        term[at[a]++] = w;
+      }
     }
   }
+  // Each row's terms in order of their columns, a column's in the order they came, and added up in that order.
+  const col = new Int32Array(rowStart[n]), val = new Float64Array(rowStart[n]);
+  let entries = 0;
+  for (let i = 0; i < n; i++) {
+    const first = rowStart[i], end = rowStart[i + 1];
+    rowStart[i] = entries;
+    for (let k = first + 1; k < end; k++) {
+      const c = termColumn[k], w = term[k];
+      let to = k;
+      for (; to > first && termColumn[to - 1] > c; to--) {
+        termColumn[to] = termColumn[to - 1];
+        term[to] = term[to - 1];
+      }
+      termColumn[to] = c;
+      term[to] = w;
+    }
+    for (let k = first; k < end; k++) {
+      if (k === first || termColumn[k] !== termColumn[k - 1]) {
+        col[entries] = termColumn[k];
+        val[entries++] = 0;
+      }
+      val[entries - 1] += term[k];
+    }
+  }
+  rowStart[n] = entries;
   const active = new Uint8Array(n);
   for (const s of tris) active[s] = 1;
   for (let s = 0; s < n; s++) if (active[s]) diag[s] += pull;
-  const rowStart = new Int32Array(n + 1);
-  const entries = [...off.entries()].sort((x, y) => x[0] - y[0]);
-  for (const [k] of entries) rowStart[Math.floor(k / n) + 1]++;
-  for (let i = 0; i < n; i++) rowStart[i + 1] += rowStart[i];
-  const col = Int32Array.from(entries, ([k]) => k % n), val = Float64Array.from(entries, ([, w]) => w);
   // Solved by the kernel (kernel/src/solve.rs), the same sums in the same order: the same matrix for the longitude and the height.
-  const system = kernel.symmetric(diag, rowStart, col, val, active);
-  const solve = (b: Float64Array, x: Float64Array) => system.solve(b, x, STEPS);
+  const system = kernel.symmetric(diag, rowStart, col.subarray(0, entries), val.subarray(0, entries), active);
 
-  // How the map lays a triangle: the gradients of its longitude and height across it.
+  // How the map lays a triangle: the gradients of its longitude and height across it, to `J`.
+  const J = new Float64Array(4);
   const jacobian = (lon: Float64Array, h: Float64Array, t: number) => {
     let a = 0, b = 0, c = 0, e = 0;
     for (let j = 0; j < 3; j++) {
@@ -197,11 +211,11 @@ export const even = (g: Garment, options: EvenOptions = {}): Float32Array => {
       const l = lon[s] + turns[3 * t + j];
       a += l * gx; b += l * gy; c += h[s] * gx; e += h[s] * gy;
     }
-    return [a, b, c, e];
+    J[0] = a; J[1] = b; J[2] = c; J[3] = e;
   };
   // Which way round 1 lays the triangles, so the fit turns them and never flips them.
   let agree = 0;
-  for (let t = 0; t < T; t++) if (weight[t]) { const J = jacobian(start.lon, start.z, t); agree += J[0] * J[3] - J[1] * J[2] > 0 ? 1 : -1; }
+  for (let t = 0; t < T; t++) if (weight[t]) { jacobian(start.lon, start.z, t); agree += J[0] * J[3] - J[1] * J[2] > 0 ? 1 : -1; }
   const sign = agree >= 0 ? 1 : -1;
 
   const lon = start.lon.slice(), h = start.z.slice();
@@ -212,29 +226,29 @@ export const even = (g: Garment, options: EvenOptions = {}): Float32Array => {
     for (let round = 0; round < rounds; round++) {
       for (let s = 0; s < n; s++) { bl[s] = active[s] ? pull * start.lon[s] : 0; bh[s] = active[s] ? pull * start.z[s] : 0; }
       for (let t = 0; t < T; t++) {
-        if (!weight[t]) continue;
-        const J = jacobian(lon, h, t);
+        const wt = weight[t];
+        if (!wt) continue;
+        jacobian(lon, h, t);
         // In the sky's own east and north at the triangle's latitude, the nearest turn to how the map lays it, at the even scale.
         const zc = unfold((h[tris[3 * t]] + h[tris[3 * t + 1]] + h[tris[3 * t + 2]]) / 3);
         const cos = Math.max(0.08, Math.sqrt(Math.max(0, 1 - zc * zc)));
-        const S = [J[0] * cos, J[1] * cos, (J[2] / cos) * sign, (J[3] / cos) * sign];
-        const angle = Math.atan2(S[2] - S[1], S[0] + S[3]);
+        const S0 = J[0] * cos, S1 = J[1] * cos, S2 = (J[2] / cos) * sign, S3 = (J[3] / cos) * sign;
+        const angle = Math.atan2(S2 - S1, S0 + S3);
         const c = scale * Math.cos(angle), sn = scale * Math.sin(angle);
         // Back into the plane's longitude and height.
-        const tl = [c / cos, -sn / cos], th = [sn * cos * sign, c * cos * sign];
+        const tl0 = c / cos, tl1 = -sn / cos, th0 = sn * cos * sign, th1 = c * cos * sign;
         for (let j = 0; j < 3; j++) {
           const s = tris[3 * t + j], gx = grad[6 * t + 2 * j], gy = grad[6 * t + 2 * j + 1];
-          bl[s] += weight[t] * (gx * tl[0] + gy * tl[1]);
-          bh[s] += weight[t] * (gx * th[0] + gy * th[1]);
+          bl[s] += wt * (gx * tl0 + gy * tl1);
+          bh[s] += wt * (gx * th0 + gy * th1);
           // The whole turn across the back marker, carried to the right-hand side.
           for (let k = 0; k < 3; k++) {
             const o = turns[3 * t + k];
-            if (o) bl[s] -= weight[t] * (gx * grad[6 * t + 2 * k] + gy * grad[6 * t + 2 * k + 1]) * o;
+            if (o) bl[s] -= wt * (gx * grad[6 * t + 2 * k] + gy * grad[6 * t + 2 * k + 1]) * o;
           }
         }
       }
-      solve(bl, lon);
-      solve(bh, h);
+      system.solveBoth(bl, lon, bh, h, STEPS);
       options.onProgress?.(0.02 + (0.96 * (round + 1)) / rounds);
     }
   } finally {
@@ -261,5 +275,5 @@ export const even = (g: Garment, options: EvenOptions = {}): Float32Array => {
 /** A height past a pole, over it: as far down the other side. */
 const unfold = (h: number) => (h > 1 ? 2 - h : h < -1 ? -2 - h : h);
 
-const sleeveTriangle = (g: Garment, tris: number[], t: number) =>
+const sleeveTriangle = (g: Garment, tris: Int32Array, t: number) =>
   isSleeve(g.piece[tris[3 * t]]) || isSleeve(g.piece[tris[3 * t + 1]]) || isSleeve(g.piece[tris[3 * t + 2]]);

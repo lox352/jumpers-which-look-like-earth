@@ -106,7 +106,7 @@ round the outside of the arm and back, mirrored, with no edge anywhere - or
 has a **seam** there, where its rounds begin (`src/earth/fold.ts`). Both
 are worked out on the jumper as it hangs on the body (`experiments/settle`),
 at a coarse tension and carried back stitch by stitch, in the worker, a
-second or two the first time each is asked for (`src/earth/maps.ts`). The
+second or so the first time each is asked for (`src/earth/maps.ts`). The
 space site's maps read a jumper its own way, as rounds of stitches each
 numbered on from the round's first; `src/earth/garment.ts` lays this site's
 knitting out so. The ribs are left out of the maps, as the space site knits

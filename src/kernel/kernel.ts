@@ -35,6 +35,7 @@ export interface Exports {
   symValue(s: number): number;
   symActive(s: number): number;
   symSolve(s: number, b: number, x: number, steps: number): void;
+  symSolve2(s: number, b: number, x: number, b2: number, x2: number, steps: number): void;
   symFree(s: number): void;
   yarnsNew(n: number, rounds: number, h: number, ribs: number): number;
   yarnsPart(p: number, which: number): number;
@@ -158,11 +159,13 @@ export const kernelOf = (instance: WebAssembly.Instance) => {
   };
 
   /**
-   * min |A x - rhs| by conjugate gradients on the normal equations, from x
-   * as given, until the gradient, squared, is `tolerance` of where it
-   * started or `most` steps are taken; `onStep` told how far it has got
-   * after each step whose count before it is a multiple of `every`. x is
-   * left where it ends; the steps taken are returned.
+   * min |A x - rhs| by conjugate gradients on the normal equations,
+   * preconditioned by SSOR (kernel/src/solve.rs), from x as given, until
+   * the gradient, squared, is `tolerance` of where it started or `most`
+   * steps are taken. The gradient is measured every `every` steps, and
+   * `onStep` told it each time; for 0, it is measured every step and
+   * `onStep` never told. x is left where it ends; the steps taken are
+   * returned.
    */
   const leastSquares = (rows: Rows, x: Float64Array, tolerance: number, most: number, every: number, onStep?: (gamma: number, gamma0: number) => void) => {
     const m = rows.rhs.length;
@@ -209,6 +212,17 @@ export const kernelOf = (instance: WebAssembly.Instance) => {
         new Float64Array(bytes(), px, n).set(x);
         k.symSolve(s, pb, px, steps);
         x.set(new Float64Array(bytes(), px, n));
+      },
+      /** x against b and x2 against b2, side by side: each as `solve` would leave it, the matrix read once a step for both. */
+      solveBoth: (b: Float64Array, x: Float64Array, b2: Float64Array, x2: Float64Array, steps: number) => {
+        const [pb, px, pb2, px2] = layout(8 * n, 8 * n, 8 * n, 8 * n);
+        new Float64Array(bytes(), pb, n).set(b);
+        new Float64Array(bytes(), px, n).set(x);
+        new Float64Array(bytes(), pb2, n).set(b2);
+        new Float64Array(bytes(), px2, n).set(x2);
+        k.symSolve2(s, pb, px, pb2, px2, steps);
+        x.set(new Float64Array(bytes(), px, n));
+        x2.set(new Float64Array(bytes(), px2, n));
       },
       free: () => k.symFree(s),
     };
