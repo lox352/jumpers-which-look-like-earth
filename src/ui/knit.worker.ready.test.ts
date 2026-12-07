@@ -13,14 +13,26 @@ vi.stubGlobal("fetch", async (url: URL | string) => {
 });
 afterAll(() => vi.unstubAllGlobals());
 
-/** A worker afresh, its kernel as it finds it in a browser: still being fetched as the first messages come (src/kernel/site.ts). */
+/**
+ * A worker afresh, its kernel as it finds it in a browser: still being fetched as the first messages come, and not
+ * there to be called until it has come (src/kernel/site.ts).
+ */
 const worker = async () => {
   const kernel: { loaded?: () => void; failed?: (error: Error) => void } = {};
   vi.resetModules();
-  vi.doMock("../kernel/site", async (original) => ({
-    ...(await original<typeof import("../kernel/site")>()),
-    ready: new Promise<void>((resolve, reject) => Object.assign(kernel, { loaded: resolve, failed: reject })),
-  }));
+  vi.doMock("../kernel/site", async (original) => {
+    const real = await original<typeof import("../kernel/site")>();
+    const coming = new Promise<void>((resolve, reject) => Object.assign(kernel, { loaded: resolve, failed: reject }));
+    let come = false;
+    coming.then(() => (come = true), () => undefined);
+    return {
+      get kernel() {
+        if (!come) throw new Error("the kernel was called before it came");
+        return real.kernel;
+      },
+      ready: () => coming,
+    };
+  });
   await import("./knit.worker");
   replies.length = 0;
   const send = (data: object) => (globalThis as unknown as { onmessage: (event: { data: object }) => Promise<void> }).onmessage({ data });

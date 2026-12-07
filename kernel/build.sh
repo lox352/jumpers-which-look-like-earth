@@ -13,8 +13,9 @@ cargo build --release --quiet
 # Its own flags, in place of .cargo/config.toml's, and its own target directory, so neither build undoes the other's.
 RUSTFLAGS="-C target-feature=+bulk-memory,+nontrapping-fptoint,+simd128" \
   cargo build --release --quiet --no-default-features --features card --target-dir target/card
-cp target/wasm32-unknown-unknown/release/kernel.wasm ../src/kernel/kernel.wasm
-cp target/card/wasm32-unknown-unknown/release/kernel.wasm ../share/kernel.wasm
+# Files, not programs: copied without cargo's executable bit.
+install -m 644 target/wasm32-unknown-unknown/release/kernel.wasm ../src/kernel/kernel.wasm
+install -m 644 target/card/wasm32-unknown-unknown/release/kernel.wasm ../share/kernel.wasm
 node -e '
 const fs = require("fs");
 const bytes = fs.readFileSync("../src/kernel/kernel.wasm");

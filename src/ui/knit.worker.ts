@@ -149,7 +149,7 @@ const mapOf = async (choice: Choice, base: string, kind: Fitted, onProgress: (fr
 /** A fitted projection, for a choice: see earth/maps. A second or two, so it reports how far it has got. */
 const spread = async (id: number, choice: Choice, base: string, kind: Fitted) => {
   try {
-    await ready;
+    await ready();
     const found = await mapOf(choice, base, kind, (progress) => post({ id, spread: true, progress }));
     const seam = found.seam.slice(), folded = found.folded.slice();
     post({ id, spread: true, seam, folded }, [seam.buffer, folded.buffer]);
@@ -177,7 +177,7 @@ self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: 
   if (event.data.graph) return graph(id, choice);
   try {
     // The kernel, fetched as the worker started, waited for here rather than as it loaded (src/kernel/site.ts).
-    await ready;
+    await ready();
     const laid = await laidOut(choice, base);
     const { knitted, counts, fabric, positions, worn, centre } = laid;
     const { knitting } = knitted;
