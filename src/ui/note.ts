@@ -4,7 +4,8 @@
  * The address is never in the site: the key stands for it. The key is no
  * secret - it sends only to that one inbox, as many times as Web3Forms
  * allows in a month - so it is written here for the page to use; with
- * none, the site has no form.
+ * none, the site has no form. It is Jumpers which look like space's key
+ * too: the two sites share the inbox, and the month's allowance with it.
  */
 
 /** The site's Web3Forms access key: see above, and the README. */
@@ -13,8 +14,8 @@ const KEY = "baa77865-e74b-446f-a62d-ee8dc2fa2ca1";
 /** Who a note is from, in its email's subject and sender. */
 const SITE = "Jumpers which look like Earth";
 
-/** The key, or, while the site is worked on, one named for the purpose. */
-const key = (): string | undefined => KEY || (import.meta.env.VITE_NOTE_KEY as string | undefined) || undefined;
+/** While the site is worked on, a key named for the purpose, so its notes go elsewhere; or else the site's. */
+const key = (): string | undefined => (import.meta.env.VITE_NOTE_KEY as string | undefined) || KEY || undefined;
 
 /** Whether the site can send a note at all. */
 export const canSendNotes = (): boolean => key() !== undefined;

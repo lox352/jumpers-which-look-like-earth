@@ -344,8 +344,12 @@ after a change to how a jumper is knitted, laid out or drawn, are in
 address its access key was made for, with the link to the design or the
 knit if the box is left ticked. The address is never in the site, only the
 key (`src/ui/note.ts`), which is no secret: it sends to that one inbox and
-nowhere else. Without a key there is no form; `VITE_NOTE_KEY` gives one
-while the site is worked on.
+nowhere else. It is the same key as Jumpers which look like space's, so
+both sites' notes come to one inbox, each with its site's name in its
+subject ("A note about Jumpers which look like Earth"), and share the
+number of notes Web3Forms sends in a month. While the site is worked on,
+`VITE_NOTE_KEY` sends its notes with another key instead; with no key at
+all there is no form.
 
 ## Deploying
 
