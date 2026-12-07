@@ -66,14 +66,20 @@ The page's painter and mesh were ported so too, from the TypeScript
 and three.js they replaced: the same yarns, counts and colours, the same
 stitch matrices, backing and normals (three.js's `computeVertexNormals`,
 sum for sum, and V8's `Math.hypot`), to the last bit, on every construction
-checked (`src/kernel/page.test.ts`).
+checked (`src/kernel/page.test.ts`). The backing's colour is the one thing
+worked out elsewhere: its stitch's, darker, by its shader on the GPU, in
+single precision, so it can be a last bit off the double sum it was.
 
 ## Where the line is
 
-The kernel takes the loops over every stitch, or every corner of the mesh,
-that run on numbers fixed by a knit and are slow in TypeScript for its
-objects rather than its sums: the rules that colour it, the solvers, the
-mesh - three.js's vectors, one made for every sum - and a frame's colours.
+The kernel takes the loops over every stitch that run on numbers fixed by
+a knit and are slow in TypeScript for its objects rather than its sums: the
+rules that colour it, the solvers, the mesh - three.js's vectors, one made
+for every sum - and a frame's colours. What the GPU can do is left to it: the
+backing behind each stitch is an instance of a quad drawn in its stitch's
+colour, read from the same buffer as the stitches' own, so a frame works out
+and sends three numbers a stitch, not three for each of a quad's six corners
+as well.
 A plain loop over typed arrays is not: V8 compiles it about as well, and the
 pose's ropes, ported, were no quicker (about 110 ms a 4XL either way), so
 they stay in TypeScript, with the engine. The knitting itself - the engine, the

@@ -97,11 +97,8 @@ const idPass = (knitted: Knitted, width: number, height: number, yaw: number, sc
     rgb[i * 3 + 1] = ((id >> 8) & 255) / 255;
     rgb[i * 3 + 2] = ((id >> 16) & 255) / 255;
   }
-  // Each stitch, and the backing behind it, its number exactly.
-  const [back, stitches] = knitting.group.children as [THREE.Mesh, THREE.InstancedMesh];
+  // Each stitch, and the backing behind it, its number exactly, unlit.
   knitting.colour(rgb, { asGiven: true });
-  back.material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  stitches.material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   scene.add(knitting.group);
   const target = new THREE.WebGLRenderTarget(width * scale, height * scale, { type: THREE.UnsignedByteType, colorSpace: THREE.NoColorSpace, samples: 0 });
   const card = cardCamera(knitted, width, height, yaw);

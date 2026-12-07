@@ -89,13 +89,11 @@ describe("the counts", () => {
 });
 
 describe("a frame's colours", () => {
-  it("are each yarn's, a purl's shaded, and the backing's from its stitch, darker", () => {
+  it("are each yarn's, a purl's shaded", () => {
     const n = 2000;
-    const corners = 6000;
     const purl = Uint8Array.from({ length: n }, () => (rand() < 0.3 ? 1 : 0));
-    const owner = Int32Array.from({ length: corners }, () => Math.floor(rand() * n));
     const yarns = Uint8Array.from({ length: n }, () => Math.floor(rand() * 4));
-    const painter = kernel.colourPainter(purl, owner);
+    const painter = kernel.colourPainter(purl);
     const palette = ["#526b9b", "#515e36", "#f1f1e7", "#bba080"].map((hex) => new THREE.Color(hex));
     // As the Stage and the mesh worked them out.
     const want = new Float32Array(n * 3);
@@ -105,26 +103,15 @@ describe("a frame's colours", () => {
       want[i * 3 + 1] = palette[yarns[i]].g * shade;
       want[i * 3 + 2] = palette[yarns[i]].b * shade;
     }
-    const wantBacking = new Float32Array(corners * 3);
-    for (let q = 0; q < corners; q++) for (let c = 0; c < 3; c++) wantBacking[q * 3 + c] = want[owner[q] * 3 + c] * 0.62;
     const colours = new Float32Array(n * 3);
-    const backing = new Float32Array(corners * 3);
-    painter.colour({ yarns, palette: palette.flatMap((c) => c.toArray()) }, colours, backing);
+    painter.colour({ yarns, palette: palette.flatMap((c) => c.toArray()) }, colours);
     expect(colours).toEqual(want);
-    expect(backing).toEqual(wantBacking);
     // The same from a colour a stitch.
     const rgb = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) palette[yarns[i]].toArray(rgb, i * 3);
     colours.fill(0);
-    backing.fill(0);
-    painter.colour({ rgb }, colours, backing);
+    painter.colour({ rgb }, colours);
     expect(colours).toEqual(want);
-    expect(backing).toEqual(wantBacking);
-    // And as given, for reading stitches back from a picture: each stitch and the backing behind it exactly.
-    const ids = Float32Array.from({ length: n * 3 }, () => Math.floor(rand() * 256) / 255);
-    painter.colour({ rgb: ids, asGiven: true }, colours, backing);
-    expect(colours).toEqual(ids);
-    for (let q = 0; q < corners; q++) expect(backing.subarray(q * 3, q * 3 + 3)).toEqual(ids.subarray(owner[q] * 3, owner[q] * 3 + 3));
     painter.free();
   });
 });
@@ -226,9 +213,19 @@ describe("the knitting's mesh", () => {
     const k = { at, across: acr, up, next, below, purl, roundHeight: 0.8, cmPerUnit: 0.18 };
     const want = meshAsItWas(n, k);
     const got = kernel.mesh(n, k);
-    expect(got.backOwner).toEqual(want.backOwner);
-    expect(got.backAt).toEqual(want.backAt);
-    expect(got.backNormal).toEqual(want.backNormal);
+    // Each quad as its stitch's instance: the corners of its first triangle and the last of its second, and each
+    // triangle's normal; and nothing for a stitch with no quad. So the same triangles, in the same order.
+    const quads = want.backOwner.length / 6;
+    const back = new Float32Array(18 * n);
+    for (let q = 0; q < quads; q++) {
+      const quad = back.subarray(18 * want.backOwner[6 * q], 18 * want.backOwner[6 * q] + 18);
+      expect(quad.every((x) => x === 0)).toBe(true);
+      [0, 1, 2, 5].forEach((v, corner) => quad.set(want.backAt.subarray(3 * (6 * q + v), 3 * (6 * q + v) + 3), 3 * corner));
+      [0, 3].forEach((v, t) => quad.set(want.backNormal.subarray(3 * (6 * q + v), 3 * (6 * q + v) + 3), 12 + 3 * t));
+    }
+    expect(quads).toBeGreaterThan(n * 0.8);
+    expect(got.quads).toBe(quads);
+    expect(got.back).toEqual(back);
     expect(got.matrices).toEqual(want.matrices);
   });
 });

@@ -1,14 +1,13 @@
 //! A frame of a drag, for the page: each stitch's yarn (dye.rs), each rib in
 //! one yarn (ribs.rs), kept to two a round if asked (two.rs), and the counts
-//! the page shows, in one call (`Yarns`); and the colours drawn - each
-//! stitch's, shaded where it is a purl, and the backing's behind it - in
-//! another (`Colours`).
+//! the page shows, in one call (`Yarns`); and the colours drawn, each
+//! stitch's, shaded where it is a purl, in another (`Colours`) - the backing
+//! behind a stitch is drawn in its stitch's, a shade darker, by its shader.
 //!
 //! What a knit and its map fix - each stitch's direction, rib, round and the
-//! stitch below, the holes' directions and ribs; which stitches are purls and
-//! which stitch each corner of the backing takes its colour from - is copied
-//! into them once, where it stays: a frame hands over only the Earth's turn
-//! and the yarns' colours. The same sums as the page's TypeScript did them,
+//! stitch below, the holes' directions and ribs, and which stitches are
+//! purls - is copied into them once, where it stays: a frame hands over only
+//! the Earth's turn and the yarns' colours. The same sums as the page's TypeScript did them,
 //! in the same order, so the colours are the same to the last bit.
 
 use crate::dye::dye;
@@ -135,42 +134,28 @@ pub unsafe extern "C" fn yarnStats(raw: *const u8, kept: *const u8, n: usize, ro
 /// A knit's mesh, for each frame's colours.
 pub struct Colours {
     n: usize,
-    corners: usize,
     // Fixed by the mesh.
     purl: Vec<u8>,
-    owner: Vec<i32>,
     // Written for each frame, by the caller or by coloursPaint.
     yarns: Vec<u8>,
     colours: Vec<f32>,
-    backing: Vec<f32>,
 }
 
-/// coloursNew: for n stitches and `corners` corners of backing. Its fixed parts are laid out by the caller through
-/// coloursPart, then left alone.
+/// coloursNew: for n stitches. Which are purls is laid out by the caller through coloursPart, then left alone.
 #[no_mangle]
-pub extern "C" fn coloursNew(n: usize, corners: usize) -> *mut Colours {
-    Box::into_raw(Box::new(Colours {
-        n,
-        corners,
-        purl: vec![0; n],
-        owner: vec![0; corners],
-        yarns: vec![0; n],
-        colours: vec![0.0; 3 * n],
-        backing: vec![0.0; 3 * corners],
-    }))
+pub extern "C" fn coloursNew(n: usize) -> *mut Colours {
+    Box::into_raw(Box::new(Colours { n, purl: vec![0; n], yarns: vec![0; n], colours: vec![0.0; 3 * n] }))
 }
 
-/// coloursPart: where a part is: 0 which stitches are purls (a byte each), 1 each corner of the backing's stitch (i32);
-/// 2 each stitch's yarn (a byte), 3 its colour (three f32), 4 each corner of the backing's (three f32).
+/// coloursPart: where a part is: 0 which stitches are purls, 1 each stitch's yarn (a byte each), 2 its colour (three
+/// f32).
 #[no_mangle]
 pub unsafe extern "C" fn coloursPart(p: *mut Colours, which: u32) -> *mut u8 {
     let p = &mut *p;
     match which {
         0 => p.purl.as_mut_ptr(),
-        1 => p.owner.as_mut_ptr() as *mut u8,
-        2 => p.yarns.as_mut_ptr(),
-        3 => p.colours.as_mut_ptr() as *mut u8,
-        _ => p.backing.as_mut_ptr() as *mut u8,
+        1 => p.yarns.as_mut_ptr(),
+        _ => p.colours.as_mut_ptr() as *mut u8,
     }
 }
 
@@ -179,25 +164,17 @@ pub unsafe extern "C" fn coloursFree(p: *mut Colours) {
     drop(Box::from_raw(p));
 }
 
-/// How much darker a purl is - the back of a stitch, its bump in shadow - and the backing than its stitch.
+/// How much darker a purl is: the back of a stitch, its bump in shadow. (The backing's shade is its shader's: see
+/// src/ui/knitting3d.ts.)
 const PURL: f64 = 0.5;
-const BACKING: f64 = 0.62;
 
-/// coloursPaint: a frame's colours, each stitch's shaded where it is a purl, as f32, and each corner of the backing's
-/// from its stitch's, darker: from the yarns' part and `palette`, four yarns' linear red, green and blue as f64; or, if
-/// palette is null, from the colours' part as the caller wrote it, a linear colour a stitch. If `lit` is 0, those
-/// colours as they are, and each corner of the backing its stitch's exactly: for reading stitches back from a picture.
+/// coloursPaint: a frame's colours, each stitch's shaded where it is a purl, as f32: from the yarns' part and
+/// `palette`, four yarns' linear red, green and blue as f64; or, if palette is null, from the colours' part as the
+/// caller wrote it, a linear colour a stitch.
 #[no_mangle]
-pub unsafe extern "C" fn coloursPaint(p: *mut Colours, palette: *const f64, lit: u32) {
+pub unsafe extern "C" fn coloursPaint(p: *mut Colours, palette: *const f64) {
     let p = &mut *p;
     let shade = |purl: u8| if purl != 0 { PURL } else { 1.0 };
-    if lit == 0 {
-        for q in 0..p.corners {
-            let s = p.owner[q] as usize;
-            p.backing[3 * q..3 * q + 3].copy_from_slice(&p.colours[3 * s..3 * s + 3]);
-        }
-        return;
-    }
     if palette.is_null() {
         for i in 0..p.n {
             for c in 0..3 {
@@ -211,12 +188,6 @@ pub unsafe extern "C" fn coloursPaint(p: *mut Colours, palette: *const f64, lit:
             for c in 0..3 {
                 p.colours[3 * i + c] = (pal[3 * y + c] * shade(p.purl[i])) as f32;
             }
-        }
-    }
-    for q in 0..p.corners {
-        let s = p.owner[q] as usize;
-        for c in 0..3 {
-            p.backing[3 * q + c] = (p.colours[3 * s + c] as f64 * BACKING) as f32;
         }
     }
 }
