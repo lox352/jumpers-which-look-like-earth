@@ -14,6 +14,7 @@ import { twinsOf } from "../design/twin";
 import { fromTwin } from "../earth/twin";
 import type { Knitting } from "../knitting/pattern/knitting";
 import type { GraphReply, Knitted, SpreadReply } from "./knitted";
+import { ready } from "../kernel/site";
 
 /**
  * Knits a choice and lays it out, off the page's thread: the knitting
@@ -148,6 +149,7 @@ const mapOf = async (choice: Choice, base: string, kind: Fitted, onProgress: (fr
 /** A fitted projection, for a choice: see earth/maps. A second or two, so it reports how far it has got. */
 const spread = async (id: number, choice: Choice, base: string, kind: Fitted) => {
   try {
+    await ready;
     const found = await mapOf(choice, base, kind, (progress) => post({ id, spread: true, progress }));
     const seam = found.seam.slice(), folded = found.folded.slice();
     post({ id, spread: true, seam, folded }, [seam.buffer, folded.buffer]);
@@ -174,6 +176,8 @@ self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: 
   if (event.data.spread) return spread(id, choice, base, event.data.spread);
   if (event.data.graph) return graph(id, choice);
   try {
+    // The kernel, fetched as the worker started, waited for here rather than as it loaded (src/kernel/site.ts).
+    await ready;
     const laid = await laidOut(choice, base);
     const { knitted, counts, fabric, positions, worn, centre } = laid;
     const { knitting } = knitted;
