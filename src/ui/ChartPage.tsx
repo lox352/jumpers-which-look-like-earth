@@ -12,7 +12,9 @@ import { dyed, paletteOf, piecesOf } from "./charting";
 import { KeySheet } from "./components/KnitKey";
 import KnittingPanel from "./components/KnittingPanel";
 import Button from "./components/ui/Button";
-import type { Knitted } from "./knitted";
+import { builtInWorker, builtKept, notKnitted, type Knitted } from "./knitted";
+import type { Choice } from "../design/grade";
+import type { SweaterStitches } from "../knitting/pattern/knitted";
 
 interface Props {
   knitted: Knitted;
@@ -31,13 +33,35 @@ const undoLimit = 100;
 const percentKnitted = (worked: number, percent: number) => `${worked > 0 && percent < 1 ? "Under 1" : Math.floor(percent)}%`;
 
 /**
+ * The charts, once the knitting itself - every stitch and step - has come
+ * from the worker, which sends it only for them (see builtInWorker): at once
+ * when they are shown again, back at the needles from the jumper so far.
+ */
+export function ChartPage(props: Props) {
+  const { choice } = props.knitted;
+  const [got, setGot] = useState<{ choice: Choice; built?: SweaterStitches; error?: string }>(() => ({ choice, built: builtKept(choice) }));
+  useEffect(() => {
+    let live = true;
+    builtInWorker(choice).then(
+      (built) => live && setGot((old) => (old.choice === choice && old.built === built ? old : { choice, built })),
+      (e: unknown) => live && setGot({ choice, error: e instanceof Error ? e.message : String(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [choice]);
+  const here = got.choice === choice ? got : undefined;
+  if (here?.built) return <Charts {...props} built={here.built} />;
+  return <p className={here?.error ? "status error" : "status"}>{here?.error ? notKnitted(here.error) : "Charting it…"}</p>;
+}
+
+/**
  * The charts, as Sweat Shop has them: every stitch of the jumper in the yarn
  * the Earth puts under it, a tab a view - from the neck, then the body and
  * each sleeve as they are taken up - and, knitting, the panel that says what
  * the next stitches are, with the chart following the needle.
  */
-export function ChartPage({ knitted, yarnOf, yarns, names: yarnNames, knit, onCastOn }: Props) {
-  const { built } = knitted;
+function Charts({ knitted, built, yarnOf, yarns, names: yarnNames, knit, onCastOn }: Props & { built: SweaterStitches }) {
   // Its pieces, as its pattern names them: see piecesOf.
   const pieces = piecesOf(built);
   const pattern = useMemo(() => ({ pieces }), [pieces]);

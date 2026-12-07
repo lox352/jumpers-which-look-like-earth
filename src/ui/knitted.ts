@@ -48,8 +48,11 @@ export interface Knitted {
   purl: Uint8Array;
   /** Per fabric stitch: which rib it is in - the neck's, the hem's, a cuff's - or -1. */
   rib: Int32Array;
-  /** The knitting itself, every stitch and step, for the chart. */
-  built: SweaterStitches;
+  /**
+   * The knitting's last stitch or step, every one counted from 0: as far as a knit goes. The knitting itself, every
+   * stitch and step, is for the charts, and asked for by them alone: see builtInWorker.
+   */
+  total: number;
 }
 
 let worker: Worker | undefined;
@@ -60,8 +63,8 @@ export const knitInWorker = (choice: Choice): Promise<Knitted> => {
   worker ??= new Worker(new URL("./knit.worker.ts", import.meta.url), { type: "module" });
   const id = ++asked;
   return new Promise((resolve, reject) => {
-    const listen = (event: MessageEvent<Knitted | SpreadReply | { id: number; error: string }>) => {
-      if ("spread" in event.data || event.data.id !== id) return;
+    const listen = (event: MessageEvent<Knitted | SpreadReply | GraphReply | { id: number; error: string }>) => {
+      if ("spread" in event.data || "graph" in event.data || event.data.id !== id) return;
       worker!.removeEventListener("message", listen);
       if ("error" in event.data) reject(new Error(event.data.error));
       else resolve(event.data);
@@ -82,7 +85,7 @@ export const spreadInWorker = (choice: Choice, kind: Fitted, onProgress: (fracti
   worker ??= new Worker(new URL("./knit.worker.ts", import.meta.url), { type: "module" });
   const id = ++spreads;
   return new Promise((resolve, reject) => {
-    const listen = (event: MessageEvent<Knitted | SpreadReply>) => {
+    const listen = (event: MessageEvent<Knitted | SpreadReply | GraphReply>) => {
       if (!("spread" in event.data) || event.data.id !== id) return;
       if (id !== spreads) return worker!.removeEventListener("message", listen);
       if ("progress" in event.data) return onProgress(event.data.progress);
@@ -94,3 +97,44 @@ export const spreadInWorker = (choice: Choice, kind: Fitted, onProgress: (fracti
     worker!.postMessage({ id, choice, base: new URL("./", document.baseURI).href, spread: kind });
   });
 };
+
+/** What the worker says, asked for a jumper's knitting itself: every stitch and step, for the charts. */
+export type GraphReply = { id: number; graph: true } & ({ built: SweaterStitches } | { error: string });
+
+let graphs = 0;
+/**
+ * The last knitting asked for, every stitch and step, and once it has come, the knitting itself: so that charts shown
+ * again - back at the needles from the jumper so far - are there at once, not asked for again.
+ */
+let lastGraph: { key: string; coming: Promise<SweaterStitches>; built?: SweaterStitches } | undefined;
+
+/**
+ * A choice's knitting itself, every stitch and step, for the charts: an object each, 125,000 for a 4XL, a tenth of a
+ * second or more to copy from the worker - so not sent with every knit, but asked for by the pages that chart it.
+ */
+export const builtInWorker = (choice: Choice): Promise<SweaterStitches> => {
+  const key = JSON.stringify(choice);
+  if (lastGraph?.key === key) return lastGraph.coming;
+  worker ??= new Worker(new URL("./knit.worker.ts", import.meta.url), { type: "module" });
+  const id = ++graphs;
+  const coming = new Promise<SweaterStitches>((resolve, reject) => {
+    const listen = (event: MessageEvent<Knitted | SpreadReply | GraphReply>) => {
+      if (!("graph" in event.data) || event.data.id !== id) return;
+      worker!.removeEventListener("message", listen);
+      if ("error" in event.data) reject(new Error(event.data.error));
+      else resolve(event.data.built);
+    };
+    worker!.addEventListener("message", listen);
+    worker!.postMessage({ id, choice, base: new URL("./", document.baseURI).href, graph: true });
+  });
+  const asked: NonNullable<typeof lastGraph> = { key, coming };
+  lastGraph = asked;
+  coming.then(
+    (built) => (asked.built = built),
+    () => lastGraph === asked && (lastGraph = undefined),
+  );
+  return coming;
+};
+
+/** A choice's knitting itself, if it is the last asked for and has come: see builtInWorker. */
+export const builtKept = (choice: Choice): SweaterStitches | undefined => (lastGraph?.key === JSON.stringify(choice) ? lastGraph.built : undefined);

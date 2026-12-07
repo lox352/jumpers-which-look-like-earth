@@ -13,7 +13,7 @@ import { fittedMap, type Fitted } from "../earth/maps";
 import { twinsOf } from "../design/twin";
 import { fromTwin } from "../earth/twin";
 import type { Knitting } from "../knitting/pattern/knitting";
-import type { Knitted, SpreadReply } from "./knitted";
+import type { GraphReply, Knitted, SpreadReply } from "./knitted";
 
 /**
  * Knits a choice and lays it out, off the page's thread: the knitting
@@ -96,7 +96,7 @@ const laidOut = async (choice: Choice, base: string): Promise<Laid> => {
 /** What went wrong, in its own words: an Error's message, without "Error: " before it, which the page wraps again. */
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-const post = (message: Knitted | SpreadReply | { id: number; error: string }, transfer: Transferable[] = []) =>
+const post = (message: Knitted | SpreadReply | GraphReply | { id: number; error: string }, transfer: Transferable[] = []) =>
   (self as unknown as Worker).postMessage(message, transfer);
 
 /** A tension coarse enough to work a fitted map out on quickly, and carry back: see earth/maps. */
@@ -154,9 +154,19 @@ const spread = async (id: number, choice: Choice, base: string, kind: Fitted) =>
   }
 };
 
-self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: string; spread?: Fitted }>) => {
+/** A jumper's knitting itself, every stitch and step, for the charts: asked for by the pages that chart it, not sent with every knit. */
+const graph = async (id: number, choice: Choice, base: string) => {
+  try {
+    post({ id, graph: true, built: (await laidOut(choice, base)).knitted });
+  } catch (error) {
+    post({ id, graph: true, error: messageOf(error) });
+  }
+};
+
+self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: string; spread?: Fitted; graph?: true }>) => {
   const { id, choice, base } = event.data;
   if (event.data.spread) return spread(id, choice, base, event.data.spread);
+  if (event.data.graph) return graph(id, choice, base);
   try {
     const laid = await laidOut(choice, base);
     const { knitted, counts, fabric, positions, worn, centre } = laid;
@@ -280,7 +290,7 @@ self.onmessage = async (event: MessageEvent<{ id: number; choice: Choice; base: 
       stitchCount: n,
       purl,
       rib,
-      built: knitted,
+      total: knitted.stitches.length - 1,
     };
     // Not the fabric's own arrays: the worker keeps the last one, to spread it evenly when asked.
     post(result, [at.buffer, across.buffer, up.buffer, row.buffer, column.buffer, place.buffer, purl.buffer, rib.buffer, radial.buffer, next.buffer, below.buffer]);
