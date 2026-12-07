@@ -75,6 +75,8 @@ const LEVEL = 1;
 const EASE_CM = 8;
 
 const isSleeve = (piece: number) => piece === Piece.SleeveLeft || piece === Piece.SleeveRight;
+/** A round's steps from each stitch to the next round it: a sleeve's not across its underarm cut. */
+const stepsRound = (r: { piece: number; length: number }) => (isSleeve(r.piece) ? Math.max(0, r.length - 1) : r.length);
 
 /** The Gudermannian: a Mercator chart's height to latitude. */
 const gd = (u: number) => Math.atan(Math.sinh(u));
@@ -259,8 +261,11 @@ const laying = (rows: number, entries: number): Laying => ({
   entries: 0,
 });
 
-/** The rows laid so far, as the kernel reads them. */
-const laid = (r: Laying): Rows => ({ start: r.start.subarray(0, r.m), column: r.column.subarray(0, r.entries), value: r.value.subarray(0, r.entries), rhs: r.rhs.subarray(0, r.m) });
+/** The rows laid so far, as the kernel reads them: an error, not some of them, where there was not room for them all. */
+const laid = (r: Laying): Rows => {
+  if (r.m > r.rhs.length || r.entries > r.value.length) throw new Error(`room for ${r.rhs.length} rows and ${r.value.length} entries, ${r.m} and ${r.entries} laid`);
+  return { start: r.start.subarray(0, r.m), column: r.column.subarray(0, r.entries), value: r.value.subarray(0, r.entries), rhs: r.rhs.subarray(0, r.m) };
+};
 
 const multiply = (r: Rows, x: Float64Array, out: Float64Array) => {
   const m = r.rhs.length;
@@ -326,7 +331,7 @@ export const conformal = (g: Garment, options: ConformalOptions = {}): Conformal
   const radius = (g.counts.body * g.stitchCm) / (2 * Math.PI);
   // Room for every row: two for each triangle, one for each stitch's step round its round, and one for each unknown.
   let steps = 0;
-  for (const r of g.rounds) if (!r.rib) steps += isSleeve(r.piece) ? r.length - 1 : r.length;
+  for (const r of g.rounds) if (!r.rib) steps += stepsRound(r);
   const most = (2 * kept) / 3 + steps + n;
   const mostEntries = 4 * kept + 2 * steps + n;
 
@@ -385,7 +390,7 @@ export const conformal = (g: Garment, options: ConformalOptions = {}): Conformal
   const level = (Math.sqrt(LEVEL) * cell) / g.stitchCm;
   for (const r of g.rounds) {
     if (r.rib) continue;
-    const last = isSleeve(r.piece) ? r.length - 1 : r.length;
+    const last = stepsRound(r);
     for (let k = 0; k < last; k++) {
       const a = r.start + k, b = r.start + ((k + 1) % r.length);
       rows.start[rows.m] = rows.entries;

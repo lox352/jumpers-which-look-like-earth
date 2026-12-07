@@ -7,7 +7,8 @@
 //! A^T A, where conjugate gradients on A itself (CGLS), as it was solved before, took a pass over A and one over A^T,
 //! each as large, and took three or four times the steps. It runs in batches of steps, so the page can say how far it
 //! has got between them, and stops where the gradient, squared, has fallen to the share of where it started that it
-//! is asked for, as it did: it finds the same fit, to within that.
+//! is asked for, as it did: it finds the same fit, to within that. Where it stops, the gradient is measured again,
+//! from the fit itself.
 //!
 //! The even map's are the same matrix's systems, one for the longitude and one for the height, by conjugate
 //! gradients preconditioned by the diagonal, for a set number of steps: its fit is what those steps make of it, so
@@ -225,6 +226,22 @@ impl Normal {
         }
     }
 
+    /// out = c - A^T A x, the gradient where x is, from x itself; and its square.
+    fn residual(&self, c: &[f64], x: &[f64], out: &mut [f64]) -> f64 {
+        self.times(x, out);
+        let mut squares = 0.0;
+        for (out, &c) in out[..self.n].iter_mut().zip(&c[..self.n]) {
+            *out = c - *out;
+            squares += *out * *out;
+        }
+        squares
+    }
+
+    /// r.(D/omega)r: r's square in SSOR's measure.
+    fn measure(&self, r: &[f64]) -> f64 {
+        r[..self.n].iter().zip(&self.sweep).map(|(&r, &d)| r * d * r).sum()
+    }
+
     /// y = (D/omega + U) x.
     fn upper_times(&self, x: &[f64], y: &mut [f64]) {
         let n = self.n;
@@ -338,8 +355,9 @@ pub struct LeastSquares {
     rows: Rows,
     rhs: Vec<f64>,
     x: Vec<f64>,
-    /// A^T A, made by lsBegin: let go when A is handed out to be laid out again, to be made afresh.
+    /// A^T A and A^T rhs, made by lsBegin: A^T A let go when A is handed out to be laid out again, to be made afresh.
     normal: Option<Normal>,
+    c: Vec<f64>,
     y: Vec<f64>,
     r: Vec<f64>,
     p: Vec<f64>,
@@ -352,8 +370,6 @@ pub struct LeastSquares {
     gamma: f64,
     gamma0: f64,
     iterations: u32,
-    /// Whether the solve is over, and x is where it ended.
-    over: bool,
 }
 
 /// A least-squares system of m rows, n unknowns and `entries` entries, for the caller to lay out (see the getters).
@@ -364,6 +380,7 @@ pub extern "C" fn lsNew(m: usize, n: usize, entries: usize) -> *mut LeastSquares
         rhs: vec![0.0; m],
         x: vec![0.0; n],
         normal: None,
+        c: vec![0.0; n],
         y: vec![0.0; n],
         r: vec![0.0; n],
         p: vec![0.0; n],
@@ -374,7 +391,6 @@ pub extern "C" fn lsNew(m: usize, n: usize, entries: usize) -> *mut LeastSquares
         gamma: 0.0,
         gamma0: 0.0,
         iterations: 0,
-        over: false,
     }))
 }
 
@@ -409,55 +425,48 @@ pub unsafe extern "C" fn lsIterations(ls: *mut LeastSquares) -> u32 { (*ls).iter
 /// Once laid out: A^T A and A^T rhs, the gradient where x starts, and the transformed system's start.
 #[no_mangle]
 pub unsafe extern "C" fn lsBegin(ls: *mut LeastSquares) {
-    let LeastSquares { rows, normal, rhs, x, y, r, p, rho, beta, gamma, gamma0, iterations, over, .. } = &mut *ls;
+    let LeastSquares { rows, normal, rhs, c, x, y, r, p, rho, beta, gamma, gamma0, iterations, .. } = &mut *ls;
     let n = x.len();
     let a = rows.check(n);
     let transposed = a.transposed();
     let at = transposed.check(rhs.len());
     let made = Normal::new(&a, &at);
     // The gradient where x starts: A^T rhs - A^T A x, A^T rhs summed a column at a time.
-    let mut c = vec![0.0; n];
-    at.product(rhs, &mut c);
-    made.times(x, r);
-    let mut g = 0.0;
-    for (r, &c) in r.iter_mut().zip(c.iter()) {
-        *r = c - *r;
-        g += *r * *r;
-    }
+    at.product(rhs, c);
+    let g = made.residual(c, x, r);
     // The transformed system: y = (D/omega + U) x, r = (D/omega + L)^-1 r; its first direction, (D/omega) r, made
     // as the first step begins, from no direction before it.
     made.upper_times(x, y);
     made.lower_solve(r);
-    *rho = r.iter().zip(&made.sweep).map(|(&r, &d)| r * d * r).sum();
+    *rho = made.measure(r);
     p.fill(0.0);
     *beta = 0.0;
     *normal = Some(made);
     *gamma = g;
     *gamma0 = g;
     *iterations = 0;
-    *over = false;
 }
 
 /// Steps until the gradient, squared, is `tolerance` of where it started, or `most` steps in all, measuring it every
-/// `every` steps (every step, for 0) and handing back then, for the caller to say how far it has got. Whether it has
-/// finished: then x is where the solve ended, and the gradient is measured there.
+/// `every` steps and handing back then, for the caller to say how far it has got; for 0, measuring it every step and
+/// handing back once it has finished. Whether it has finished: then x is where the solve ended, and the gradient is
+/// measured there afresh, from x. Run again, with more steps or a finer tolerance, it carries on from there.
 #[no_mangle]
 pub unsafe extern "C" fn lsRun(ls: *mut LeastSquares, tolerance: f64, most: u32, every: u32) -> u32 {
-    let LeastSquares { normal, x, y, r, p, t, v, rho, beta, gamma, gamma0, iterations, over, .. } = &mut *ls;
+    let LeastSquares { normal, c, x, y, r, p, t, v, rho, beta, gamma, gamma0, iterations, .. } = &mut *ls;
     let normal = normal.as_ref().expect("lsBegin first");
     let n = normal.n;
     let (y, r, p) = (&mut y[..n], &mut r[..n], &mut p[..n]);
-    let every = every.max(1);
-    while !*over {
-        // Where it is close enough, or can go no further: x from y.
+    loop {
         let stuck = !(*rho > 0.0);
         if stuck || *iterations >= most || *gamma <= tolerance * *gamma0 {
+            // Close enough, or as far as it can go: x from y, and the gradient there worked out from x itself, which
+            // the residual carried from step to step drifts from as its sums round. It stops all the same, rather
+            // than begin again from x's own: on a system near singular, where the drift is largest, that gradient's
+            // own rounding is as large, and a solve begun again from it goes further off, not nearer.
             normal.upper_solve(y, x);
-            if *iterations % every != 0 {
-                *gamma = normal.gradient(r);
-            }
-            *over = true;
-            break;
+            *gamma = normal.residual(c, x, t);
+            return 1;
         }
         normal.up(r, *beta, p, t);
         let pq = normal.down(p, t, v);
@@ -477,12 +486,13 @@ pub unsafe extern "C" fn lsRun(ls: *mut LeastSquares, tolerance: f64, most: u32,
         *beta = next / *rho;
         *rho = next;
         *iterations += 1;
-        if *iterations % every == 0 {
+        if every == 0 || *iterations % every == 0 {
             *gamma = normal.gradient(r);
-            return 0;
+            if every != 0 {
+                return 0;
+            }
         }
     }
-    1
 }
 
 #[no_mangle]

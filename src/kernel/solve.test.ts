@@ -139,6 +139,41 @@ const madeUpRows = (m: number, n: number): Rows => {
   return rows;
 };
 
+/** As madeUpRows, `per` columns a row and none twice; and column n - 1 all but column 0 - `delta` from it - so A is near singular. */
+const nearlySingular = (m: number, n: number, per: number, delta: number): Rows => {
+  const rows = { start: [] as number[], column: [] as number[], value: [] as number[], rhs: [] as number[] };
+  for (let i = 0; i < m; i++) {
+    rows.start.push(rows.column.length);
+    const columns = new Set<number>();
+    while (columns.size < per) columns.add(Math.floor(rand() * (n - 1)));
+    for (const c of [...columns].sort((a, b) => a - b)) {
+      const v = rand() * 2 - 1;
+      rows.column.push(c);
+      rows.value.push(v);
+      if (c === 0) {
+        rows.column.push(n - 1);
+        rows.value.push(v + delta * (rand() * 2 - 1));
+      }
+    }
+    rows.rhs.push(rand() * 2 - 1);
+  }
+  return rows;
+};
+
+/** The system laid out, from x, in a kernel of its own, and begun: its exports, and the solve. */
+const begun = (rows: Rows, x: Float64Array) => {
+  const k = instance().exports as unknown as Exports;
+  const m = rows.rhs.length, n = x.length, entries = rows.column.length;
+  const ls = k.lsNew(m, n, entries);
+  new Uint32Array(k.memory.buffer, k.lsStart(ls), m + 1).set(startsOf(rows));
+  new Uint32Array(k.memory.buffer, k.lsColumn(ls), entries).set(rows.column);
+  new Float64Array(k.memory.buffer, k.lsValue(ls), entries).set(rows.value);
+  new Float64Array(k.memory.buffer, k.lsRhs(ls), m).set(rows.rhs);
+  new Float64Array(k.memory.buffer, k.lsX(ls), n).set(x);
+  k.lsBegin(ls);
+  return { k, ls, ended: () => new Float64Array(k.memory.buffer, k.lsX(ls), n).slice() };
+};
+
 /**
  * A symmetric system of n unknowns, its diagonal larger than the rest of its row, some unknowns not active; and
  * `apart` more after them, active, joined to none, each 2 on the diagonal - which a solve finds in one step, exactly.
@@ -205,22 +240,67 @@ describe("the conformal map's solver", () => {
 
   it("says where the gradient is once it has finished, however it finished", () => {
     const rows = madeUpRows(120, 40);
-    const x = Float64Array.from({ length: 40 }, value);
-    const k = instance().exports as unknown as Exports;
-    const ls = k.lsNew(120, 40, rows.column.length);
-    new Uint32Array(k.memory.buffer, k.lsStart(ls), 121).set(startsOf(rows));
-    new Uint32Array(k.memory.buffer, k.lsColumn(ls), rows.column.length).set(rows.column);
-    new Float64Array(k.memory.buffer, k.lsValue(ls), rows.column.length).set(rows.value);
-    new Float64Array(k.memory.buffer, k.lsRhs(ls), 120).set(rows.rhs);
-    new Float64Array(k.memory.buffer, k.lsX(ls), 40).set(x);
-    k.lsBegin(ls);
+    const { k, ls, ended } = begun(rows, Float64Array.from({ length: 40 }, value));
     // Out of steps at 12, between two it was to be measured at: measured where it ended all the same.
     while (!k.lsRun(ls, 1e-12, 12, 5));
     expect(k.lsIterations(ls)).toBe(12);
-    const ended = new Float64Array(k.memory.buffer, k.lsX(ls), 40).slice();
-    const gamma = gradientOf(rows, ended);
-    expect(Math.abs(k.lsGamma(ls) - gamma)).toBeLessThan(1e-6 * gamma);
+    const gamma = gradientOf(rows, ended());
+    expect(Math.abs(k.lsGamma(ls) - gamma)).toBeLessThan(1e-9 * gamma);
     expect(k.lsGamma(ls)).toBeGreaterThan(1e-12 * k.lsGamma0(ls));
+    k.lsFree(ls);
+  });
+
+  it("measures the gradient where it ends from x itself, not from the residual it carries, which drifts", () => {
+    // Near singular, and asked for more than it can reach: the residual carried from step to step goes on falling
+    // long after x's own gradient has stopped, and stops the solve. It ends there, but says where x itself is.
+    seed = 1164;
+    const rows = nearlySingular(120, 40, 4, 1e-7);
+    const start = Float64Array.from({ length: 40 }, () => rand() * 2 - 1);
+    const { k, ls, ended } = begun(rows, start);
+    while (!k.lsRun(ls, 1e-20, 5000, 10));
+    expect(k.lsIterations(ls)).toBeLessThan(5000);
+    const gamma = gradientOf(rows, ended()), gamma0 = gradientOf(rows, start);
+    expect(gamma).toBeGreaterThan(5 * 1e-20 * gamma0);
+    expect(k.lsGamma(ls)).toBeGreaterThan(gamma / 2);
+    expect(k.lsGamma(ls)).toBeLessThan(gamma * 2);
+    k.lsFree(ls);
+  });
+
+  it("for every 0, measures the gradient every step, and hands back only once it has finished", () => {
+    const rows = madeUpRows(200, 60);
+    const start = Float64Array.from({ length: 60 }, value);
+    const [x, each] = [start.slice(), start.slice()];
+    let told = 0, toldEach = 0;
+    const taken = kernel.leastSquares(rows, x, 1e-12, 1000, 0, () => told++);
+    const takenEach = kernel.leastSquares(rows, each, 1e-12, 1000, 1, () => toldEach++);
+    // The same steps, to the same one, as measuring every step and saying so each time.
+    expect(told).toBe(0);
+    expect(toldEach).toBe(takenEach);
+    expect(taken).toBe(takenEach);
+    expect(bytesOf(x)).toEqual(bytesOf(each));
+  });
+
+  it("carries on from where it finished, asked for more steps or a finer tolerance", () => {
+    const rows = madeUpRows(200, 60);
+    const start = Float64Array.from({ length: 60 }, value);
+    const straight = start.slice();
+    const taken = kernel.leastSquares(rows, straight, 1e-12, 1000, 5);
+    const { k, ls, ended } = begun(rows, start);
+    const run = (tolerance: number, most: number) => {
+      while (!k.lsRun(ls, tolerance, most, 5));
+      return k.lsIterations(ls);
+    };
+    // Out of steps, then near enough for a looser tolerance, then the finer one: where a solve straight to it ends.
+    expect(run(1e-12, 12)).toBe(12);
+    const looser = run(1e-6, 1000);
+    expect(looser).toBeGreaterThan(12);
+    expect(looser).toBeLessThan(taken);
+    expect(run(1e-12, 1000)).toBe(taken);
+    expect(bytesOf(ended())).toEqual(bytesOf(straight));
+    // Finished, and asked for no more: as it was.
+    expect(k.lsRun(ls, 1e-12, 1000, 5)).toBe(1);
+    expect(k.lsIterations(ls)).toBe(taken);
+    expect(bytesOf(ended())).toEqual(bytesOf(straight));
     k.lsFree(ls);
   });
 });

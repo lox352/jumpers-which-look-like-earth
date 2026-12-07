@@ -162,9 +162,10 @@ export const kernelOf = (instance: WebAssembly.Instance) => {
    * min |A x - rhs| by conjugate gradients on the normal equations,
    * preconditioned by SSOR (kernel/src/solve.rs), from x as given, until
    * the gradient, squared, is `tolerance` of where it started or `most`
-   * steps are taken. The gradient is measured every `every` steps (every
-   * step, for 0), and `onStep` told it each time. x is left where it ends;
-   * the steps taken are returned.
+   * steps are taken. The gradient is measured every `every` steps, and
+   * `onStep` told it each time; for 0, it is measured every step and
+   * `onStep` never told. x is left where it ends; the steps taken are
+   * returned.
    */
   const leastSquares = (rows: Rows, x: Float64Array, tolerance: number, most: number, every: number, onStep?: (gamma: number, gamma0: number) => void) => {
     const m = rows.rhs.length;
