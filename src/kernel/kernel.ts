@@ -36,6 +36,22 @@ export interface Exports {
   symActive(s: number): number;
   symSolve(s: number, b: number, x: number, steps: number): void;
   symFree(s: number): void;
+  paintNew(n: number, rounds: number, h: number, ribs: number, corners: number): number;
+  paintPart(p: number, which: number): number;
+  paintFree(p: number): void;
+  paint(p: number, m: number, cells: number, two: number): void;
+  paintColours(p: number, palette: number): void;
+  meshBuild(n: number, p: number, across: number, up: number, next: number, below: number, purl: number, roundHeight: number, cmPerUnit: number, matrices: number, backAt: number, backNormal: number, backOwner: number): number;
+}
+
+/** What a knit and its map fix, for its yarns each frame: see kernel/src/paint.rs. */
+export interface Dyeable {
+  dir: Float32Array;
+  rib: Int32Array;
+  round: Int32Array;
+  rounds: number;
+  below: Int32Array;
+  holes: { dir: Float32Array; group: Int32Array; alone: Uint8Array };
 }
 
 /** A sparse matrix by rows, for least squares: row i's entries from start[i] to start[i + 1], or to the end. */
@@ -190,5 +206,95 @@ export const kernelOf = (instance: WebAssembly.Instance) => {
     };
   };
 
-  return { exports: k, dye, oneYarnARib, twoARound, leastSquares, symmetric };
+  /**
+   * A knit and its map's yarns, each frame of a drag (kernel/src/paint.rs): what they fix copied into the kernel's
+   * memory once, so that a frame hands over only the Earth's turn. Free it when the knit or its map changes.
+   */
+  const yarnPainter = (f: Dyeable) => {
+    const n = f.rib.length;
+    const h = f.holes.group.length;
+    const p = k.paintNew(n, f.rounds, h, f.holes.alone.length, 0);
+    const at = (which: number) => k.paintPart(p, which);
+    new Float32Array(bytes(), at(0), 3 * n).set(f.dir.subarray(0, 3 * n));
+    new Int32Array(bytes(), at(1), n).set(f.rib);
+    new Int32Array(bytes(), at(2), n).set(f.round.subarray(0, n));
+    new Int32Array(bytes(), at(3), n).set(f.below.subarray(0, n));
+    new Float32Array(bytes(), at(5), 3 * h).set(f.holes.dir.subarray(0, 3 * h));
+    new Int32Array(bytes(), at(6), h).set(f.holes.group);
+    new Uint8Array(bytes(), at(7), f.holes.alone.length).set(f.holes.alone);
+    return {
+      /** How many stitches. */
+      n,
+      /**
+       * The yarns for the Earth turned by m, each rib in one, into raw, and kept to two a round if asked, into kept;
+       * and the counts.
+       */
+      paint: (m: ArrayLike<number>, cells: Uint8Array, two: boolean, raw: Uint8Array, kept: Uint8Array) => {
+        const pCells = globeAt(cells);
+        const [pM] = layout(72);
+        new Float64Array(bytes(), pM, 9).set(m);
+        k.paint(p, pM, pCells, two ? 1 : 0);
+        raw.set(new Uint8Array(bytes(), at(9), n));
+        kept.set(new Uint8Array(bytes(), at(10), n));
+        const [rounds, manyYarnRounds, changed, ...counts] = new Uint32Array(bytes(), at(11), 7);
+        return { rounds, manyYarnRounds, changed, counts };
+      },
+      free: () => k.paintFree(p),
+    };
+  };
+
+  /**
+   * A mesh's colours (kernel/src/paint.rs): each stitch's, shaded where it is a purl, and each corner of its
+   * backing's, from its stitch's. Free it with the mesh.
+   */
+  const colourPainter = (purl: Uint8Array, owner: Int32Array) => {
+    const n = purl.length;
+    const corners = owner.length;
+    const p = k.paintNew(n, 0, 0, 0, corners);
+    const at = (which: number) => k.paintPart(p, which);
+    new Uint8Array(bytes(), at(4), n).set(purl);
+    new Int32Array(bytes(), at(8), corners).set(owner);
+    return {
+      /**
+       * From each stitch's yarn and the yarns' linear red, green and blue, four yarns' twelve numbers; or, with no
+       * yarns, from a linear colour a stitch, three numbers each.
+       */
+      colour: (from: { yarns: Uint8Array; palette: ArrayLike<number> } | { rgb: Float32Array }, colours: Float32Array, backing: Float32Array) => {
+        let pPal = 0;
+        if ("yarns" in from) {
+          [pPal] = layout(96);
+          new Float64Array(bytes(), pPal, 12).set(from.palette);
+          new Uint8Array(bytes(), at(10), n).set(from.yarns.subarray(0, n));
+        } else new Float32Array(bytes(), at(12), 3 * n).set(from.rgb.subarray(0, 3 * n));
+        k.paintColours(p, pPal);
+        colours.set(new Float32Array(bytes(), at(12), 3 * n));
+        backing.set(new Float32Array(bytes(), at(13), 3 * corners));
+      },
+      free: () => k.paintFree(p),
+    };
+  };
+
+  /**
+   * The knitting's mesh (kernel/src/mesh.rs): each stitch's matrix, by columns, and the backing's quads, six corners
+   * each, with their places, normals and stitches.
+   */
+  const mesh = (n: number, f: { at: Float32Array; across: Float32Array; up: Float32Array; next: Int32Array; below: Int32Array; purl: Uint8Array; roundHeight: number; cmPerUnit: number }) => {
+    const [pP, pA, pU, pN, pB, pPurl, pM, pBack, pNormal, pOwner] = layout(12 * n, 12 * n, 12 * n, 4 * n, 4 * n, n, 64 * n, 72 * n, 72 * n, 24 * n);
+    new Float32Array(bytes(), pP, 3 * n).set(f.at.subarray(0, 3 * n));
+    new Float32Array(bytes(), pA, 3 * n).set(f.across.subarray(0, 3 * n));
+    new Float32Array(bytes(), pU, 3 * n).set(f.up.subarray(0, 3 * n));
+    new Int32Array(bytes(), pN, n).set(f.next.subarray(0, n));
+    new Int32Array(bytes(), pB, n).set(f.below.subarray(0, n));
+    new Uint8Array(bytes(), pPurl, n).set(f.purl.subarray(0, n));
+    const quads = k.meshBuild(n, pP, pA, pU, pN, pB, pPurl, f.roundHeight, f.cmPerUnit, pM, pBack, pNormal, pOwner);
+    const corners = 6 * quads;
+    return {
+      matrices: new Float32Array(bytes(), pM, 16 * n).slice(),
+      backAt: new Float32Array(bytes(), pBack, 3 * corners).slice(),
+      backNormal: new Float32Array(bytes(), pNormal, 3 * corners).slice(),
+      backOwner: new Int32Array(bytes(), pOwner, corners).slice(),
+    };
+  };
+
+  return { exports: k, dye, oneYarnARib, twoARound, leastSquares, symmetric, yarnPainter, colourPainter, mesh };
 };

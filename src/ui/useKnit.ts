@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Choice } from "../design/grade";
-import { dye, oneYarnARib, twoARound, yarnStats } from "../earth/dye";
+import { paintYarns } from "../earth/dye";
 import { globe, globeWith } from "../earth/globe";
 import { ribHoles } from "../earth/ribs";
 import { mapped as mappedBy } from "../earth/mapped";
@@ -75,20 +75,18 @@ export const useKnit = (design: Design) => {
 
   // Each stitch's yarn: the Earth under it, the neck in the yarn commonest within the Arctic circle, each other rib in the yarn under most of it and of the hole it goes round, and kept to two a round if asked.
   const holes = useMemo(() => (knitted && mapped ? ribHoles(mapped, knitted.rib) : undefined), [knitted, mapped]);
-  const raw = useMemo(
+  // Worked out in the kernel all at once, each frame of a drag: see paintYarns.
+  const frame = useMemo(
     () =>
       knitted && mapped && holes
-        ? oneYarnARib(dye(mapped, design.earth, cells), knitted.rib, undefined, { yarns: dye(holes, design.earth, cells), groups: holes.group, alone: holes.alone })
+        ? paintYarns(mapped, () => ({ dir: mapped.dir, rib: knitted.rib, round: knitted.fabric.round, rounds: knitted.fabric.rounds, below: knitted.below, holes }), design.earth, cells, design.twoARound)
         : undefined,
-    [knitted, mapped, holes, design.earth, cells],
+    [knitted, mapped, holes, design.earth, cells, design.twoARound],
   );
-  const yarnOf = useMemo(() => (knitted && raw && design.twoARound ? twoARound(knitted.fabric, raw, knitted) : raw), [knitted, raw, design.twoARound]);
-  const stats = useMemo(() => (knitted && raw ? yarnStats(knitted.fabric, raw, yarnOf) : undefined), [knitted, raw, yarnOf]);
-  const yarnCounts = useMemo(() => {
-    const counts = [0, 0, 0, 0];
-    if (yarnOf) for (let i = 0; i < yarnOf.length; i++) counts[yarnOf[i]]++;
-    return counts;
-  }, [yarnOf]);
+  const raw = frame?.raw;
+  const yarnOf = frame?.yarnOf;
+  const stats = frame?.stats;
+  const yarnCounts = useMemo(() => frame?.counts ?? [0, 0, 0, 0], [frame]);
   // The neck's latitude and the underarms', in the jumper's frame, for the globe's lines: the first round's and the yoke's last.
   const [neckLat, divideLat] = useMemo(() => {
     if (!knitted || !mapped) return [70, 0];

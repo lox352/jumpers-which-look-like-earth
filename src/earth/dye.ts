@@ -1,4 +1,5 @@
 import { kernel } from "../kernel/site";
+import type { Dyeable } from "../kernel/kernel";
 import type { Fabric } from "./fabric";
 import type { Mat3 } from "./rotation";
 
@@ -77,3 +78,32 @@ export const oneYarnARib = (
   out = new Uint8Array(yarns.length),
   holes?: { yarns: Uint8Array; groups: Int32Array; alone?: Uint8Array },
 ): Uint8Array => kernel.oneYarnARib(yarns, groups, out, holes);
+
+type Painter = ReturnType<typeof kernel.yarnPainter>;
+const painters = new Map<object, Painter>();
+
+/**
+ * A frame's yarns, all at once, in the kernel (kernel/src/paint.rs): each
+ * stitch's for the Earth turned by M, each rib in one, kept to two a round if
+ * asked, and the counts - what dye, oneYarnARib, twoARound and yarnStats give
+ * one after another. What the knit and its map fix is copied into the
+ * kernel's memory once, for `key` - the map, which is never changed once
+ * made - and kept for the last two maps, so that each frame of a drag hands
+ * over only the Earth's turn.
+ */
+export const paintYarns = (key: object, fixed: () => Dyeable, m: Mat3, cells: Uint8Array, two: boolean) => {
+  let painter = painters.get(key);
+  if (!painter) {
+    if (painters.size >= 2) {
+      const [old, oldPainter] = painters.entries().next().value!;
+      oldPainter.free();
+      painters.delete(old);
+    }
+    painter = kernel.yarnPainter(fixed());
+    painters.set(key, painter);
+  }
+  const raw = new Uint8Array(painter.n);
+  const kept = two ? new Uint8Array(raw.length) : raw;
+  const stats = painter.paint(m, cells, two, raw, kept);
+  return { raw, yarnOf: kept, stats, counts: stats.counts };
+};
